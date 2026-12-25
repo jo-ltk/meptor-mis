@@ -1,6 +1,6 @@
 "use client"
 
-import { lazy, Suspense, useEffect } from "react"
+import { lazy, Suspense } from "react"
 import { Button } from "@ui-sdk/react/button"
 import { ArrowRightIcon } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
@@ -31,8 +31,6 @@ export function HrServiceList(data: LeadListData<HrServiceRow, HrServiceSuggesti
     }),
   })
   const { opened } = list
-  // After the page itself, so that the first enquiry opens at once.
-  useEffect(() => void loadProfile(), [])
   const step = (row: HrServiceRow, className: string) => {
     const next = nextStep(row, list.stages)
     return (
@@ -52,6 +50,7 @@ export function HrServiceList(data: LeadListData<HrServiceRow, HrServiceSuggesti
   return (
     <LeadListShell
       list={list}
+      preload={loadProfile}
       label="HR service enquiries"
       placeholder="Search by company, contact, phone, service…"
       views={VIEWS}

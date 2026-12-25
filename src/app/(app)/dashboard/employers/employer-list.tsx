@@ -1,6 +1,6 @@
 "use client"
 
-import { lazy, Suspense, useEffect, useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { BriefcaseIcon, ContactIcon, PlusIcon } from "lucide-react"
 import type { MenuAction } from "@/components/records/action-menu"
 import { EMPLOYER_VIEW_LABEL, EMPLOYER_VIEWS, hiringSummary, industryOf, type EmployerRow } from "@/lib/recruitment/employer-view"
@@ -41,8 +41,6 @@ export function EmployerList({
   // The vacancy form over the open employer; asked for from a row, it opens together with the record.
   const [adding, setAdding] = useState(false)
   const { opened } = list
-  // After the page itself, so that the first employer opens at once.
-  useEffect(() => void loadProfile(), [])
   const jobs = (row: EmployerRow, add = false) => {
     setAdding(add)
     list.open(row, { tab: "jobs" })
@@ -62,6 +60,7 @@ export function EmployerList({
   return (
     <LeadListShell
       list={list}
+      preload={loadProfile}
       label="Employers"
       placeholder="Search by company, contact, phone, role…"
       views={EMPLOYER_VIEWS.filter((v) => v !== "hiring" || withVacancies).map((value) => ({ value, label: EMPLOYER_VIEW_LABEL[value] }))}

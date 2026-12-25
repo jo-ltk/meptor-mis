@@ -1,6 +1,6 @@
 "use client"
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useRef, useState } from "react"
 import { HoverLink as Link } from "@/components/hover-link"
 import { useRouter } from "next/navigation"
 import { Building2Icon, EyeIcon, LockIcon, LockOpenIcon, PencilIcon, PlusIcon } from "lucide-react"
@@ -103,8 +103,6 @@ export function VacancyList({
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
   const [typed, setTyped] = useState(search)
   const [seenSearch, setSeenSearch] = useState(search)
-  // After the page itself, so that the first vacancy opens at once.
-  useEffect(() => void loadJob(), [])
 
   // `?add=1` from "+ New", `?vacancy=<id>` from other pages.
   if (focus !== seenFocus) {
@@ -194,7 +192,8 @@ export function VacancyList({
     <section
       aria-label="Vacancies"
       className="rounded-2xl border border-border bg-card shadow-card"
-      onPointerEnter={() => void loadEditor()}
+      onPointerEnter={() => void Promise.all([loadJob(), loadEditor()])}
+      onFocus={() => void loadJob()}
     >
       {(!empty || filtered) && (
         <div className="grid gap-3 border-b border-border p-4 sm:p-5">

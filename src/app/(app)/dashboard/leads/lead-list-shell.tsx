@@ -51,6 +51,7 @@ const upper = (s: string) => s[0].toUpperCase() + s.slice(1)
 /** The one list Candidates, Employers, HR Services and the Ads pages show: search, filters, views, rows and the two quick dialogs. */
 export function LeadListShell<R extends LeadRow, S>({
   list,
+  preload,
   label,
   placeholder,
   views,
@@ -63,6 +64,8 @@ export function LeadListShell<R extends LeadRow, S>({
   children,
 }: {
   list: LeadListState<R, S>
+  /** Fetches the record popup, once somebody reaches for the list. */
+  preload: () => unknown
   label: string
   placeholder: string
   views: { value: string; label: string }[]
@@ -95,7 +98,12 @@ export function LeadListShell<R extends LeadRow, S>({
 
   return (
     <>
-      <section aria-label={label} className="@container rounded-2xl border border-border bg-card shadow-card">
+      <section
+        aria-label={label}
+        className="@container rounded-2xl border border-border bg-card shadow-card"
+        onPointerEnter={preload}
+        onFocus={preload}
+      >
         {!empty && (
           <div className="grid gap-3 border-b border-border p-4 sm:p-5">
             <div className="flex flex-wrap gap-2">

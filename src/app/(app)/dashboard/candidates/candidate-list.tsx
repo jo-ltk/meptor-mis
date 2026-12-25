@@ -1,6 +1,6 @@
 "use client"
 
-import { lazy, Suspense, useEffect } from "react"
+import { lazy, Suspense } from "react"
 import { BriefcaseIcon } from "lucide-react"
 import { CvDrop } from "@/components/candidates/cv-drop"
 import { CANDIDATE_VIEW_LABEL, CANDIDATE_VIEWS, type CandidateRow } from "@/lib/recruitment/candidate-view"
@@ -26,11 +26,10 @@ export function CandidateList(data: LeadListData<CandidateRow, CandidateSuggesti
   })
   const { opened } = list
   const dropCv = data.canEdit
-  // After the page itself, so that the first candidate opens at once.
-  useEffect(() => void loadProfile(), [])
   return (
     <LeadListShell
       list={list}
+      preload={loadProfile}
       label="Candidates"
       placeholder="Search by name, phone, position…"
       views={VIEWS}
