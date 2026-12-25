@@ -285,6 +285,7 @@ async function find(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
       base.stageHistory = (m.datedEvents.get(l.id) ?? []).map((e) => ({
         stage: clean(e.stage.label, 60),
         date: e.date,
+        ...(e.undone ? { note: "moved out again later, not counted in the reports" } : {}),
         ...(e.source === "inferred" ? { inferred: true, note: "passed through, not recorded" } : {}),
         ...((e.source === "observed" || e.source === "inferred") && e.observedFrom ? { between: `${e.observedFrom} and ${e.date}` } : {}),
       }))

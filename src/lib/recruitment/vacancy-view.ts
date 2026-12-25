@@ -69,7 +69,7 @@ export function joinedQuestion(name: string, from: Progress, to: Progress): Ques
   if (a === "joined")
     return {
       title: `Move ${name} out of Joined?`,
-      description: `They are marked as joined now and will be at “${candidateStatus(to)}”.`,
+      description: `They are marked as joined now and will be at “${candidateStatus(to)}”. They no longer count as joined in the reports. The history stays.`,
       confirmLabel: "Yes, move",
     }
   if (b !== "joined") return null

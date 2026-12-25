@@ -142,7 +142,7 @@ export class MisEngine {
   /** lead id → rank → first-reach date (null = reached, date unknown) */
   readonly firstReach = new Map<string, Map<number, ISODate | null>>()
   /** lead id → dated (non-baseline) events */
-  readonly datedEvents = new Map<string, (REvent & { stage: RStage })[]>()
+  readonly datedEvents = new Map<string, (REvent & { stage: RStage; undone?: boolean })[]>()
   readonly allEvents: REvent[]
   /** Baseline events counted by the loader in SQL (a scoped load does not carry every event). */
   readonly baselineEventCount: number | undefined
@@ -212,18 +212,49 @@ export class MisEngine {
     return activity && activity > this.lastImportDate ? activity : this.lastImportDate
   }
 
+  /**
+   * Owner decision (25 Dec 2026): a candidate moved out of Joined again leaves the reports as joined; the history rows stay.
+   * Gives the test for a Joined event that no longer counts: all of them while the candidate stands before or beside Joined, and
+   * after joining again only the ones from before they were moved out.
+   */
+  private undoneWon(leadId: string, evs: REvent[]): (e: REvent, stage: RStage) => boolean {
+    const lead = this.leadById.get(leadId)
+    const now = lead && this.stageById.get(lead.stageId)
+    if (!lead || lead.type !== "candidate" || !now) return () => false
+    if (now.category !== "won") return (_, stage) => stage.category === "won" && (now.rank === null || now.rank < (stage.rank ?? 0))
+    // Joined again: in the order they were recorded, the moves between two Joined ones say the first was taken back.
+    const counted = new Set<REvent>()
+    let movedOut = false
+    for (const e of evs) {
+      const category = this.stageById.get(e.stageId)?.category
+      if (category !== "won") {
+        movedOut ||= counted.size > 0 && e.source !== "inferred"
+        continue
+      }
+      if (movedOut) counted.clear()
+      movedOut = false
+      counted.add(e)
+    }
+    return (e, stage) => stage.category === "won" && !counted.has(e)
+  }
+
   /** First-reach rule (see file header). Exposed for tests. */
   private computeFirstReach(leadId: string, evs: REvent[]) {
-    const dated: (REvent & { stage: RStage })[] = []
+    const undone = this.undoneWon(leadId, evs)
+    const dated: (REvent & { stage: RStage; undone?: boolean })[] = []
+    // An undone Joined still proves the stages before it, as any later stage does.
+    const rankOf = (e: { stage: RStage; undone?: boolean }) => (e.stage.rank && e.undone ? e.stage.rank - 1 : e.stage.rank)
     const baselines: { rank: number; date: ISODate }[] = []
     let maxRank = 0
     for (const e of evs) {
       const stage = this.stageById.get(e.stageId)
       if (!stage) continue
+      const gone = undone(e, stage)
+      const rank = rankOf({ stage, undone: gone })
       if (e.source === "baseline" || (e.source === "inferred" && !e.observedFrom)) {
-        if (stage.rank) baselines.push({ rank: stage.rank, date: e.date })
-      } else dated.push({ ...e, stage })
-      if (stage.rank && stage.rank > maxRank) maxRank = stage.rank
+        if (rank) baselines.push({ rank, date: e.date })
+      } else dated.push(gone ? { ...e, stage, undone: true } : { ...e, stage })
+      if (rank && rank > maxRank) maxRank = rank
     }
     dated.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     this.datedEvents.set(leadId, dated)
@@ -237,7 +268,8 @@ export class MisEngine {
     for (let k = 1; k <= maxRank; k++) {
       let dmin: ISODate | null = null
       for (const e of dated) {
-        if (e.stage.rank && e.stage.rank >= k) {
+        const rank = rankOf(e)
+        if (rank && rank >= k) {
           dmin = e.date
           break // sorted ascending
         }
@@ -363,7 +395,7 @@ export class MisEngine {
   /** Leads that moved into a stage of one of `categories` during the period (dated events only). */
   entered(r: Range, categories: StageCategory[], f: LeadFilter = {}) {
     return this.selectDated(r, f, `entered ${categories}`, (l) =>
-      (this.datedEvents.get(l.id) ?? []).filter((e) => categories.includes(e.stage.category)).map((e) => e.date),
+      (this.datedEvents.get(l.id) ?? []).filter((e) => !e.undone && categories.includes(e.stage.category)).map((e) => e.date),
     )
   }
 

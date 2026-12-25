@@ -32,7 +32,7 @@ const m = new MisEngine({
   stages, leads, events, income: [], payments: [], targets: [], fxRates: [], today: "2026-11-30", lastImportDate: null,
   settings: { baseCurrency: "INR", currencies: ["INR"], overdueIncludesOnHold: true, weekStartDay: 1, fyStartMonth: 4 },
 } as unknown as ConstructorParameters<typeof MisEngine>[0])
-const inner = m as unknown as { firstReach: Map<string, Map<number, string | null>>; datedEvents: Map<string, { date: string; stage: RStage }[]> }
+const inner = m as unknown as { firstReach: Map<string, Map<number, string | null>>; datedEvents: Map<string, { date: string; stage: RStage; undone?: boolean }[]> }
 
 const ranges: Range[] = [
   { from: "2026-09-01", to: "2026-11-30" },
@@ -53,7 +53,7 @@ describe("reporting date index", () => {
       for (const f of filters) {
         expect(ids(m.enquiries(r, f))).toEqual(scan(f, (l) => inRange(l.enquiryDate, r)))
         for (const categories of [["won"], ["won", "lost"], ["open"]] as StageCategory[][]) {
-          const want = scan(f, (l) => (inner.datedEvents.get(l.id) ?? []).some((e) => categories.includes(e.stage.category) && inRange(e.date, r)))
+          const want = scan(f, (l) => (inner.datedEvents.get(l.id) ?? []).some((e) => !e.undone && categories.includes(e.stage.category) && inRange(e.date, r)))
           expect(ids(m.entered(r, categories, f))).toEqual(want)
           found += want.length
         }

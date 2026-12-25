@@ -92,7 +92,7 @@ export function stageQuestion(type: LeadType, name: string, from: StageStep, to:
   if (from.category === "won")
     return {
       title: `Move ${name} out of ${from.label}?`,
-      description: `They are at “${from.label}” now and will go back to “${to.label}”.`,
+      description: `They are at “${from.label}” now and will go to “${to.label}”. They no longer count as ${from.label.toLowerCase()} in the reports. The history stays.`,
       confirmLabel: `Move to ${to.label}`,
     }
   if (to.category !== "won" || (from.rank !== null && to.rank !== null && to.rank - from.rank <= 1)) return null
