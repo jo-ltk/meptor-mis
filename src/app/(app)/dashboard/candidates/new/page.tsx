@@ -12,7 +12,6 @@ import { today } from "@/lib/dates"
 import { getStages, inCurrentOrg } from "@/lib/settings"
 import { requireModulePage, requirePage, requirePartPage } from "@/lib/session"
 import { organisationPageData } from "@/lib/organisation-context"
-import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
 import { isTransientDbError } from "@/lib/db-retry"
 import { requireCurrentOrgId } from "@/db/rls"
 import { orgRenderContext } from "@/lib/org-render-context"
@@ -123,7 +122,6 @@ async function NewCandidateForm({ searchParams }: { searchParams: Query }) {
       sources={sources}
       stages={stages}
       today={today("Asia/Kolkata")}
-      cvAutofill={cvAutofillAvailability()}
       suggestions={suggestions}
       // Opened from an Ads page: the source is already known.
       defaultSource={platform && String(active.find((x) => x.platform === platform)?.id ?? "")}

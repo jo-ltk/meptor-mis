@@ -1,9 +1,10 @@
 "use client"
 
 import { BriefcaseIcon } from "lucide-react"
-import { CvAutofill, type CvAutofillAvailability } from "@/components/candidates/cv-autofill"
 import { CvDrop } from "@/components/candidates/cv-drop"
+import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
 import { CandidateJobs } from "@/components/recruitment/candidate-jobs"
+import { readCandidate } from "@/lib/drop-to-fill/readers"
 import { CANDIDATE_VIEW_LABEL, CANDIDATE_VIEWS, type CandidateRow } from "@/lib/recruitment/candidate-view"
 import { candidateNext } from "@/lib/recruitment/next-step"
 import { LeadItem, LeadListShell, ReachLink } from "../leads/lead-list-shell"
@@ -17,17 +18,14 @@ const GRID =
 const VIEWS = CANDIDATE_VIEWS.map((value) => ({ value, label: CANDIDATE_VIEW_LABEL[value] }))
 const about = (x: { jobRole: string | null }) => x.jobRole || "No position added"
 
-export function CandidateList({
-  cvAutofill,
-  ...data
-}: LeadListData<CandidateRow, CandidateSuggestions> & { cvAutofill: CvAutofillAvailability }) {
+export function CandidateList(data: LeadListData<CandidateRow, CandidateSuggestions>) {
   const list = useLeadList(data, {
     type: "candidate",
     text: (r) => [r.jobRole],
     rowOf: (d, known) => ({ ...rowOfDetail(d, data.stages), jobRole: d.lead.jobRole, share: known?.share }),
   })
   const { opened } = list
-  const dropCv = data.canEdit && cvAutofill.enabled
+  const dropCv = data.canEdit
   return (
     <LeadListShell
       list={list}
@@ -73,7 +71,7 @@ export function CandidateList({
           ]}
           fields={(p) => (
             <>
-              <CvAutofill availability={cvAutofill} />
+              <FormDropToFill compact section="candidate" read={({ text }) => readCandidate(text)} choices={{ sourceId: p.sources }} />
               <CandidateFields {...p} suggestions={data.suggestions} />
             </>
           )}

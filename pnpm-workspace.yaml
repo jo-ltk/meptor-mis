@@ -2,6 +2,7 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
   esbuild: true
+  tesseract.js: false
 overrides:
   "@esbuild-kit/core-utils>esbuild": 0.25.12
   "exceljs>uuid": 11.1.1

@@ -3,7 +3,7 @@ import "server-only"
 import { z } from "zod"
 import { complete, openRouterConfig } from "@/lib/assistant/openrouter"
 import { rateLimit } from "@/lib/assistant/rate-limit"
-import { parseModelJson } from "@/lib/cv-autofill/fields"
+import { parseModelJson } from "@/lib/drop-to-fill/ask-ai"
 import type { VacancyFields } from "./read-vacancy"
 
 const Answer = z.object({

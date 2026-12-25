@@ -45,6 +45,7 @@ if (profile === "demo") {
   env.DATABASE_IDENTITY_KEY_ID = "v1"
   env.SETUP_TOKEN = "e2e-setup-token-not-secret"
   // Browser tests never call the external AI service: the assistant runs in its data-only mode.
+  env.GROQ_API_KEY = ""
   env.OPENROUTER_API_KEY = ""
 } else if (profile === "pg") {
   // Real PostgreSQL with the restricted roles, on the disposable database meptor_mis_test ONLY.
@@ -102,6 +103,7 @@ if (profile === "demo") {
   env.DATABASE_IDENTITY_KEY_ID = "v1"
   env.SETUP_TOKEN = "pg-setup-token-not-secret"
   env.AUTO_MIGRATE = "false"
+  env.GROQ_API_KEY = ""
   env.OPENROUTER_API_KEY = ""
   // The browser suite signs in dozens of times; production-mode rate limiting (5/min) would throttle it.
   env.AUTH_SIGNIN_RATE_LIMIT_MAX = "1000"

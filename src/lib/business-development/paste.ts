@@ -1,5 +1,5 @@
 /** Reads a pasted WhatsApp, e-mail or bank message into form values. Plain rules, in the browser: works without AI and sends nothing. */
-import { parseDate } from "@/lib/dates"
+import { amountsIn, datesIn, referenceIn } from "@/lib/drop-to-fill/find"
 import { companyNameKey, normalisePaymentMethod, type PaymentMethod } from "./rules"
 
 type Named = { id: string; name: string }
@@ -17,7 +17,7 @@ export type EnquiryFields = {
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
 const PHONE = /(?:\+?\d{1,3}[\s-]?)?(?:\(?\d{2,5}\)?[\s-]?)?\d{3,5}[\s-]?\d{4,6}/g
 /** "[12/12/2026, 10:15 am] Asha: " and "12/12/26, 10:15 - Asha: ", as WhatsApp copies them. */
-const WHATSAPP = /^\[?\d{1,2}[/.]\d{1,2}[/.]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]?\s*(?:-\s*)?([^:\n]{1,60}):\s*/gim
+export const WHATSAPP = /^\[?\d{1,2}[/.]\d{1,2}[/.]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]?\s*(?:-\s*)?([^:\n]{1,60}):\s*/gim
 const NAME = "[A-Z][\\w.'’-]*(?:[ ]+[A-Z][\\w.'’-]*){0,3}"
 const ORG = "[A-Z0-9][\\w.&'’-]*(?:[ ]+(?:(?:and|of|&)[ ]+)?[A-Z0-9&][\\w.&'’()-]*){0,6}"
 const SUFFIX =
@@ -115,27 +115,24 @@ export function readEnquiry(
 
 export type PaymentFields = { amount?: string; paymentDate?: string; reference?: string; method?: PaymentMethod; company?: Named; invoiceId?: string }
 
-const MONEY = /(?:₹|\brs\.?|\binr\b)\s*([\d,]+(?:\.\d{1,2})?)/gi
-const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
-
 /** null: the message says money went out, not in. */
 export function readPayment(
   pasted: string,
   known: { today: string; companies: readonly Named[]; invoices: readonly { id: string; number: string }[] },
 ): PaymentFields | null {
   const text = pasted.replace(/\s+/g, " ").trim()
-  if (/\bdebited\b/i.test(text) && !/\b(?:credited|received|deposited)\b/i.test(text)) return null
+  // "debited … and credited to" is the sender's own message.
+  if (/\bdebited\b/i.test(text) && (!/\b(?:credited|received|deposited)\b/i.test(text) || /\bdebited\b.*\bcredited to\b/i.test(text))) return null
   // The balance after the payment is money too; it is never the amount received.
-  const amounts = [...text.matchAll(MONEY)].filter((m) => !/(?:bal(?:ance)?|avl|available|limit)\W*(?:is|:)?\W*$/i.test(text.slice(0, m.index).slice(-24)))
-  const day = new RegExp(`\\b\\d{1,2}[-/. ](?:\\d{1,2}|(?:${MONTHS})[a-z]*)[-/. ]\\d{2,4}\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b\\d{1,2}(?:${MONTHS})\\d{2,4}\\b`, "i").exec(text)?.[0]
-  const date = day ? parseDate(day.replace(new RegExp(`^(\\d{1,2})(${MONTHS})(\\d{2,4})$`, "i"), "$1-$2-$3")) : null
-  const reference = /\b(?:utr|rrn|ref(?:erence)?|txn|transaction|cheque|chq)\b\.?\s*(?:no|id|number|ref)?\.?\s*[:#-]?\s*([a-z]*\d[a-z0-9]{4,24})\b/i.exec(text)?.[1]
+  const amounts = amountsIn(text).filter((m) => !/(?:bal(?:ance)?|avl|available|limit)\W*(?:is|:)?\W*$/i.test(text.slice(0, m.index).slice(-24)))
+  const date = datesIn(text)[0]?.date
+  const reference = referenceIn(text)
   const word = /\b(upi|neft|rtgs|imps|cheque|cash|card)\b/i.exec(text)?.[1] ?? (/\bchq\b/i.test(text) ? "cheque" : /@(?:ok|ybl|paytm|upi|ibl|axl)/i.test(text) ? "upi" : undefined)
   const flat = (v: string) => v.toLowerCase().replace(/\s+/g, "")
   return {
-    amount: amounts[0]?.[1].replace(/,/g, ""),
+    amount: amounts[0]?.amount,
     paymentDate: date && date <= known.today ? date : undefined,
-    reference: reference?.toUpperCase(),
+    reference,
     method: normalisePaymentMethod(word) ?? undefined,
     company: mentioned(text, known.companies),
     invoiceId: [...known.invoices].sort((a, b) => b.number.length - a.number.length).find((x) => x.number.length > 2 && flat(text).includes(flat(x.number)))?.id,

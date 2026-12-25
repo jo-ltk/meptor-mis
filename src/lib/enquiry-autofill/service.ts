@@ -1,7 +1,7 @@
 import "server-only"
 import { complete, openRouterConfig, resolveModels } from "@/lib/assistant/openrouter"
 import { raceModels } from "@/lib/assistant/race"
-import { parseModelJson } from "@/lib/cv-autofill/fields"
+import { parseModelJson } from "@/lib/drop-to-fill/ask-ai"
 import { withoutContacts, type AiField } from "./parse"
 
 const TIMEOUT_MS = 7_000

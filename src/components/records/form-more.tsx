@@ -1,7 +1,7 @@
 "use client"
 
 import { ChevronDownIcon } from "lucide-react"
-import { useFormValues } from "@/components/form/form-kit"
+import { useFillsToCheck, useFormValues } from "@/components/form/form-kit"
 import { cn } from "@/lib/utils"
 
 /**
@@ -26,6 +26,7 @@ export function FormMore({
 }) {
   const values = useFormValues()
   const filled = names.filter((n) => values[n]?.trim()).length
+  const toCheck = useFillsToCheck(names)
   return (
     <details open={defaultOpen || undefined} className={cn("group/more rounded-xl border border-border bg-muted/30", className)}>
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
@@ -33,6 +34,11 @@ export function FormMore({
           <span className="block font-medium text-foreground">{title}</span>
           <span className="block text-body-sm text-muted-foreground">{description}</span>
         </span>
+        {toCheck > 0 && (
+          <span className="shrink-0 rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-medium text-warning group-open/more:hidden">
+            Please check
+          </span>
+        )}
         {filled > 0 && (
           <span className="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-primary">{filled} filled in</span>
         )}

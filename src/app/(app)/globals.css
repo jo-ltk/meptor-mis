@@ -1158,3 +1158,13 @@ html {
     transform: none;
   }
 }
+
+/* Fields that Drop-to-Fill wrote (form/fill-mark.tsx). An error keeps its own look. */
+[data-filled] :is(input:not([type="hidden"]), textarea, [data-slot="select-trigger"]):not([aria-invalid="true"]) {
+  border-color: color-mix(in oklab, var(--primary) 50%, transparent);
+  background-color: color-mix(in oklab, var(--primary) 6%, var(--card));
+}
+[data-filled="check"] :is(input:not([type="hidden"]), textarea, [data-slot="select-trigger"]):not([aria-invalid="true"]) {
+  border-color: color-mix(in oklab, var(--warning) 60%, transparent);
+  background-color: color-mix(in oklab, var(--warning-soft) 45%, var(--card));
+}

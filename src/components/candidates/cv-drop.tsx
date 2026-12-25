@@ -3,23 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { FileUserIcon } from "lucide-react"
-
-/** The CV dropped on the list, until the add form has taken it. */
-let dropped: File | null = null
-
-/** Inside the add form: hands over a CV that was dropped on the list. */
-export function DroppedCv({ onFile }: { onFile: (file: File) => void }) {
-  useEffect(() => {
-    // After a tick: a development double mount would otherwise abort the reading it just started.
-    const timer = setTimeout(() => {
-      const file = dropped
-      dropped = null
-      if (file) onFile(file)
-    })
-    return () => clearTimeout(timer)
-  }, [onFile])
-  return null
-}
+import { handOver } from "@/lib/drop-to-fill/handoff"
 
 /** A CV dropped anywhere on the Candidates page opens "Add candidate" with that CV already being read. */
 export function CvDrop({ href }: { href: string }) {
@@ -38,8 +22,10 @@ export function CvDrop({ href }: { href: string }) {
       if (!ours(e)) return
       e.preventDefault()
       setOver(false)
-      dropped = e.dataTransfer?.files[0] ?? null
-      if (dropped) router.push(href)
+      const file = e.dataTransfer?.files[0]
+      if (!file) return
+      handOver("candidate", file)
+      router.push(href)
     }
     window.addEventListener("dragover", drag)
     window.addEventListener("dragleave", leave)

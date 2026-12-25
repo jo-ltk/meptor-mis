@@ -5,7 +5,7 @@
  * contact details by regex, name from the first lines, sections split on headings, skills and
  * qualifications matched from their sections. This runs in well under a millisecond on typical
  * CV text, so most CVs never wait for (or get sent to) an AI model at all. The AI is only
- * asked for fields this pass could not find (see service.ts).
+ * asked for fields this pass could not find (see drop-to-fill/ask-ai.ts).
  *
  * Every value is copied from the CV text itself, so confidence is "high" except notes,
  * which is assembled from copied lines and still marked "low" for staff to check, and a name that is
@@ -77,7 +77,7 @@ const labelledLine = (lines: string[], label: string) =>
 export function findPhone(text: string): string | null {
   // Every match of every pattern, best first: a labelled number beats a bare one, and a real
   // number beats a placeholder-shaped one. A placeholder printed on the CV (9999999994) is
-  // still copied — staff see and correct it in the verify popup, where saving it is refused —
+  // still copied — staff see and correct it in the form, which refuses to save it —
   // instead of the field silently counting as missing. Shape is checked, not placeholder-ness.
   const seen = new Set<string>()
   const candidates: { phone: string; score: number }[] = []
@@ -225,11 +225,6 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
           ? "low"
           : "high"
   return { fields, confidence }
-}
-
-/** Fields still worth asking the AI for. */
-export function missingFields(fields: CvFields): CvFieldKey[] {
-  return CV_FIELDS.filter((k) => !fields[k])
 }
 
 /**

@@ -7,7 +7,6 @@ import { buttonVariants } from "@/components/ui/button"
 import type { DbOrTx } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
 import { clientProfile } from "@/lib/client-profile"
-import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
 import { formatRangeShort, today as todayFn } from "@/lib/dates"
 import type { LeadType } from "@/lib/domain"
 import { isModuleEnabledFor } from "@/lib/modules/access"
@@ -155,7 +154,6 @@ export async function LeadDesk({
           rows={loaded.list.rows}
           archived={loaded.list.archived.slice(0, ARCHIVED_MATCH_LIMIT)}
           suggestions={{ jobRoles: loaded.used?.jobRoles ?? [], owners }}
-          cvAutofill={cvAutofillAvailability()}
         />
       )
     case "employer":

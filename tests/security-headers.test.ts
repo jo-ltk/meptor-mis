@@ -26,7 +26,9 @@ describe("Content-Security-Policy", () => {
     expect(csp).toContain("form-action 'self'")
     expect(csp).toContain("connect-src 'self' https://abc.supabase.co")
     expect(csp).toContain("upgrade-insecure-requests")
-    expect(csp).not.toContain("unsafe-eval")
+    // WebAssembly only (the picture reader of Drop-to-Fill), never eval().
+    expect(csp).toContain("'wasm-unsafe-eval'")
+    expect(csp).not.toContain("'unsafe-eval'")
     expect(csp).not.toContain("ws:")
   })
   it("ignores a malformed storage URL and allows dev tooling only in development", () => {

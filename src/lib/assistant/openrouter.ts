@@ -217,6 +217,8 @@ export type CallOptions = {
    * of a chat answer could take twice its limit, and staff waited 20 to 40 seconds.
    */
   withinTimeout?: boolean
+  /** One request and no second try of any kind: the caller has its own next step. */
+  once?: boolean
   models?: string[]
   /** Allows paid models for this one request, up to this price (USD per million tokens). Without it the $0 cap applies. */
   maxPrice?: { prompt: number; completion: number; request: number }
@@ -264,6 +266,11 @@ const MAX_RETRY_WAIT_S = 10
 const MIN_ATTEMPT_MS = 2_500
 
 async function post(body: Record<string, unknown>, opts: CallOptions, defaultTimeout: number) {
+  if (opts.once)
+    return postOnce(body, opts, defaultTimeout).catch((e) => {
+      if (e instanceof OpenRouterError && e.kind !== "config") recordAiOutcome(false, e.kind)
+      throw e
+    })
   const endsAt = opts.withinTimeout ? Date.now() + (opts.timeoutMs ?? defaultTimeout) : null
   try {
     const out = await postWithModelFallback(body, opts, defaultTimeout)

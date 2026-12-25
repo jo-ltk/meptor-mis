@@ -176,7 +176,6 @@ test("edit, guard unsaved typing, share the CV and archive", async ({ page }) =>
 test("a CV dropped on the list opens the add form with it", async ({ page }) => {
   await page.goto("/dashboard/candidates")
   await waitForHydration(page, 'input[type="search"][aria-label="Search candidates"]')
-  test.skip(!(await page.getByText("drop a CV anywhere").count()), "CV auto-fill is off on this server")
   const drag = (type: string) =>
     page.evaluate((type) => {
       const data = new DataTransfer()
@@ -192,6 +191,8 @@ test("a CV dropped on the list opens the add form with it", async ({ page }) => 
   await drag("drop")
   await page.waitForURL(/\/dashboard\/candidates\/new/)
   await expect(page.locator('input[name="name"]')).toBeVisible()
+  // The form has taken the file over and says what is wrong with it.
+  await expect(page.getByTestId("drop-to-fill").getByRole("alert")).toContainText("not a PDF")
 })
 
 test("statistics page", async ({ page }) => {

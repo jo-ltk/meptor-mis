@@ -3,7 +3,7 @@ import "server-only"
 import { z } from "zod"
 import { complete, openRouterConfig } from "@/lib/assistant/openrouter"
 import { rateLimit } from "@/lib/assistant/rate-limit"
-import { parseModelJson } from "@/lib/cv-autofill/fields"
+import { parseModelJson } from "@/lib/drop-to-fill/ask-ai"
 
 const Answer = z.object({ company: z.string().max(180).nullish(), contact: z.string().max(180).nullish(), summary: z.string().max(600).nullish() })
 export type EnquiryAiFields = { company?: string; contact?: string; summary?: string }

@@ -5,7 +5,8 @@
  * (static shells cannot carry a per-request nonce). We therefore use the documented "without nonces" policy:
  * scripts and styles only from this origin (+ the inline bootstrap scripts Next.js emits), and everything else locked
  * down: no plugins, no framing, no foreign form targets, no foreign base URI. Browser uploads go straight to the
- * Supabase Storage signed URL, so that single origin is allowed for fetch().
+ * Supabase Storage signed URL, so that single origin is allowed for fetch(). 'wasm-unsafe-eval' lets the browser read text from pictures
+ * (drop-to-fill/read-picture.ts, WebAssembly from this origin); it does not allow eval().
  */
 import { SENTRY_DSN } from "../sentry-dsn"
 
@@ -26,7 +27,7 @@ export function buildCsp(env: { NODE_ENV?: string; SUPABASE_URL?: string; NEXT_P
   }
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
-    "script-src": ["'self'", "'unsafe-inline'", ...(dev ? ["'unsafe-eval'"] : [])],
+    "script-src": ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", ...(dev ? ["'unsafe-eval'"] : [])],
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:", "blob:"],
     "font-src": ["'self'", "data:"],

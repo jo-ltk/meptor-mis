@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { heuristicFields } from "@/lib/cv-autofill/heuristic"
-import { groundFields, CvAiOutputSchema, stripRoleSectionPrefix } from "@/lib/cv-autofill/fields"
+import { stripRoleSectionPrefix } from "@/lib/cv-autofill/fields"
+import { grounded } from "@/lib/drop-to-fill/ask-ai"
 import { MisEngine } from "@/lib/reporting/engine"
 
 const read = (p: string) => readFileSync(p, "utf8")
@@ -52,8 +53,7 @@ describe("daily test 2026-12-22 fixes", () => {
     expect(stripRoleSectionPrefix("Experience Sales Executive")).toBe("Sales Executive")
     const cv = "Arun Kumar Nair\nExperience Sales Executive\nKochi\narun@example.com\n98470 12345"
     expect(heuristicFields(cv).fields.jobRole).toBe("Sales Executive")
-    const ai = groundFields(CvAiOutputSchema.parse({ jobRole: "Experience Sales Executive" }), cv)
-    expect(ai.fields.jobRole).toBe("Sales Executive")
+    expect(grounded("candidate", { jobRole: "Experience Sales Executive" }, ["jobRole"], cv, {}).fields.jobRole).toBe("Sales Executive")
   })
   it("search returns archived leads labelled Archived", () => {
     expect(read("src/lib/recruitment/lead-list.ts")).toContain("archived: archived.map(toRow)")

@@ -58,6 +58,7 @@ import { cn } from "@/lib/utils"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import { savedOnThisPage } from "@/lib/saved-message"
 import { useAdoptTypedValue } from "@/components/form/adopt-typed-value"
+import { FillTag, markOf, type FillMarks } from "@/components/form/fill-mark"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { showTypedDay, today, typedDay } from "@/lib/dates"
 import { MONEY_TYPING, moneyTypingProblem, withMoneyCheck } from "@/lib/money-input"
@@ -117,19 +118,33 @@ function createValueStore(): ValueStore {
 const NO_VALUES: FormValues = {}
 
 /**
- * Values pushed into the form from outside its fields (for example "Auto-fill from CV"). Each fill is a new object, so a
+ * Values pushed into the form from outside its fields (Drop-to-Fill, a chosen company). Each fill is a new object, so a
  * field applies it once: the same mechanism as a controlled `value`, without wiring every field.
  */
-type Fill = { values: FormValues }
-type FillStore = { get: () => Fill; set: (values: FormValues) => void; subscribe: (listener: () => void) => () => void }
+type Fill = { values: FormValues; marks: FillMarks }
+type FillStore = {
+  get: () => Fill
+  /**
+   * With `check` the fields are shown as filled in for the staff, those in the list as "Please check". `back`: values put back as they
+   * were, in the same step (a field only sees the last fill).
+   */
+  set: (values: FormValues, check?: readonly string[], back?: FormValues) => void
+  subscribe: (listener: () => void) => () => void
+}
 
 function createFillStore(): FillStore {
-  let fill: Fill = { values: {} }
+  let fill: Fill = { values: {}, marks: {} }
   const listeners = new Set<() => void>()
   return {
     get: () => fill,
-    set: (values) => {
-      fill = { values }
+    set: (values, check, back = {}) => {
+      const marks = { ...fill.marks }
+      for (const [name, value] of Object.entries(values)) {
+        if (check) marks[name] = { value: value.trim(), check: check.includes(name) }
+        else delete marks[name]
+      }
+      for (const name of Object.keys(back)) delete marks[name]
+      fill = { values: { ...values, ...back }, marks }
       listeners.forEach((l) => l())
     },
     subscribe: (listener) => {
@@ -189,6 +204,14 @@ export function useFormFill() {
 export function useFormValues() {
   const { store } = useFormCtx()
   return useSyncExternalStore(store.subscribe, store.get, () => NO_VALUES)
+}
+
+/** How many of these fields hold a filled-in value that staff should look at. */
+export function useFillsToCheck(names: readonly string[]) {
+  const { store, fill } = useFormCtx()
+  const values = useSyncExternalStore(store.subscribe, store.get, () => NO_VALUES)
+  const { marks } = useSyncExternalStore(fill.subscribe, fill.get, fill.get)
+  return names.filter((n) => markOf(marks, n, values[n]) === "check").length
 }
 
 export function useServerError(name: string) {
@@ -665,6 +688,7 @@ function useValidatedField(
       if (dirty || value.trim()) setTouched(true)
     },
     error: visible,
+    mark: markOf(fill.marks, name, value),
     // No green tick beside a red field: a server error (duplicate phone, say) counts too.
     ok: !error && !visible && dirty && settled && !!value.trim(),
   }
@@ -677,13 +701,14 @@ type ShellProps = {
   hint?: ReactNode
   aside?: ReactNode
   error: string | null
+  mark?: "check" | "filled"
   className?: string
   children: ReactNode
 }
 
-function FieldShell({ name, label, required, hint, aside, error, className, children }: ShellProps) {
+function FieldShell({ name, label, required, hint, aside, error, mark, className, children }: ShellProps) {
   return (
-    <Field name={name} invalid={!!error} data-form-field={name} className={cn("group/field grid min-w-0 content-start gap-1.5", className)}>
+    <Field name={name} invalid={!!error} data-form-field={name} data-filled={mark} className={cn("group/field grid min-w-0 content-start gap-1.5", className)}>
       <div className="flex min-h-5 items-baseline justify-between gap-2">
         <FieldLabel className="text-label text-foreground">
           {label}
@@ -693,7 +718,7 @@ function FieldShell({ name, label, required, hint, aside, error, className, chil
             </span>
           )}
         </FieldLabel>
-        {aside ?? (!required && <span className="text-caption text-muted-foreground">Optional</span>)}
+        {aside ?? (mark ? <FillTag mark={mark} /> : !required && <span className="text-caption text-muted-foreground">Optional</span>)}
       </div>
       {children}
       <div className="min-h-4">
@@ -780,6 +805,7 @@ export function TextField({
       required={required}
       hint={input.maxLength && f.value.length >= input.maxLength ? `Maximum ${input.maxLength} characters reached — extra text was not added.` : hint}
       error={f.error}
+      mark={f.mark}
       className={className}
       aside={
         input.maxLength && f.value.length > input.maxLength * 0.9 ? (
@@ -858,9 +884,10 @@ export function TextareaField({
       required={required}
       hint={hint}
       error={f.error}
+      mark={f.mark}
       className={className}
       aside={
-        maxLength ? (
+        maxLength && (near || !f.mark) ? (
           <span className={cn("text-caption tabular-nums text-muted-foreground", near && "text-destructive")}>
             {f.value.length} / {maxLength}
           </span>
@@ -921,7 +948,7 @@ export function SelectField({
   // default swallowed that first click). Phones keep the default: the list is a modal bottom sheet there.
   const isMobile = useIsMobile()
   return (
-    <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
+    <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} mark={f.mark} className={className}>
       <Select
         name={name}
         required={required}
@@ -992,7 +1019,7 @@ export function ChoiceField({
 }: FieldRules & { name: string; options: Option[]; defaultValue?: string; className?: string }) {
   const f = useValidatedField(name, defaultValue, { label, required, requiredMessage })
   return (
-    <FieldShell name={name} label={label} required={required} error={f.error} className={className}>
+    <FieldShell name={name} label={label} required={required} error={f.error} mark={f.mark} className={className}>
       <RadioGroup name={name} value={f.value || null} onValueChange={(v) => f.change(String(v ?? ""))} className="flex flex-wrap gap-2">
         {options.map((o) => (
           <label
@@ -1057,7 +1084,7 @@ export function DateField({
     accepted.current = f.value
   }, [f.value])
   return (
-    <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
+    <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} mark={f.mark} className={className}>
       <DatePicker
         name={name}
         required={required}

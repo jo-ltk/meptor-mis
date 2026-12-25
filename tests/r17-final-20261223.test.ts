@@ -23,6 +23,8 @@ vi.mock("@/lib/session", async () => {
     getRequestUser: () => undefined,
     withRequestUser: async (_u: unknown, fn: () => Promise<unknown>) => fn(),
     requireLeadTypeModule: async () => undefined,
+    requireModule: async () => undefined,
+    requirePart: async () => undefined,
     requirePermission: async (p: Parameters<typeof can>[1]) => {
       if (!can(me.role as "admin", p)) throw new PermissionError("Forbidden")
       return me
@@ -31,7 +33,7 @@ vi.mock("@/lib/session", async () => {
 })
 
 import { POST as chat } from "@/app/api/assistant/route"
-import { POST as uploadCv } from "@/app/api/candidates/extract-cv/route"
+import { POST as uploadCv } from "@/app/api/drop-to-fill/read/route"
 import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
@@ -48,7 +50,7 @@ import {
   recordPayment,
   updateWorkStatus,
 } from "@/lib/business-development/service"
-import { CV_FIELDS, cvBlockingFields, cvFieldProblem, type CvExtraction, type CvFieldKey } from "@/lib/cv-autofill/fields"
+import { readCandidate } from "@/lib/drop-to-fill/readers"
 import { inTurn } from "@/lib/in-turn"
 import { isPlaceholderPhone, phoneProblem } from "@/lib/phone"
 import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
@@ -98,41 +100,32 @@ afterAll(async () => {
   await client.close()
 })
 
-describe("CV phone: file → upload route → check popup", () => {
+describe("CV phone: file → read route → form", () => {
   beforeEach(() => (globalThis as { __misAssistantHits?: Map<string, number[]> }).__misAssistantHits?.clear())
   const read = async (phone: string) => {
     const lines = ["Asha Verma", "QA Tester", "Test City, India", `qa-hunt-cv@example.com | ${phone}`, "SUMMARY", "Fake CV created only for upload parsing tests.", "EXPERIENCE", "QA Tester, Example Company, 2023-2026", "Manual testing, Excel, reporting.", "EDUCATION", "BSc, Example University"]
     const pdf = await renderToBuffer(h(Document, null, h(Page, null, ...lines.map((l, i) => h(Text, { key: i }, l)))) as never)
     const body = new FormData()
     body.append("file", new File([new Uint8Array(pdf)], "cv.pdf", { type: "application/pdf" }))
-    const res = await uploadCv(new Request("http://localhost/api/candidates/extract-cv", { method: "POST", body, headers: { Accept: "application/x-ndjson" } }))
+    const res = await uploadCv(new Request("http://localhost/api/drop-to-fill/read?section=candidate", { method: "POST", body }))
     expect(res.status).toBe(200)
-    const result = (await res.text()).trim().split("\n").map((l) => JSON.parse(l)).at(-1).result as CvExtraction
-    return { result, draft: Object.fromEntries(CV_FIELDS.map((k) => [k, result.fields[k] ?? ""])) as Record<CvFieldKey, string> }
+    return readCandidate((await res.json()).text)
   }
 
   it.each([["9999999994", "9999999994"], ["99999\u201399994", "99999 99994"], ["+91 9876543210", "+91 9876543210"], ["999999999", "999999999"], ["98470123456", "98470123456"]])(
-    "%s is shown, flagged and blocks Apply until corrected",
+    "%s is shown, marked and refused by the form until corrected",
     async (printed, shown) => {
-      const { result, draft } = await read(printed)
-      expect(result.fields.phone).toBe(shown)
-      expect(result.confidence.phone).toBe("low")
-      expect(CV_FIELDS.filter((k) => draft[k])).toHaveLength(6)
-      expect(cvBlockingFields(draft)).toEqual(["phone"])
-      expect(cvFieldProblem("phone", draft.phone)).toBeTruthy()
-      expect(cvBlockingFields({ ...draft, phone: "98470 12345" })).toEqual([])
-      expect(cvBlockingFields({ ...draft, phone: "" })).toEqual([])
+      const { values, check } = await read(printed)
+      expect(values.phone).toBe(shown)
+      expect(check).toContain("phone")
+      expect(Object.values(values).filter(Boolean)).toHaveLength(6)
+      expect(phoneProblem(shown)).toBeTruthy()
     },
   )
-  it("a real number is certain and blocks nothing", async () => {
-    const { result, draft } = await read("98470 12345")
-    expect([result.fields.phone, result.confidence.phone]).toEqual(["98470 12345", "high"])
-    expect(cvBlockingFields(draft)).toEqual([])
-  })
-  it("the popup's Apply button uses that rule", () => {
-    const popup = readFileSync("src/components/candidates/cv-autofill.tsx", "utf8")
-    expect(popup).toContain("disabled={!counts.filled || blocking.length > 0}")
-    expect(popup).toContain("if (cvBlockingFields(draft).length) return")
+  it("a real number is certain", async () => {
+    const { values, check } = await read("98470 12345")
+    expect(values.phone).toBe("98470 12345")
+    expect(check).not.toContain("phone")
   })
   it("sequential numbers are refused everywhere a phone is typed; ordinary ones are not", () => {
     for (const bad of ["9876543210", "+91 98765 43210", "09876543210", "1234567890", "0123456789", "8765432109"]) {
