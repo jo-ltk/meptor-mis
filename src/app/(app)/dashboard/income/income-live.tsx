@@ -5,8 +5,10 @@
  * figures, so deleting a record takes it out of Proposed, Expected and Outstanding in the same moment it leaves the list.
  */
 import { createContext, useCallback, useContext, useMemo, useState } from "react"
-import { WalletIcon } from "lucide-react"
+import { ChevronDownIcon, WalletIcon } from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
+import { MetricInfo } from "@/components/dashboard/sdk"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { formatMoney, formatPct } from "@/lib/format"
 import {
   applyIncomeChanges,
@@ -61,7 +63,8 @@ export function IncomeLiveProvider({ data, basis, children }: { data: LiveIncome
       publish,
       basis,
       pending,
-      figures: (server: IncomeFigures, currency: string) => (pending.size ? applyIncomeChanges(server, currency, pending, data, basis) : server),
+      figures: (server: IncomeFigures, currency: string) =>
+        pending.size ? applyIncomeChanges(server, currency, pending, data, basis) : server,
     }
   }, [changes, data, basis, publish])
   return <IncomeLiveContext.Provider value={value}>{children}</IncomeLiveContext.Provider>
@@ -80,41 +83,72 @@ export function CombinedCollected({ server, currency, bdPaid }: { server: Income
 }
 
 /** The headline income card of one currency. */
-export function IncomeKpi({ server, currency, target, scope }: { server: IncomeFigures; currency: string; target: number | null; scope: string }) {
+export function IncomeKpi({
+  server,
+  currency,
+  target,
+  scope,
+}: {
+  server: IncomeFigures
+  currency: string
+  target: number | null
+  scope: string
+}) {
   const c = useIncomeLive().figures(server, currency)
   const targetsPending = useTargetLive().pending.size > 0
-  const label = `Collected income — ${scope} only (${currency})`
-  if (targetsPending)
-    return <KpiCard label={label} icon={WalletIcon} value={formatMoney(c.collected, currency)} comparison="Updating target progress…" />
-  const shortfall = target ? Math.max(target - c.collected, 0) : 0
+  const toGo = target ? Math.max(target - c.collected, 0) : 0
   return (
-    <KpiCard
-      label={label}
-      icon={WalletIcon}
-      meta="By payment date · excludes BD payments (below)"
-      value={formatMoney(c.collected, currency)}
-      comparison={
-        target ? (
-          <>
-            <b>{formatPct((c.collected / target) * 100)}</b> of target (basis: collected by payment date)
-            {shortfall ? (
+    <div className="flex h-full flex-col gap-2">
+      <KpiCard
+        className="h-auto flex-1"
+        label={`Got (${currency})`}
+        icon={WalletIcon}
+        meta={
+          <MetricInfo label={`money got in ${currency}`}>
+            <b>Got</b>: collected income from {scope} only, by payment date in this period. It excludes BD payments. <b>Still to get</b>:
+            billed but not paid yet. <b>Goal</b>: the target set for this period; progress uses the basis: collected by payment date.
+          </MetricInfo>
+        }
+        value={formatMoney(c.collected, currency)}
+        comparison={
+          targetsPending ? (
+            "Updating the goal…"
+          ) : target ? (
+            toGo ? (
               <>
-                {" "}
-                · shortfall <b>{formatMoney(shortfall, currency)}</b>
+                <b>{formatMoney(toGo, currency)}</b> more to reach the goal ({formatPct((c.collected / target) * 100)} done)
               </>
-            ) : null}
-          </>
-        ) : (
-          "No target set for this period"
-        )
-      }
-      target={target ? { actual: c.collected, target, format: (n) => formatMoney(n, currency, { compact: true }) } : null}
-      footer={[
-        { label: "Outstanding", value: formatMoney(c.outstanding, currency) },
-        { label: "Proposed", value: formatMoney(c.proposed, currency) },
-        { label: "Expected", value: formatMoney(c.expected, currency) },
-      ]}
-      footerInset
-    />
+            ) : (
+              <>
+                Goal reached (<b>{formatPct((c.collected / target) * 100)}</b>)
+              </>
+            )
+          ) : (
+            "No goal set for this period"
+          )
+        }
+        target={
+          target && !targetsPending
+            ? { actual: c.collected, target, name: "Goal", format: (n) => formatMoney(n, currency, { compact: true }) }
+            : null
+        }
+        footer={[{ label: "Still to get", value: formatMoney(c.outstanding, currency) }]}
+        footerInset
+      />
+      <Collapsible className="group/unbilled">
+        <CollapsibleTrigger className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-body-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+          Not billed yet
+          <ChevronDownIcon
+            aria-hidden
+            className="size-4 transition-transform group-data-open/unbilled:rotate-180 motion-reduce:transition-none"
+          />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <p className="px-2 pb-1 text-body-sm text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">
+            Proposed <b>{formatMoney(c.proposed, currency)}</b> · Expected <b>{formatMoney(c.expected, currency)}</b>
+          </p>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
   )
 }

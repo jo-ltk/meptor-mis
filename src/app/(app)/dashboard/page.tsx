@@ -244,7 +244,7 @@ async function Dashboard({ searchParams }: Props) {
             },
             {
               term: "Comparisons",
-              definition: "Changes compare the selected period with the period of equal length immediately before it.",
+              definition: "A whole month is compared with the month before it; other dates with the same number of days just before them.",
             },
           ]}
           note={

@@ -14,7 +14,7 @@ import { moduleForLeadType, partForLeadType } from "@/lib/modules/registry"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { organisationPageData } from "@/lib/organisation-context"
 import { first, rangeFromParams, type SearchParams } from "@/lib/period"
-import { can } from "@/lib/permissions"
+import { can, leadPermission } from "@/lib/permissions"
 import { candidateList, candidateSuggestions } from "@/lib/recruitment/candidate-list"
 import { candidateQuery } from "@/lib/recruitment/candidate-view"
 import { employerList, employerSuggestions } from "@/lib/recruitment/employer-list"
@@ -54,7 +54,7 @@ export async function LeadDesk({
   searchParams: Promise<SearchParams>
   platform?: AdsPlatform
 }) {
-  const user = await requirePage("reports:view")
+  const user = await requirePage(platform ? "reports:view" : leadPermission(type, "view"))
   if (!platform) {
     // The Ads pages show every type of their own platform; these pages belong to their module.
     await requireModulePage(moduleForLeadType(type)!)
@@ -65,7 +65,8 @@ export async function LeadDesk({
   const source = SOURCES[type]
   const query = source.query((k) => first(sp[k]))
   const cursor = first(sp.lcursor) ?? null
-  const canEdit = can(user.role, "imports:manage")
+  const canEdit = can(user.role, leadPermission(type, "edit"))
+  const canImport = can(user.role, "imports:manage")
   // Everyone, unless the page was opened from a report of one period.
   const byPeriod = first(sp.scope) !== "all" && !!(first(sp.period) || (first(sp.from) && first(sp.to)))
   const parts = [type, platform ?? "", JSON.stringify([query, cursor, byPeriod && [sp.period, sp.from, sp.to].map(first), canEdit])]
@@ -109,7 +110,7 @@ export async function LeadDesk({
       clear: url(kept),
       anyDate: url({ ...filters, lcursor: undefined, scope: undefined, ...kept }),
       add: addLeadPath(type, platform),
-      import: only ? `/dashboard/imports?${only}` : "/dashboard/imports",
+      import: !canImport ? null : only ? `/dashboard/imports?${only}` : "/dashboard/imports",
     },
     today,
     overdueIncludesOnHold: onHold,
@@ -119,11 +120,12 @@ export async function LeadDesk({
   }
   const owners = [...new Set([...(loaded.used?.owners ?? []), user.name])]
   const slots = {
-    menu: (
+    // Statistics, import and export all need the report permissions: nothing is left in the menu without them.
+    menu: can(user.role, "reports:view") && (
       <LeadsMenu
         links={{
           statistics: `${page}/statistics${platform ? `?tab=${type}` : ""}`,
-          import: canEdit ? shared.links.import : null,
+          import: shared.links.import,
           export: can(user.role, "reports:export") ? `/api/exports/leads?type=${type}${only && `&${only}`}&format=xlsx` : null,
         }}
       />
@@ -199,14 +201,14 @@ const HERO: Record<LeadType, { title: string; subtitle: string }> = {
 
 /** Candidates, Employers and HR Services: the same page, for another type. */
 export async function LeadPage({ type, searchParams }: { type: LeadType; searchParams: Promise<SearchParams> }) {
-  const user = await requirePage("reports:view")
+  const user = await requirePage(leadPermission(type, "view"))
   return (
     <PageContainer>
       <PageHero
         {...HERO[type]}
         className="py-4 sm:py-4 lg:py-4"
         tools={
-          can(user.role, "imports:manage") && (
+          can(user.role, leadPermission(type, "edit")) && (
             <Link href={LEAD_WORDS[type].add} className={buttonVariants({ size: "lg" })}>
               <PlusIcon />
               Add {LEAD_WORDS[type].one}

@@ -42,6 +42,7 @@ export type RLead = {
   type: LeadType
   externalId: string | null
   name: string
+  phone?: string | null
   platform: Platform
   sourceName: string | null
   enquiryDate: ISODate

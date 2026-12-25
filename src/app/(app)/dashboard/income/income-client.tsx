@@ -8,16 +8,19 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import { toast } from "sonner"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { Popup } from "@/components/business-development/popup"
+import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
 import { FormMore } from "@/components/records/form-more"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { BarsChart, IncomeVsTargetChart } from "@/components/charts"
 import { DataTable, SortHeader } from "@/components/data-table"
+import { MetricInfo } from "@/components/dashboard/sdk"
 import { StatusBadge, type StatusTone } from "@/components/status-badge"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import { formatDate, formatMonth, today } from "@/lib/dates"
+import { readIncome } from "@/lib/drop-to-fill/readers"
 import { paidPartsAfterSave } from "@/lib/income-live"
 import { answerOf } from "@/lib/use-action"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
@@ -119,18 +122,18 @@ export function IncomeCharts({
   return (
     <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
       <IncomeVsTargetChart
-        title="Recruitment and HR income versus target"
-        description={`Monthly recruitment and HR services income collected against target (${cur}). Hatched = remaining to target.`}
+        title="Money got each month and the goal"
+        description={`Recruitment and HR services (${cur}). The striped part is what is left to reach the goal.`}
         action={<CurrencyPicker value={cur} options={currencies} onChange={setCur} />}
         data={monthly}
         currency={cur}
       />
       <BarsChart
-        title="Weekly recruitment and HR collections"
-        description={`Payments received on recruitment and HR services income per week (${cur}), last 26 weeks of the period`}
+        title="Money got each week"
+        description={`Recruitment and HR services (${cur}), last 26 weeks of the period`}
         data={weekly}
         currency={cur}
-        series={[{ key: `collected_${cur}`, label: "Collected", color: 1 }]}
+        series={[{ key: `collected_${cur}`, label: "Got", color: 1 }]}
       />
     </div>
   )
@@ -177,9 +180,9 @@ const incomeColumns: ColumnDef<IncomeRow, unknown>[] = [
   },
   {
     accessorKey: "paid",
-    header: () => <div className="text-right">Collected</div>,
+    header: () => <div className="text-right">Got</div>,
     cell: ({ row }) => <div className="text-right font-semibold">{formatMoney(row.original.paid, row.original.currency)}</div>,
-    meta: { label: "Collected" },
+    meta: { label: "Got" },
   },
   {
     accessorKey: "lastPayment",
@@ -234,13 +237,10 @@ export function IncomeTable({
   consultants = [],
   allowedTypes,
   nextId = "",
-  tools,
 }: {
   data: IncomeRow[]
   /** The next free record ID, filled in for a new record. */
   nextId?: string
-  /** More buttons next to "Add income record". */
-  tools?: React.ReactNode
   canManage?: boolean
   /** Administrators only (records:archive): deleting is permanent, there is no archived state for income. */
   canDelete?: boolean
@@ -454,8 +454,7 @@ export function IncomeTable({
     <div className="space-y-3">
       {canManage && (
         <div className="flex flex-wrap justify-end gap-2">
-          {tools}
-          <Button onClick={() => setCreating(true)}>
+          <Button variant="outline" onClick={() => setCreating(true)}>
             <PlusIcon />
             Add income record
           </Button>
@@ -492,6 +491,16 @@ export function IncomeTable({
             errorTitle="Income record not saved"
             className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
           >
+            {!record && (
+              <FormDropToFill
+                compact
+                section="income"
+                className="sm:col-span-2"
+                read={({ text, picture }) => readIncome(text, today(), { picture })}
+                replaceable={{ incomeDate: today(), externalId: nextId, currency: currencies[0] }}
+                choices={{ currency: currencies.map((c) => ({ value: c, label: c })) }}
+              />
+            )}
             <TextField
               name="amount"
               label="Total amount"
@@ -643,7 +652,7 @@ export function TargetsCard({
     }
     const r = await saveTarget({ ...entry, id: editing?.id, periodStart: value("periodStart"), targetAmount: amount })
     if (!r.ok) return { error: r.error, fields: r.fields }
-    toast.success(editing ? "Target updated." : "Target created.", { id: "target", description: "Progress is now measured against it." })
+    toast.success(editing ? "Goal updated." : "Goal created.", { id: "target", description: "Progress is now measured against it." })
     if (r.data.id) rememberTarget({ ...entry, id: r.data.id, periodStart: r.data.periodStart, amount })
     router.refresh()
   }
@@ -672,9 +681,9 @@ export function TargetsCard({
     },
     {
       accessorKey: "amount",
-      header: () => <div className="text-right">Target</div>,
+      header: () => <div className="text-right">Goal</div>,
       cell: ({ row }) => <div className="text-right font-semibold">{formatMoney(row.original.amount, row.original.currency)}</div>,
-      meta: { label: "Target" },
+      meta: { label: "Goal" },
     },
     {
       accessorKey: "notes",
@@ -691,19 +700,19 @@ export function TargetsCard({
             meta: { label: "Actions", pinned: true },
             cell: ({ row }: { row: { original: TargetRow } }) => (
               <div className="flex justify-end gap-1">
-                <Button variant="ghost" size="icon-sm" aria-label="Edit target" onClick={() => setEditing(row.original)}>
+                <Button variant="ghost" size="icon-sm" aria-label="Edit goal" onClick={() => setEditing(row.original)}>
                   <PencilIcon />
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Delete target"
+                  aria-label="Delete goal"
                   disabled={deleting === row.original.id}
                   onClick={async () => {
                     const ok = await confirmDialog({
-                      title: "Delete this target?",
-                      description: `${INCOME_TYPE_LABEL[row.original.incomeType as IncomeType | "all"]} · ${formatMoney(row.original.amount, row.original.currency)}. Reports for this period will show no target until you set a new one.`,
-                      confirmLabel: "Delete target",
+                      title: "Delete this goal?",
+                      description: `${INCOME_TYPE_LABEL[row.original.incomeType as IncomeType | "all"]} · ${formatMoney(row.original.amount, row.original.currency)}. Reports for this period will show no goal until you set a new one.`,
+                      confirmLabel: "Delete goal",
                       destructive: true,
                     })
                     if (!ok) return
@@ -711,13 +720,13 @@ export function TargetsCard({
                     try {
                       const r = await answerOf(() => deleteTarget(row.original.id))
                       if (r.ok) {
-                        toast.success("Target deleted.", { id: "target", description: "Progress is no longer measured against it." })
+                        toast.success("Goal deleted.", { id: "target", description: "Progress is no longer measured against it." })
                         setDeletedIds((prev) => new Set(prev).add(row.original.id))
                         publish(row.original.id, null)
                         router.refresh()
                       } else toast.error(r.error, { id: "target" })
                     } catch {
-                      toast.error("The target was not deleted. Check your connection and try again.", { id: "target" })
+                      toast.error("The goal was not deleted. Check your connection and try again.", { id: "target" })
                     } finally {
                       setDeleting(null)
                     }
@@ -734,35 +743,38 @@ export function TargetsCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Targets</CardTitle>
-        <CardDescription>
+        <CardTitle className="flex items-center gap-1.5">
+          Goals
+          <MetricInfo label="how goals are counted">
           Basis: achievement is collected income (by payment date) against the target for its own period — expected or invoiced amounts do
           not count. Monthly targets are used for monthly reports; quarter / year targets only where no monthly target exists.
-        </CardDescription>
+          </MetricInfo>
+        </CardTitle>
+        <CardDescription>The money you want to get in a month, quarter or year.</CardDescription>
         {canManage && (
           <CardAction>
             <Button size="sm" onClick={() => setOpen(true)}>
               <PlusIcon />
-              Set target
+              Set goal
             </Button>
           </CardAction>
         )}
       </CardHeader>
       {(open || editing) && (
         <Popup
-          title={editing ? "Edit income target" : "Set an income target"}
-          description={editing ? undefined : "A target that exists for the same period, type and currency is replaced"}
+          title={editing ? "Edit goal" : "Set a goal"}
+          description={editing ? undefined : "A goal that exists for the same period, type and currency is replaced"}
           onSaved={close}
           onClose={close}
         >
-          <ValidatedForm key={editing?.id ?? "new"} action={save} errorTitle="Target not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+          <ValidatedForm key={editing?.id ?? "new"} action={save} errorTitle="Goal not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
             <TextField
               name="targetAmount"
-              label="Target amount"
+              label="Goal amount"
               required
               inputMode="decimal"
               allow={MONEY_TYPING}
-              validate={(v) => (moneyNumber(v) >= 0 ? null : "Enter a target amount (0 or more).")}
+              validate={(v) => (moneyNumber(v) >= 0 ? null : "Enter a goal amount (0 or more).")}
               defaultValue={editing ? String(editing.amount) : ""}
             />
             <SelectField
@@ -780,7 +792,7 @@ export function TargetsCard({
               defaultValue={editing?.currency ?? currencies[0]}
             />
             <TextareaField name="notes" label="Notes (optional)" rows={2} defaultValue={editing?.notes ?? ""} className="sm:col-span-2" />
-            <SubmitButton className="sm:col-span-2">{editing ? "Save changes" : "Save target"}</SubmitButton>
+            <SubmitButton className="sm:col-span-2">{editing ? "Save changes" : "Save goal"}</SubmitButton>
           </ValidatedForm>
         </Popup>
       )}
@@ -791,7 +803,7 @@ export function TargetsCard({
           searchPlaceholder={null}
           pageSize={12}
           initialSorting={[{ id: "periodStart", desc: true }]}
-          emptyMessage="No targets yet."
+          emptyMessage="No goals yet."
         />
       </CardContent>
     </Card>

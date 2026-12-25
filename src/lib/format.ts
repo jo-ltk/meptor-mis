@@ -15,7 +15,7 @@ export function formatMoney(n: number | null | undefined, currency?: string, opt
       currency: currency || undefined,
       notation: opts.compact ? "compact" : "standard",
       minimumFractionDigits: paise ? 2 : 0,
-      maximumFractionDigits: opts.compact ? 1 : paise ? 2 : 0,
+      maximumFractionDigits: opts.compact ? 2 : paise ? 2 : 0,
     }).format(n)
   } catch {
     return `${currency ?? ""} ${new Intl.NumberFormat("en-IN").format(n)}`.trim()

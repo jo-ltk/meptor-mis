@@ -6,14 +6,17 @@ import { Input } from "@ui-sdk/react/input"
 import { Textarea } from "@ui-sdk/react/textarea"
 import { ArrowRightIcon } from "lucide-react"
 import { toast } from "sonner"
+import { DropToFill } from "@/components/drop-to-fill/drop-to-fill"
 import { DayInput } from "@/components/form/day-input"
+import { FillTag, markOf, type FillMarks } from "@/components/form/fill-mark"
 import { confirmDiscard } from "@/components/form/form-kit"
 import { RecordDialog } from "@/components/records/record-dialog"
-import { StageBadge } from "@/components/sdk/stage-badge"
+import { StageBadge, stageHues } from "@/components/sdk/stage-badge"
 import { buttonVariants } from "@/components/ui/button"
 import { controlClass, textareaClass } from "@/components/ui/control"
 import { addDays, daysBetween, formatDate } from "@/lib/dates"
 import type { LeadType } from "@/lib/domain"
+import { readFollowUp } from "@/lib/drop-to-fill/readers"
 import { isFinished, LEAD_WORDS, type LeadRow, type LeadStage } from "@/lib/recruitment/lead-view"
 import { useAction } from "@/lib/use-action"
 import { cn } from "@/lib/utils"
@@ -22,6 +25,10 @@ import { changeLeadFollowUp, changeLeadStage } from "./lead-changes-actions"
 export const CHOICE =
   "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-border px-3.5 py-2.5 transition-colors hover:bg-accent/60 has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:opacity-60 has-disabled:hover:bg-transparent"
 export const RADIO = "size-4 shrink-0 accent-primary"
+/** A choice in its stage's own colour, from `--stage-hue`. */
+const STAGE_CHOICE =
+  "[--stage:oklch(0.45_0.1_var(--stage-hue))] dark:[--stage:oklch(0.82_0.09_var(--stage-hue))] border-(color:--stage)/30 bg-(--stage)/6 hover:bg-(--stage)/12 has-checked:border-(color:--stage) has-checked:bg-(--stage)/18 has-disabled:hover:bg-(--stage)/6"
+const STAGE_CHOICE_PILL = "bg-(--stage)/14 text-(color:--stage) [&>span]:bg-(--stage)"
 export const Optional = () => <span className="font-normal text-muted-foreground">(optional)</span>
 const TEXT_BUTTON =
   "cursor-pointer rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
@@ -125,6 +132,8 @@ function FollowUpDays({
   )
 }
 
+const NOTE_LENGTH = 1000
+
 function Note({ label, one, value, onChange }: { label: React.ReactNode; one: string; value: string; onChange: (text: string) => void }) {
   return (
     <label className="grid gap-1.5">
@@ -132,7 +141,7 @@ function Note({ label, one, value, onChange }: { label: React.ReactNode; one: st
       <Textarea
         className={textareaClass}
         rows={2}
-        maxLength={1000}
+        maxLength={NOTE_LENGTH}
         value={value}
         placeholder="e.g. Called Anita, she wants to decide by Friday"
         onChange={(e) => onChange(e.target.value)}
@@ -180,6 +189,7 @@ export function StageDialog<R extends LeadRow>({
   const { typed, leave } = useLeave(onClose)
   const chosen = stages.find((x) => x.id === stageId)
   const ends = isFinished(chosen?.category)
+  const hues = stageHues(stages)
 
   return (
     <RecordDialog
@@ -223,17 +233,21 @@ export function StageDialog<R extends LeadRow>({
               .map((x) => {
                 const now = x.id === row.stageId
                 return (
-                  <label key={x.id} className={CHOICE}>
+                  <label
+                    key={x.id}
+                    className={cn(CHOICE, STAGE_CHOICE)}
+                    style={{ "--stage-hue": hues.get(x.id) } as React.CSSProperties}
+                  >
                     <input
                       type="radio"
                       name="stage"
-                      className={RADIO}
+                      className={cn(RADIO, "accent-(--stage)")}
                       value={x.id}
                       checked={x.id === (stageId ?? row.stageId)}
                       disabled={now && !stageId}
                       onChange={() => setStageId(now ? null : x.id)}
                     />
-                    <StageBadge label={x.label} category={x.category} />
+                    <StageBadge label={x.label} category={x.category} className={STAGE_CHOICE_PILL} />
                     {now && <span className="ms-auto text-caption text-muted-foreground">Now</span>}
                   </label>
                 )
@@ -342,9 +356,22 @@ export function FollowUpDialog<R extends LeadRow>({ type, row, today, onClose, o
   const [what, setWhat] = useState<What>(current ? "done" : "move")
   const [date, setDate] = useState("")
   const [note, setNote] = useState("")
+  const [marks, setMarks] = useState<FillMarks>({})
+  const dateMark = markOf(marks, "date", date)
+  const noteMark = markOf(marks, "notes", note)
   const [problem, setProblem] = useState<string | null>(null)
   const [pending, run] = useAction()
   const { typed, leave } = useLeave(onClose)
+  /** A next date in what was said means: done, and follow up again. */
+  function fill(values: Record<string, string>, check: string[], back: Record<string, string>) {
+    typed()
+    const next = { ...values, ...back }
+    if (next.date !== undefined) setDate(next.date)
+    if (next.notes !== undefined) setNote(next.notes)
+    if (values.date && what === "done") setWhat("again")
+    else if (back.date === "" && marks.date && what === "again") setWhat("done")
+    setMarks(Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value, check: check.includes(name) }])))
+  }
   const late = current ? daysBetween(current, today) : 0
   const askDate = !finished && what !== "done"
   const incomplete = finished ? !note.trim() : what === "again" ? !date : what === "move" && !date && !note.trim()
@@ -387,6 +414,21 @@ export function FollowUpDialog<R extends LeadRow>({ type, row, today, onClose, o
           })
         }}
       >
+        <DropToFill
+          compact
+          section="follow_up"
+          read={async ({ text }) => {
+            const { values, check } = await readFollowUp(text, today)
+            const day = finished ? undefined : values.date
+            return {
+              values: { date: day, notes: withNote ? values.notes?.slice(0, NOTE_LENGTH) : undefined },
+              check,
+              note: day || withNote ? undefined : "No date was found. Please choose it.",
+            }
+          }}
+          current={{ date, notes: note }}
+          onFill={fill}
+        />
         {current && (
           <fieldset className="grid gap-2">
             <legend className="mb-2 font-medium">What happened?</legend>
@@ -405,12 +447,15 @@ export function FollowUpDialog<R extends LeadRow>({ type, row, today, onClose, o
           </fieldset>
         )}
         {askDate && (
-          <div className="grid gap-2">
-            <p className="font-medium">When do you want to follow up{current ? " next" : ""}?</p>
+          <div data-filled={dateMark} className="grid gap-2">
+            <p className="flex items-baseline justify-between gap-2 font-medium">
+              When do you want to follow up{current ? " next" : ""}?{dateMark && <FillTag mark={dateMark} />}
+            </p>
             <FollowUpDays today={today} date={date} onDate={setDate} />
           </div>
         )}
         {withNote && (
+          <div data-filled={noteMark}>
           <Note
             label={
               finished ? (
@@ -428,6 +473,7 @@ export function FollowUpDialog<R extends LeadRow>({ type, row, today, onClose, o
               setNote(v)
             }}
           />
+          </div>
         )}
         <Problem text={problem} />
         <Buttons pending={pending} disabled={incomplete} onCancel={() => void leave()}>

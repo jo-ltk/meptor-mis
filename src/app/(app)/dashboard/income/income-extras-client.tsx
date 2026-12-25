@@ -44,7 +44,7 @@ export type OpenIncome = LiveIncome & {
 }
 
 /** Money received against an income record. Candidate, employer and HR-service income each keep their own records. */
-export function PaymentsCard({ entries: serverEntries, today }: { entries: OpenIncome[]; today: string }) {
+export function PaymentsCard({ entries: serverEntries, today, className }: { entries: OpenIncome[]; today: string; className?: string }) {
   const live = useIncomeLive()
   // The amount still due counts payments just recorded here; a record paid in full leaves the list.
   const entries = serverEntries.map((e) => withPayment(e, live.pending.get(e.id))).filter((e) => e.amount - e.paid > 0.004)
@@ -78,19 +78,21 @@ export function PaymentsCard({ entries: serverEntries, today }: { entries: OpenI
   }
   return (
     <>
-      <Button
-        variant="outline"
-        onClick={() => setOpen(true)}
-        disabled={!entries.length}
-        title={entries.length ? undefined : "No income record has an amount still due"}
-      >
+      <Button onClick={() => setOpen(true)} className={className}>
         <PlusIcon />
-        Record a payment
+        Add money
       </Button>
-      {open && (
+      {open && !entries.length && (
+        <Popup title="Add money" onClose={() => setOpen(false)}>
+          <p className="text-body-sm">
+            Nobody owes money here right now. First press <b>Add income record</b> in the list, then come back and add the money you got.
+          </p>
+        </Popup>
+      )}
+      {open && !!entries.length && (
         <Popup
-          title="Record a payment received"
-          description="For an income record in this list"
+          title="Add money"
+          description="Money you got for an income record"
           onSaved={() => setOpen(false)}
           onClose={() => setOpen(false)}
         >
@@ -191,10 +193,9 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Target achievement: reasons and suggestions</CardTitle>
+        <CardTitle>Did we reach the goal?</CardTitle>
         <CardDescription>
-          For each target, what was collected in its own period, the reason it was not reached and the suggested way past the barrier. Both
-          are written by your team; nothing is generated.
+          For each goal: the money got in its own period, why it was not reached and what could help. Your team writes both notes.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -204,11 +205,11 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
               <TableRow>
                 <TableHead>Period</TableHead>
                 <TableHead>Income type</TableHead>
-                <TableHead className="text-right">Target</TableHead>
-                <TableHead className="text-right">Collected</TableHead>
-                <TableHead className="text-right">Achieved</TableHead>
-                <TableHead>Reason for not achieving</TableHead>
-                <TableHead>Suggestion</TableHead>
+                <TableHead className="text-right">Goal</TableHead>
+                <TableHead className="text-right">Got</TableHead>
+                <TableHead className="text-right">Reached</TableHead>
+                <TableHead>Why not reached</TableHead>
+                <TableHead>What could help</TableHead>
                 {canManage && <TableHead className="w-10" />}
               </TableRow>
             </TableHeader>
@@ -235,7 +236,7 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
                       <Button
                         size="icon-sm"
                         variant="ghost"
-                        aria-label={`Reason and suggestion for ${r.incomeLabel} target`}
+                        aria-label={`Reason and suggestion for ${r.incomeLabel} goal`}
                         onClick={() => setEdit(r)}
                       >
                         <PencilIcon />
@@ -247,7 +248,7 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
             </TableBody>
           </Table>
         ) : (
-          <p className="text-body-sm text-muted-foreground">No targets overlap this period.</p>
+          <p className="text-body-sm text-muted-foreground">No goals for this period.</p>
         )}
       </CardContent>
       {edit && (
@@ -258,7 +259,7 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
           onClose={() => setEdit(null)}
         >
           <ValidatedForm action={submit} errorTitle="Not saved" className="grid gap-4">
-            <TextareaField name="reason" label="Why was the target not reached?" rows={3} maxLength={2000} defaultValue={edit.reason ?? ""} />
+            <TextareaField name="reason" label="Why was the goal not reached?" rows={3} maxLength={2000} defaultValue={edit.reason ?? ""} />
             <TextareaField name="suggestion" label="What could help?" rows={3} maxLength={2000} defaultValue={edit.suggestion ?? ""} />
             <SubmitButton>Save</SubmitButton>
           </ValidatedForm>

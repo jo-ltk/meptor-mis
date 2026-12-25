@@ -13,6 +13,8 @@ export type KpiTarget = {
   format: (n: number) => string
   /** The share of the target that should be in by now (0-1): marked on the bar and named under it. */
   pace?: number
+  /** The word beside the target amount (default "Target"). */
+  name?: string
 }
 
 export type KpiStat = { label: string; value: React.ReactNode }
@@ -147,7 +149,7 @@ export function KpiCard({
 }
 
 /** Filled part chart-1 · remainder hatched chart-4 · gold mark at the target. Labelled in text. */
-export function TargetBar({ actual, target, format, pace }: KpiTarget) {
+export function TargetBar({ actual, target, format, pace, name = "Target" }: KpiTarget) {
   const scale = Math.max(actual, target)
   const fill = scale > 0 ? Math.max(0, Math.min(1, actual / scale)) : 0
   const mark = scale > 0 ? target / scale : 1
@@ -179,7 +181,7 @@ export function TargetBar({ actual, target, format, pace }: KpiTarget) {
       <div className="mt-2 flex items-center justify-between gap-2 text-caption text-muted-foreground tabular-nums">
         <span>{pace === undefined ? format(0) : `Today's mark ${format(target * pace)}`}</span>
         <span>
-          Target <span className="font-medium text-foreground">{format(target)}</span> · {pct.toFixed(1)}%
+          {name} <span className="font-medium text-foreground">{format(target)}</span> · {pct.toFixed(1)}%
         </span>
       </div>
     </div>

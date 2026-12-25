@@ -37,6 +37,7 @@ describe("layers and clipping", () => {
   it("Complete is reachable on a phone without scrolling the follow-ups sideways", () => {
     const page = read("src/app/(app)/dashboard/follow-ups/page.tsx")
     expect(page).not.toContain("<Table")
-    expect(page).toContain('<div className="relative z-10 justify-self-end">{x.action}</div>')
+    // On a phone the call and Complete buttons get a line of their own.
+    expect(page).toMatch(/max-lg:col-span-2 max-lg:justify-start">[\s\S]{0,900}\{x\.action\}/)
   })
 })

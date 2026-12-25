@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import type { Source } from "@/components/drop-to-fill/drop-to-fill"
+import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
 import { Input } from "@ui-sdk/react/input"
 import { createPaymentAction } from "@/app/(app)/dashboard/business-development/actions"
 import { paymentDefaultsAction } from "@/app/(app)/dashboard/business-development/flow-actions"
@@ -25,10 +27,10 @@ import { spreadPayment, type OpenInvoice } from "@/lib/business-development/next
 import { readPayment } from "@/lib/business-development/paste"
 import { formatMinorAmount, PAYMENT_METHODS } from "@/lib/business-development/rules"
 import { formatDate } from "@/lib/dates"
+import { readPaymentText } from "@/lib/drop-to-fill/readers"
 import { cn } from "@/lib/utils"
 import { answerOf } from "@/lib/use-action"
 import { CompanyField } from "./company-field"
-import { PasteBox } from "./paste-box"
 
 export type PaymentDefaults = Extract<Awaited<ReturnType<typeof paymentDefaultsAction>>, { ok: true }>["data"]
 
@@ -76,16 +78,18 @@ function Fields({ defaults, company, start }: { defaults: PaymentDefaults; compa
   const [picked, setPicked] = useState<CompanyChoice | { id: string; name: string } | null>(company ?? null)
   const [invoices, setInvoices] = useState(defaults.invoices)
   const [chosen, setChosen] = useState(start?.id)
-  const [note, setNote] = useState<string>()
-  const companyId = picked?.id
   const values = useFormValues()
-  const now = useRef(values)
+  // Nobody is chosen any more once the name is taken out of the field.
+  const companyId = company?.id ?? (values.company?.trim() ? picked?.id : undefined)
+  /** The amount this form put in by itself: another company may replace it, what staff typed may not be. */
+  const [ownAmount, setOwnAmount] = useState(start ? major(start.outstandingMinor) : "")
+  const now = useRef({ values, ownAmount })
   useEffect(() => {
-    now.current = values
+    now.current = { values, ownAmount }
   })
   const pasted = useRef("")
-  /** The amount this form put in by itself: another company may replace it, what staff typed may not be. */
-  const ownAmount = useRef("")
+  /** The company the pasted message named. */
+  const named = useRef("")
 
   useEffect(() => {
     if (company || !companyId) return
@@ -95,44 +99,41 @@ function Fields({ defaults, company, start }: { defaults: PaymentDefaults; compa
       const { invoices, method, today, companies } = r.data
       const message = pasted.current ? readPayment(pasted.current, { today, companies, invoices }) : null
       const invoice = invoiceFor(invoices, message?.invoiceId)
-      const typed = now.current.amount?.trim() ?? ""
-      const keep = typed !== "" && typed !== ownAmount.current
-      ownAmount.current = !keep && invoice ? major(invoice.outstandingMinor) : ""
+      const typed = now.current.values.amount?.trim() ?? ""
+      const keep = typed !== "" && typed !== now.current.ownAmount
+      const amount = !keep && invoice ? major(invoice.outstandingMinor) : ""
+      setOwnAmount(amount)
       setInvoices(invoices)
       setChosen(invoice?.id)
       fill({
         ...(message?.method ? {} : { method }),
-        ...(keep ? {} : { amount: ownAmount.current }),
+        ...(keep ? {} : { amount }),
         ...(invoice ? { currency: invoice.currency } : {}),
       })
     })
     return () => void (current = false)
   }, [company, companyId, fill])
 
-  function read(text: string) {
+  function read({ text, picture }: Source) {
     pasted.current = text
-    if (!text.trim()) return setNote(undefined)
-    const found = readPayment(text, { today: defaults.today, companies: defaults.companies, invoices })
-    if (!found) return setNote("This message says money was paid out, not received, so nothing was filled in.")
-    const { amount, paymentDate, reference, method } = found
-    if (found.invoiceId) setChosen(found.invoiceId)
-    const values = Object.fromEntries(
-      Object.entries({ amount, paymentDate, reference, method, company: picked ? undefined : found.company?.name }).filter(([, v]) => v),
-    ) as Record<string, string>
-    if (!picked && found.company) setPicked(found.company)
-    if (Object.keys(values).length) fill(values)
-    setNote(
-      amount
-        ? "Filled in below. Check the amount, then press Record payment."
-        : "No amount was found in this message. Type it below.",
-    )
+    const { company: payer, invoiceId: paid, ...found } = readPaymentText(text, { today: defaults.today, companies: defaults.companies, invoices }, { picture })
+    if (paid) setChosen(paid)
+    const typed = now.current.values.company?.trim() ?? ""
+    if (company || (typed && typed !== named.current)) return { ...found, values: { ...found.values, company: undefined } }
+    named.current = payer?.name ?? ""
+    if (payer) setPicked(payer)
+    return found
   }
 
   return (
     <>
-      <div className="sm:col-span-2">
-        <PasteBox label="Got a bank SMS or UPI message? Paste it here" placeholder="Paste, and the form fills itself" note={note} onText={read} />
-      </div>
+      <FormDropToFill
+        compact
+        section="payment"
+        className="sm:col-span-2"
+        read={read}
+        replaceable={{ amount: ownAmount, paymentDate: defaults.today, method: defaults.method }}
+      />
       <input type="hidden" name="companyId" value={companyId ?? ""} />
       {!company && (
         <CompanyField

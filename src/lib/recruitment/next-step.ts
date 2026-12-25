@@ -7,6 +7,8 @@ export type RowStep = {
   /** follow-up = the follow-up dialog, jobs = the jobs tab, add-vacancy = the vacancy form there, none = finished. */
   kind: "follow-up" | "jobs" | "add-vacancy" | "none"
   text: string
+  /** Said under the button, which has room for a few words only. */
+  note?: string
   /** Nothing to do today. */
   waiting?: boolean
 }
@@ -16,7 +18,9 @@ type Row = { stageCategory: string; nextFollowUp: string | null }
 function stepOf(row: Row, due: boolean, today: string, rest: () => RowStep | null): RowStep {
   if (row.stageCategory === "won" || row.stageCategory === "lost") return { kind: "none", text: "Nothing to do" }
   if (due)
-    return { kind: "follow-up", text: row.nextFollowUp === today ? "Follow up today" : `Follow-up was due ${formatDate(row.nextFollowUp)}` }
+    return row.nextFollowUp === today
+      ? { kind: "follow-up", text: "Follow up today" }
+      : { kind: "follow-up", text: "Follow up", note: `Was due ${formatDate(row.nextFollowUp)}` }
   return (
     (row.stageCategory === "on_hold" ? null : rest()) ??
     (row.nextFollowUp

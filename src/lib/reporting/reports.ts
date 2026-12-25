@@ -44,7 +44,10 @@ function oncePerEngine<A extends unknown[], T>(fn: (m: MisEngine, ...args: A) =>
 export type Fmt = "int" | "money" | "pct" | "text"
 
 // ───────────────────────────── helpers
+/** The period before: a whole calendar month compares with the month before it, anything else with as many days before it. */
 export function previousRange(r: Range): Range {
+  const month = monthRange(r.from)
+  if (r.from === month.from && r.to === month.to) return previousMonth(r.from)
   const len = daysBetween(r.from, r.to) + 1
   return { from: addDays(r.from, -len), to: addDays(r.from, -1) }
 }

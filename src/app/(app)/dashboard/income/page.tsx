@@ -1,13 +1,14 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
+import Link from "next/link"
 import { sql } from "drizzle-orm"
 import { DownloadIcon, InfoIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
 import { NoDataEmpty } from "@/components/empty-state"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { PageContainer } from "@/components/page-header"
-import { StepHost } from "@/components/business-development/steps"
 import { HeroChip, PageHero } from "@/components/page-hero"
+import { HeroFiltersSheet } from "@/components/page-hero-client"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { PeriodFilter } from "@/components/period-filter"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -172,6 +173,10 @@ async function Content({ searchParams }: Props) {
   const section = first(ctx.sp.section) === "hr" ? "hr" : "recruitment"
   const types: readonly IncomeType[] = SECTIONS[section].types
   const sum = incomeSummary(m, ctx.range, types)
+  // The base currency comes first everywhere on the page.
+  const byCurrency = [...sum.byCurrency].sort(
+    (a, b) => Number(b.currency === settings.baseCurrency) - Number(a.currency === settings.baseCurrency),
+  )
   const tabHref = (value: string) => {
     const p = new URLSearchParams()
     for (const [k, v] of Object.entries(ctx.sp)) if (typeof v === "string" && k !== "section") p.set(k, v)
@@ -302,8 +307,8 @@ async function Content({ searchParams }: Props) {
       <CardHeader>
         <CardTitle>Business Development payments received</CardTitle>
         <CardDescription>
-          Paid BD invoice payments by payment date in this period, reversals taken off. The card above is this section&apos;s own
-          income only; the combined total on the right adds recruitment, HR services and Business Development.
+          Paid BD invoice payments by payment date in this period, reversals taken off. The total on the right adds recruitment, HR services
+          and Business Development.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -363,7 +368,7 @@ async function Content({ searchParams }: Props) {
         <Card>
           <CardHeader>
             <CardTitle>{section === "hr" ? "HR service income" : "Candidate and employer income"}</CardTitle>
-            <CardDescription>Dated, invoiced or paid in this period. One record can be paid in parts.</CardDescription>
+            <CardDescription>Everything dated, billed or paid in this period.</CardDescription>
           </CardHeader>
           <CardContent>
             {/* Its Add button is what fills an empty workspace, so the list shows before any income exists. */}
@@ -377,7 +382,6 @@ async function Content({ searchParams }: Props) {
                 consultants={consultantUsers}
                 allowedTypes={types}
                 nextId={nextId}
-                tools={<PaymentsCard entries={openIncome} today={ctx.today} />}
               />
             ) : (
               <NoDataEmpty canImport={false} what="income records" />
@@ -388,7 +392,7 @@ async function Content({ searchParams }: Props) {
     },
     {
       value: "targets",
-      label: "Targets",
+      label: "Goals",
       content: (
         <>
           <TargetsCard
@@ -425,7 +429,7 @@ async function Content({ searchParams }: Props) {
       ? [
           {
             value: "details",
-            label: "Charts and details",
+            label: "Charts",
             content: (
               <>
                 {sum.byCurrency.length > 1 && (
@@ -440,12 +444,12 @@ async function Content({ searchParams }: Props) {
                 {hasData && (
                   <IncomeCharts monthly={sum.monthly} weekly={sum.weekly} currencies={sum.currencies} base={ctx.settings.baseCurrency} />
                 )}
-                {sum.byCurrency.map((c) => (
+                {byCurrency.map((c) => (
                   <Card key={c.currency}>
                     <CardHeader>
                       <CardTitle>Income by type ({c.currency})</CardTitle>
                       <CardDescription>
-                        Achieved = collected (by payment date) ÷ target for the period. Invoiced is shown separately and does not count.
+                        Reached = got (by payment date) ÷ goal for the period. Billed money does not count until it is paid.
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -453,10 +457,10 @@ async function Content({ searchParams }: Props) {
                         <TableHeader>
                           <TableRow>
                             <TableHead>Income type</TableHead>
-                            <TableHead className="text-right">Collected</TableHead>
-                            <TableHead className="text-right">Invoiced</TableHead>
-                            <TableHead className="text-right">Target</TableHead>
-                            <TableHead className="text-right">Achieved</TableHead>
+                            <TableHead className="text-right">Got</TableHead>
+                            <TableHead className="text-right">Billed</TableHead>
+                            <TableHead className="text-right">Goal</TableHead>
+                            <TableHead className="text-right">Reached</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -494,58 +498,73 @@ async function Content({ searchParams }: Props) {
       : []),
   ]
 
+  const periodFilter = <PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />
+  // Business Development money has its own page; the menu is not the only way there.
+  const bdPaymentsHref = access.tabs.find((t) => t.href === "/dashboard/payments")?.href
   return (
     <PageContainer>
-      <StepHost>
-        <PageHero
-          eyebrow={access.tabs.length ? "Business Development" : periodName}
-          title={TITLE()}
-          tabs={access.tabs.map((t) => ({ ...t, active: t.href === "/dashboard/income" }))}
-          tabsLabel="Business Development"
-          chips={
-            <>
-              <DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />
-              <HeroChip label={periodLabel} value={periodName} />
-            </>
-          }
-        />
-        {/* Not in the header: there they would push the page tabs out of sight. */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <LinkTabs
-            value={section}
-            label="Income sections"
-            items={(Object.keys(SECTIONS) as (keyof typeof SECTIONS)[]).map((k) => ({ value: k, label: SECTIONS[k].label, href: tabHref(k) }))}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />
-            {ctx.canExport && hasData && (
-              <Button variant="outline" nativeButton={false} render={<a href={`/api/exports/income?format=xlsx&section=${section}`} />}>
-                <DownloadIcon />
-                Export Excel
-              </Button>
-            )}
+      <PageHero
+        eyebrow={periodName}
+        title={TITLE()}
+        chips={
+          <>
+            <DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />
+            <HeroChip label={periodLabel} value={periodName} />
+          </>
+        }
+      />
+      <TargetLiveProvider data={shownTargetData}>
+        <IncomeLiveProvider key={section} data={liveRows} basis={{ range: ctx.range, asOf }}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <LinkTabs
+              value={section}
+              label="Income sections"
+              items={(Object.keys(SECTIONS) as (keyof typeof SECTIONS)[]).map((k) => ({ value: k, label: SECTIONS[k].label, href: tabHref(k) }))}
+            />
+            {/* Phones: one row. The period moves into a sheet; the chip above names the period in use. */}
+            <div className="flex items-center gap-2 max-md:w-full md:flex-wrap">
+              <div className="hidden md:block">{periodFilter}</div>
+              <HeroFiltersSheet className="h-10 md:hidden">{periodFilter}</HeroFiltersSheet>
+              {ctx.canExport && hasData && (
+                <Button
+                  variant="outline"
+                  className="max-md:h-10"
+                  nativeButton={false}
+                  render={<a href={`/api/exports/income?format=xlsx&section=${section}`} aria-label="Export Excel" />}
+                >
+                  <DownloadIcon />
+                  <span className="max-md:hidden">Export Excel</span>
+                  <span className="md:hidden">Excel</span>
+                </Button>
+              )}
+              {ctx.canImport && <PaymentsCard entries={openIncome} today={ctx.today} className="max-md:h-10 max-md:flex-1" />}
+            </div>
           </div>
-        </div>
-        <TargetLiveProvider data={shownTargetData}>
-          <IncomeLiveProvider key={section} data={liveRows} basis={{ range: ctx.range, asOf }}>
-            {sum.byCurrency.length > 0 && (
-              <div className={sum.byCurrency.length > 1 ? "grid gap-4 *:min-w-0 lg:grid-cols-2" : "grid *:min-w-0"}>
-                {sum.byCurrency.map((c) => (
-                  <section key={c.currency} aria-label={`Income in ${c.currency}`}>
-                    <IncomeKpi
-                      server={{ proposed: c.proposed, expected: c.expected, outstanding: c.outstanding, collected: c.collected }}
-                      currency={c.currency}
-                      target={c.target}
-                      scope={section === "hr" ? "HR services" : "recruitment"}
-                    />
-                  </section>
-                ))}
-              </div>
-            )}
-            <IncomeTabs key={section} items={tabs} />
-          </IncomeLiveProvider>
-        </TargetLiveProvider>
-      </StepHost>
+          {byCurrency.length > 0 && (
+            <div className={byCurrency.length > 1 ? "grid gap-4 *:min-w-0 lg:grid-cols-2" : "grid *:min-w-0"}>
+              {byCurrency.map((c) => (
+                <section key={c.currency} aria-label={`Income in ${c.currency}`}>
+                  <IncomeKpi
+                    server={{ proposed: c.proposed, expected: c.expected, outstanding: c.outstanding, collected: c.collected }}
+                    currency={c.currency}
+                    target={c.target}
+                    scope={section === "hr" ? "HR services" : "recruitment"}
+                  />
+                </section>
+              ))}
+            </div>
+          )}
+          {bdPaymentsHref && (
+            <p className="text-body-sm text-muted-foreground">
+              Business Development money is not in this list.{" "}
+              <Link href={bdPaymentsHref} className="font-medium text-primary underline underline-offset-4">
+                See Business Development payments
+              </Link>
+            </p>
+          )}
+          <IncomeTabs items={tabs} />
+        </IncomeLiveProvider>
+      </TargetLiveProvider>
     </PageContainer>
   )
 }

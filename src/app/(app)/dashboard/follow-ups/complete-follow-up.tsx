@@ -11,10 +11,12 @@ import {
   DialogTitle as SdkDialogTitle,
 } from "@ui-sdk/react/dialog"
 import { toast } from "sonner"
+import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
 import { DateField, SelectField, SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
 import { Button } from "@/components/ui/button"
 import { PortalContainerContext } from "@/components/ui/portal-container"
 import { FOLLOW_UP_OUTCOMES, statusAfterFollowUp, type FollowUpOutcome } from "@/lib/business-development/rules"
+import { readFollowUp } from "@/lib/drop-to-fill/readers"
 import { bdFollowUpKey, leadFollowUpKey } from "@/lib/follow-up-figures"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import { completeBdFollowUpAction, completeLeadFollowUpAction } from "./actions"
@@ -78,6 +80,21 @@ export function CompleteFollowUp({ target, name, today }: { target: Target; name
                   router.refresh()
                 }}
               >
+                <FormDropToFill
+                  compact
+                  section="follow_up"
+                  read={async ({ text }) => {
+                    const { values, check = [] } = await readFollowUp(text, today)
+                    return {
+                      values: {
+                        nextDate: values.date,
+                        ...(target.kind === "bd" && { outcome: values.outcome, nextAction: values.nextAction }),
+                      },
+                      check: check.map((x) => (x === "date" ? "nextDate" : x)),
+                      note: values.date || target.kind === "bd" ? undefined : "No date was found. Please choose it.",
+                    }
+                  }}
+                />
                 {target.kind === "lead" ? (
                   <>
                     <input type="hidden" name="id" value={target.id} />

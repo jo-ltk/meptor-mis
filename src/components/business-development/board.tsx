@@ -204,7 +204,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
         <p
           data-drop={PAID}
           className={cn(
-            "sticky bottom-4 z-20 rounded-2xl border-2 border-dashed border-primary bg-accent px-4 py-6 text-center font-medium text-primary shadow-pop",
+            "sticky bottom-[calc(var(--app-tabs-h)+1rem)] z-20 rounded-2xl border-2 border-dashed border-primary bg-accent px-4 py-6 text-center font-medium text-primary shadow-pop",
             drag.over === PAID && "ring-2 ring-primary",
           )}
         >

@@ -1,8 +1,8 @@
-import { requireAreaPage } from "@/lib/session"
+import { getCurrentUser, requireAreaPage } from "@/lib/session"
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
-import { CircleCheckIcon } from "lucide-react"
+import { CircleCheckIcon, PhoneIcon } from "lucide-react"
 import { LEAD_PATH } from "@/lib/assistant/links"
 import { DataFreshness } from "@/components/data-freshness"
 import { EmptyState } from "@/components/empty-state"
@@ -14,6 +14,7 @@ import { OverdueBadge } from "@/components/sdk/overdue-badge"
 import { StageBadge } from "@/components/sdk/stage-badge"
 import { Notice, SectionHeading } from "@/components/sdk/surface"
 import { RecordAvatar } from "@/components/records/record-parts"
+import { buttonVariants } from "@/components/ui/button"
 import { addDays, daysBetween, formatDate } from "@/lib/dates"
 import { LEAD_TYPE_LABEL, PLATFORM_LABEL } from "@/lib/domain"
 import { organisationToday, reportContext } from "@/lib/page-context"
@@ -22,7 +23,7 @@ import type { RLead } from "@/lib/reporting/engine"
 import { pageInMemory } from "@/lib/pagination"
 import { followUpsOverview } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
-import { can } from "@/lib/permissions"
+import { can, leadPermission } from "@/lib/permissions"
 import { bdFollowUpKey, leadFollowUpKey } from "@/lib/follow-up-figures"
 import { CompleteFollowUp } from "./complete-follow-up"
 import { FollowUpCount, FollowUpGate, FollowUpPager, FollowUpSection, FollowUpsLeft, FollowUpsLive } from "./follow-ups-live"
@@ -30,7 +31,8 @@ import { isModuleEnabledFor } from "@/lib/modules/access"
 
 export const metadata: Metadata = { title: "Follow-ups" }
 
-const SHOWN = 100
+/** Short enough to finish; the pager has the rest. */
+const SHOWN = 20
 const DUE_DAYS = 7
 
 const CARD = "grid gap-4 rounded-2xl border border-border bg-card p-4 shadow-card sm:p-5"
@@ -54,28 +56,41 @@ export default function FollowUpsPage({ searchParams }: { searchParams: Promise<
  * the tabs count both. A role without report access (Employee) may not see leads: it gets its own Business Development tasks only.
  */
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const user = await requireAreaPage("bd-follow-ups", "bd:view")
+  // A recruiter has no Business Development, but makes the calls to candidates and employers.
+  const reader = await getCurrentUser()
+  const leadsOnly = !!reader && !can(reader.role, "bd:view") && can(reader.role, "leads:view")
+  const user = await requireAreaPage("bd-follow-ups", leadsOnly ? "leads:view" : "bd:view")
   const sp = await searchParams
-  // reportContext requires reports:view and sends everyone else away, so it only runs for roles that may see leads.
+  // reportContext sends away everyone without the permission it is given, so it only runs for roles that may see leads.
   // Follow-ups use leads only: skip income, payments and targets.
-  const ctx = can(user.role, "reports:view") ? await reportContext(searchParams, { money: false }) : null
+  const ctx = can(user.role, "leads:view") ? await reportContext(searchParams, { money: false, permission: "leads:view" }) : null
   const m = ctx?.engine
   const today = ctx?.today ?? (await organisationToday(user))
-  const canComplete = can(user.role, "imports:manage")
+  const canComplete = can(user.role, "leads:edit")
   const byDate = (a: RLead, b: RLead) =>
     a.nextFollowUp! < b.nextFollowUp! ? -1 : a.nextFollowUp! > b.nextFollowUp! ? 1 : a.id < b.id ? -1 : 1
-  const overdue = m?.followUpsOverdue({ from: "2000-01-01", to: today }).sort(byDate) ?? []
-  const upcoming = m?.followUpsDue({ from: today, to: addDays(today, DUE_DAYS) }).sort(byDate) ?? []
+  /** "My calls": leads carry the name of the person, Business Development enquiries the account. An employee only has their own anyway. */
+  const mine = first(sp.who) === "me" && user.role !== "employee"
+  const myName = user.name.trim().toLowerCase()
+  const wanted = (l: RLead) =>
+    can(user.role, leadPermission(l.type, "view")) && (!mine || l.assignedTo?.trim().toLowerCase() === myName)
+  const overdue = m?.followUpsOverdue({ from: "2000-01-01", to: today }).filter(wanted).sort(byDate) ?? []
+  const upcoming =
+    m
+      ?.followUpsDue({ from: today, to: addDays(today, DUE_DAYS) })
+      .filter(wanted)
+      .sort(byDate) ?? []
   const dueToday = upcoming.filter((l) => l.nextFollowUp === today)
   const raw = first(sp.show)
   const show: Show | null = raw === "overdue" || raw === "today" || raw === "week" ? raw : null
   const showOverdue = show === null || show === "overdue"
   const showDue = show !== "overdue"
-  const withBd = clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
+  const withBd = can(user.role, "bd:view") && clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
   const bd = withBd
     ? await followUpsOverview({
         today,
         days: DUE_DAYS,
+        mine,
         ...(showOverdue ? { overdue: { cursor: first(sp.bocursor) } } : {}),
         ...(showDue ? { due: { cursor: first(sp.bucursor), todayOnly: show === "today" } } : {}),
       })
@@ -93,11 +108,12 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   ]
 
   /** Tab link: keeps the other query params (period, scope) and swaps only `show`. */
-  const href = (v: Show | null) => {
+  const href = (v: Show | null, onlyMine = mine) => {
     const q = new URLSearchParams()
     for (const [k, val] of Object.entries(sp))
-      if (!["show", "ocursor", "ucursor", "bocursor", "bucursor"].includes(k) && typeof val === "string") q.set(k, val)
+      if (!["show", "who", "ocursor", "ucursor", "bocursor", "bucursor"].includes(k) && typeof val === "string") q.set(k, val)
     if (v) q.set("show", v)
+    if (onlyMine) q.set("who", "me")
     const t = q.toString()
     return t ? `?${t}` : "?"
   }
@@ -119,6 +135,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         key: leadKey(l),
         date: l.nextFollowUp!,
         name: l.name,
+        phone: l.phone,
         href: `${LEAD_PATH[l.type]}?scope=all&lead=${l.id}`,
         about: [LEAD_TYPE_LABEL[l.type], l.jobRole, l.sourceName ?? PLATFORM_LABEL[l.platform]],
         state: <StageBadge label={stage?.label ?? "?"} category={stage?.category} />,
@@ -134,6 +151,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       key: bdFollowUpKey(task.id),
       date: task.scheduledDate,
       name: company.name,
+      phone: company.phone,
       href: `/dashboard/enquiries/${enquiry.id}`,
       about: [task.nextAction || "No next action written"],
       state: <StageBadge label={enquiry.status} />,
@@ -214,6 +232,17 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const dueCount = count[dueOf]
   const dueList = show === "today" ? dueToday : upcoming
 
+  const whose = user.role !== "employee" && (
+    <LinkTabs
+      label="Whose calls to show"
+      value={mine ? "me" : "all"}
+      items={[
+        { value: "all", label: "Everyone", href: href(show, false) },
+        { value: "me", label: "My calls", href: href(show, true) },
+      ]}
+    />
+  )
+
   return (
     <PageContainer>
       <PageHero
@@ -229,11 +258,14 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         chips={ctx && <DataFreshness imports={ctx.imports} today={today} activityDate={ctx.engine.latestActivityDate()} />}
       />
       {!count.overdue && !count.week ? (
-        <EmptyState
-          mascot="loafing-cat"
-          title="You're all caught up"
-          description={`No follow-ups are overdue or due in the next ${DUE_DAYS} days. New ones appear here as their dates come near.`}
-        />
+        <>
+          {whose}
+          <EmptyState
+            mascot="loafing-cat"
+            title={mine ? "You have no calls to make" : "You're all caught up"}
+            description={`No follow-ups are overdue or due in the next ${DUE_DAYS} days. New ones appear here as their dates come near.`}
+          />
+        </>
       ) : (
         <FollowUpsLive
           counts={{
@@ -245,16 +277,19 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           today={today}
           days={DUE_DAYS}
         >
-          <LinkTabs
-            label="Which follow-ups to show"
-            value={show ?? "all"}
-            items={[
-              tab(null, "All", ["overdue", "week"]),
-              tab("overdue", "Overdue", ["overdue"]),
-              tab("today", "Today", ["today"]),
-              tab("week", `Next ${DUE_DAYS} days`, ["week"]),
-            ]}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <LinkTabs
+              label="Which follow-ups to show"
+              value={show ?? "all"}
+              items={[
+                tab(null, "All", ["overdue", "week"]),
+                tab("overdue", "Overdue", ["overdue"]),
+                tab("today", "Today", ["today"]),
+                tab("week", `Next ${DUE_DAYS} days`, ["week"]),
+              ]}
+            />
+            {whose}
+          </div>
           {showOverdue && (
             <section aria-labelledby="fu-overdue" className={CARD}>
               <SectionHeading
@@ -318,6 +353,7 @@ type Item = {
   key: string
   date: string
   name: string
+  phone: string | null | undefined
   href: string
   about: (string | null | undefined)[]
   state: React.ReactNode
@@ -343,7 +379,7 @@ function DayList({ items, today }: { items: Item[]; today: string }) {
               <ul className="divide-y divide-border border-y border-border">
                 {list.map((x) => (
                   <FollowUpGate key={x.key} keys={[x.key]}>
-                    <li className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 text-sm transition-colors hover:bg-accent/40 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7rem]">
+                    <li className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 text-sm transition-colors hover:bg-accent/40 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,.8fr)_minmax(0,.8fr)_minmax(17rem,auto)]">
                       <div className="flex min-w-0 items-center gap-3">
                         <RecordAvatar name={x.name} />
                         <div className="min-w-0">
@@ -360,7 +396,21 @@ function DayList({ items, today }: { items: Item[]; today: string }) {
                       </div>
                       <div className="min-w-0 max-lg:order-3">{x.state}</div>
                       <p className="min-w-0 truncate text-muted-foreground max-lg:order-4 max-lg:text-right">{x.owner || "Not assigned"}</p>
-                      <div className="relative z-10 justify-self-end">{x.action}</div>
+                      <div className="relative z-10 flex items-center justify-end gap-2 max-lg:order-5 max-lg:col-span-2 max-lg:justify-start">
+                        {x.phone ? (
+                          <a
+                            href={`tel:${x.phone.replace(/[^\d+]/g, "")}`}
+                            aria-label={`Call ${x.name}, ${x.phone}`}
+                            className={buttonVariants({ size: "sm", className: "tabular-nums max-lg:flex-1" })}
+                          >
+                            <PhoneIcon />
+                            {x.phone}
+                          </a>
+                        ) : (
+                          <span className="text-caption text-muted-foreground max-lg:flex-1">No phone number</span>
+                        )}
+                        {x.action}
+                      </div>
                     </li>
                   </FollowUpGate>
                 ))}

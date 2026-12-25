@@ -62,8 +62,16 @@ export function BdMISBlock({ report }: { report: Report }) {
   ] as const
   const badges = (
     <>
-      {followUps.overdue > 0 && <Badge variant="destructive">{formatInt(followUps.overdue)} overdue follow-ups</Badge>}
-      {invoices.overdue > 0 && <Badge variant="destructive">{formatInt(invoices.overdue)} overdue invoices</Badge>}
+      {followUps.overdue > 0 && (
+        <Badge variant="destructive">
+          {formatInt(followUps.overdue)} overdue {followUps.overdue === 1 ? "follow-up" : "follow-ups"}
+        </Badge>
+      )}
+      {invoices.overdue > 0 && (
+        <Badge variant="destructive">
+          {formatInt(invoices.overdue)} overdue {invoices.overdue === 1 ? "invoice" : "invoices"}
+        </Badge>
+      )}
     </>
   )
   return (
@@ -71,7 +79,7 @@ export function BdMISBlock({ report }: { report: Report }) {
       id="business-development"
       title="Business Development"
       badges={badges}
-      summary={`Company enquiries, quotations, work and payments · ${formatInt(enquiries.received)} enquiries received · ${formatDate(report.period.from)} to ${formatDate(report.period.to)} · separate from the Google / Meta lead figures`}
+      summary={`Company enquiries, quotations, work and payments · ${formatInt(enquiries.received)} ${enquiries.received === 1 ? "enquiry" : "enquiries"} received · ${formatDate(report.period.from)} to ${formatDate(report.period.to)} · separate from the Google / Meta lead figures`}
     >
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 *:min-w-0">
         {groups.map((g) => (

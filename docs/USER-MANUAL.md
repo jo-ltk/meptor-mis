@@ -33,14 +33,27 @@ The production site is [meptor-mis.vercel.app](https://meptor-mis.vercel.app).
 
 ## 3. The menu, in simple words
 
+The menu has seven lines: Dashboard, Candidates, Employers, Follow-ups, Business Development, Income
+and targets, and **More**. The arrow next to Employers opens Vacancies, and the arrow next to Business
+Development opens its pages. Select **More** for everything else, under three headings: **Services
+and ads**, **Reports and Excel** and **Admin**.
+
+A red number means something needs you now: follow-ups that are due, or overdue invoices to collect.
+
+On a phone the daily pages are the buttons along the bottom. The menu button at the top left opens
+the full menu.
+
+Where there is room under the menu you see the time and a button for the next job. You can drag the sun: sideways changes the
+light, down brings rain. It is only for fun, and it goes back after three seconds.
+
 | Menu section         | Page                | What it is for                                                             |
 | -------------------- | ------------------- | -------------------------------------------------------------------------- |
-| Overview             | Dashboard           | The money goal, what to do next, and the figures behind them.              |
+| Daily                | Dashboard           | The money goal, what to do next, and the figures behind them.              |
 | Dashboard, Week tab  | Weekly MIS          | The weekly report for recruitment and Business Development.                |
 | Dashboard, Month tab | Monthly MIS         | The monthly, quarter-to-date and financial-year-to-date report.            |
-| Recruitment          | Candidates          | Find candidates, move their stage, plan follow-ups and share CVs.          |
-| Recruitment          | Employers           | See who is hiring, whom to call, open roles and the next follow-up.        |
-| HR Services          | Other HR services   | Enquiries for payroll, HR consultancy, compliance and other services.      |
+| Daily                | Candidates          | Find candidates, move their stage, plan follow-ups and share CVs.          |
+| Daily                | Employers           | See who is hiring, whom to call, open roles and the next follow-up.        |
+| Services and ads     | Other HR services   | Enquiries for payroll, HR consultancy, compliance and other services.      |
 | Business Development | BD dashboard        | Board of open deals, with counts, charts and money by currency below it.   |
 | Business Development | Companies           | Company directory and company records.                                     |
 | Business Development | Enquiries           | Company enquiries, filters and follow-up queues.                           |
@@ -48,13 +61,13 @@ The production site is [meptor-mis.vercel.app](https://meptor-mis.vercel.app).
 | Business Development | Work orders         | Work created from accepted quotations.                                     |
 | Business Development | Invoices            | Invoice totals, allocated payments and balances.                           |
 | Business Development | Payments            | Receipts, invoice allocations and payment reversals.                       |
-| Finance              | Income and targets  | Recruitment income records, collections, currencies and targets.           |
-| Data                 | Excel imports       | Upload and carefully review CRM spreadsheets before saving.                |
-| Data                 | Import history      | A list of previous uploads and their results.                              |
-| Data                 | Reports and exports | Download reports and the Excel import template.                            |
-| Administration       | User management     | Add users, change roles, reset passwords or deactivate users.              |
-| Administration       | Settings            | Manage recruitment stages, sources, currencies and reporting rules.        |
-| Administration       | Audit logs          | Review recorded changes and exports.                                       |
+| Daily                | Income and targets  | Recruitment income records, collections, currencies and targets.           |
+| Reports and Excel    | Excel imports       | Upload and carefully review CRM spreadsheets before saving.                |
+| Reports and Excel    | Import history      | A list of previous uploads and their results.                              |
+| Reports and Excel    | Reports and exports | Download reports and the Excel import template.                            |
+| Admin                | User management     | Add users, change roles, reset passwords or deactivate users.              |
+| Admin                | Settings            | Manage recruitment stages, sources, currencies and reporting rules.        |
+| Admin                | Audit logs          | Review recorded changes and exports.                                       |
 | Account menu         | Account security    | Set up authenticator-based two-factor sign-in and recovery codes.          |
 
 Some pages and buttons are only available to certain roles. This is normal.
@@ -458,7 +471,7 @@ password signs the user out of existing sessions. Share a temporary password sec
 public channel.
 
 The login page has a **Forgot password?** link. If no email arrives or email recovery is unavailable,
-ask an administrator to reset the account in **Administration -> User management**. The user's
+ask an administrator to reset the account in **Admin -> User management**. The user's
 username is their email address.
 
 ### Account security

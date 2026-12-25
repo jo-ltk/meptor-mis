@@ -1,6 +1,6 @@
 /** Business Development: work orders. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, count, desc, eq, lt, or, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, ilike, lt, or, sql } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
@@ -35,6 +35,7 @@ import {
   quotationCols,
   notArchived,
   invoicedOnWork,
+  likePat,
   archiveInfo,
   assertActive,
 } from "./shared"
@@ -218,16 +219,23 @@ async function _workHistory(workOrderId: string, cursor?: string | null) {
   }
 }
 
-async function _workPage(opts: { status?: string; page?: number; cursor?: string | null } = {}) {
+async function _workPage(opts: { search?: string; status?: string; page?: number; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
   const { dir, cursor: cur } = parseDirCursor(opts.cursor)
+  const pattern = opts.search?.trim() ? likePat(opts.search) : null
   const db = getUserDb()
   const where = and(
     notArchived(s.bdWorkOrders.archivedAt),
+    notArchived(s.bdCompanies.archivedAt),
     opts.status ? eq(s.bdWorkOrders.status, opts.status) : undefined,
+    pattern ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdWorkOrders.orderNumber, pattern)) : undefined,
     me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
   )
-  const [{ total }] = await db.select({ total: count() }).from(s.bdWorkOrders).where(where)
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(s.bdWorkOrders)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
+    .where(where)
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdWorkOrders.createdAt, s.bdWorkOrders.id, cur, dir, true, "timestamptz")
   const rows = await db
@@ -241,7 +249,7 @@ async function _workPage(opts: { status?: string; page?: number; cursor?: string
     .from(s.bdWorkOrders)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
     .leftJoin(s.user, eq(s.user.id, s.bdWorkOrders.assigneeId))
-    .where(and(where, keyset, notArchived(s.bdCompanies.archivedAt)))
+    .where(and(where, keyset))
     .orderBy(
       queryDescending(true, dir) ? desc(s.bdWorkOrders.createdAt) : asc(s.bdWorkOrders.createdAt),
       queryDescending(true, dir) ? desc(s.bdWorkOrders.id) : asc(s.bdWorkOrders.id),

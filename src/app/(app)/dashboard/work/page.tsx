@@ -25,7 +25,8 @@ const PATH = "/dashboard/work"
 async function Content({ searchParams }: Props) {
   const [sp, user] = await Promise.all([searchParams, requireAreaPage("bd-work-orders", "bd:view")])
   const status = (WORK_STATUSES as readonly string[]).includes(str(sp.status)) ? str(sp.status) : ""
-  const [access, result] = await Promise.all([bdAccess(user), workPage({ status: status || undefined, cursor: str(sp.cursor) || undefined })])
+  const q = str(sp.q).trim()
+  const [access, result] = await Promise.all([bdAccess(user), workPage({ search: q || undefined, status: status || undefined, cursor: str(sp.cursor) || undefined })])
   return (
     <BdPage
       title="Work orders"
@@ -41,7 +42,8 @@ async function Content({ searchParams }: Props) {
       )}
       <BdList
         label="Work orders"
-        tabs={{ value: status, items: statusTabs(PATH, WORK_STATUSES) }}
+        tabs={{ value: status, items: statusTabs(PATH, WORK_STATUSES, q) }}
+        search={{ label: "Search work orders", placeholder: "Search company or work order number", value: q }}
         rows={result.rows.map(({ work: w, company, assignee, remainingMinor }) => {
           const step = workStep({ id: w.id, status: w.status, number: w.orderNumber, remainingMinor }, access.can)
           return {
@@ -62,7 +64,9 @@ async function Content({ searchParams }: Props) {
           }
         })}
         empty={
-          status || str(sp.cursor)
+          q
+            ? { title: "No match", description: "No work orders match this search." }
+            : status || str(sp.cursor)
             ? { title: "No work orders here", description: "No work orders with this status." }
             : { title: "No work yet", description: "A work order is made by itself when the client says yes to a quotation." }
         }

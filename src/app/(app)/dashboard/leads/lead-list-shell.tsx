@@ -216,9 +216,11 @@ export function LeadListShell<R extends LeadRow, S>({
                       <Link href={links.add} className={buttonVariants()}>
                         Add {one}
                       </Link>
-                      <Link href={links.import} className={buttonVariants({ variant: "outline" })}>
-                        Import from Excel
-                      </Link>
+                      {links.import && (
+                        <Link href={links.import} className={buttonVariants({ variant: "outline" })}>
+                          Import from Excel
+                        </Link>
+                      )}
                     </>
                   )
                 ) : (
@@ -306,6 +308,7 @@ function NextCell({ row, due, step, run }: { row: LeadRow; due: boolean; step: R
         onClick={run}
         className="@max-4xl:min-h-10 @max-4xl:w-full"
       />
+      {step.note && <p className="mt-0.5 text-caption text-destructive">{step.note}</p>}
       {step.kind !== "follow-up" && row.nextFollowUp && (
         <p className="mt-0.5 text-caption text-muted-foreground">Follow-up {formatDate(row.nextFollowUp)}</p>
       )}

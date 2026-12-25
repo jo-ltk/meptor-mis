@@ -198,7 +198,7 @@ export function LeadProfile<R extends LeadRow>({
       }
       toolbar={
         lead && !editing ? (
-          <div className="flex flex-wrap gap-2 empty:hidden">
+          <div className="flex flex-wrap gap-2 *:grow empty:hidden">
             {lead.phone && (
               <a className={SMALL} href={tel(lead.phone)}>
                 <PhoneIcon />
@@ -229,7 +229,7 @@ export function LeadProfile<R extends LeadRow>({
                 <MenuTrigger
                   aria-label="More actions"
                   disabled={archiving}
-                  className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
+                  className={cn(buttonVariants({ size: "icon-sm", variant: "ghost" }), "grow-0!")}
                 >
                   <MoreHorizontalIcon />
                 </MenuTrigger>
@@ -408,6 +408,7 @@ function Overview({
           },
           {
             label: "Email",
+            long: true,
             value: lead.email && (
               <a className={cn("inline-flex items-center gap-1.5", LINK)} href={`mailto:${lead.email}`}>
                 <MailIcon aria-hidden className="size-3.5 shrink-0" />

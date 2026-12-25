@@ -1,11 +1,12 @@
 "use client"
 
+import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
 import { CancelButton, DuplicateConfirmField, SubmitButton, ValidatedForm, type Option } from "@/components/form/form-kit"
 import { useSubmissionKey } from "@/components/form/submission-key"
+import { readEmployer, readHrService } from "@/lib/drop-to-fill/readers"
 import { LEAD_WORDS } from "@/lib/recruitment/lead-view"
 import { createRecruitmentLeadAction } from "../candidate-actions"
 import { EmployerFields, type EmployerSuggestions } from "../employers/employer-fields"
-import { EnquiryPaste } from "../hr-services/enquiry-paste"
 import { HrServiceFields, type HrServiceSuggestions } from "../hr-services/hr-service-fields"
 
 type Shared = { sources: Option[]; stages: Option[]; today: string; defaultOwner: string; defaultSource?: string }
@@ -28,10 +29,22 @@ export function LeadForm(
     >
       <input type="hidden" name="leadType" value={props.type} />
       {props.type === "employer" ? (
-        <EmployerFields {...props} />
+        <>
+          <FormDropToFill
+            section="employer"
+            read={({ text }) => readEmployer(text, props.suggestions.industries)}
+            choices={{ sourceId: props.sources, industry: props.suggestions.industries.map((x) => ({ value: x, label: x })) }}
+          />
+          <EmployerFields {...props} />
+        </>
       ) : (
         <>
-          <EnquiryPaste services={props.suggestions.services} />
+          <FormDropToFill
+            section="hr_service"
+            autoFocus
+            read={({ text }) => readHrService(text, props.suggestions.services)}
+            choices={{ sourceId: props.sources, serviceType: props.suggestions.services.map((x) => ({ value: x, label: x })) }}
+          />
           <HrServiceFields {...props} />
         </>
       )}

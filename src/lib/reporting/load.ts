@@ -217,7 +217,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
         FROM r_stage_definitions
       ) t) AS stages,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
-        SELECT id, lead_type AS "leadType", external_id AS "externalId", name, platform, source_id AS "sourceId", source_raw AS "sourceRaw",
+        SELECT id, lead_type AS "leadType", external_id AS "externalId", name, phone, platform, source_id AS "sourceId", source_raw AS "sourceRaw",
                enquiry_date AS "enquiryDate", stage_id AS "stageId", assigned_to AS "assignedTo", location,
                non_conversion_reason AS "nonConversionReason", next_follow_up_date AS "nextFollowUpDate",
                positions_required AS "positionsRequired", job_role AS "jobRole", recruitment_status AS "recruitmentStatus", placement_status AS "placementStatus"
@@ -300,6 +300,7 @@ function buildEngine(batch: BatchRow, scope: Platform | null, settings: EngineSe
         type: l.leadType as LeadType,
         externalId: l.externalId,
         name: l.name,
+        phone: l.phone,
         platform: l.platform as Platform,
         sourceName: l.sourceId ? (srcName.get(l.sourceId) ?? null) : l.sourceRaw,
         enquiryDate: l.enquiryDate,

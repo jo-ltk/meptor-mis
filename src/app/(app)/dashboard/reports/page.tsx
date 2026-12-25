@@ -1,13 +1,14 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ChartColumnIcon, CalendarDaysIcon, DownloadIcon, FileSpreadsheetIcon } from "lucide-react"
+import { DownloadIcon } from "lucide-react"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
+import { Disclosure } from "@/components/sdk/disclosure"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { and, eq, isNull } from "drizzle-orm"
 import * as s from "@/db/schema"
 import { BdMISBlock } from "@/components/business-development/mis-block"
@@ -81,69 +82,75 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const analytics = summariseAnalytics(analyticsLeads, { from, to, source, stage })
   // BD money (quotations / invoices / payments) for the same date range, where the module is on.
   const bd = !(await bdModulePromise) ? null : await bdReport(from, to)
-  const cards = [
+  const week = `/api/exports/weekly?week=${w.range.from}`
+  const month = `/api/exports/monthly?month=${m.month.slice(0, 7)}`
+  const reports = [
     {
-      icon: CalendarDaysIcon,
-      title: "Weekly MIS",
-      desc: "Candidate, employer and HR-service performance, follow-ups, income and team performance for one week.",
+      title: "Weekly report",
+      desc: "How this week went: people, employers, follow-ups and money.",
       view: "/dashboard/weekly",
       downloads: [
-        ["This week (Excel)", `/api/exports/weekly?week=${w.range.from}&format=xlsx`],
-        ["This week (CSV)", `/api/exports/weekly?week=${w.range.from}&format=csv`],
+        ["Excel", `${week}&format=xlsx`],
+        ["CSV", `${week}&format=csv`],
       ],
     },
     {
-      icon: ChartColumnIcon,
-      title: "Monthly MIS",
-      desc: "Month vs previous month, change, quarter-to-date and financial-year-to-date.",
+      title: "Monthly report",
+      desc: "This month next to last month, the quarter and the year.",
       view: "/dashboard/monthly",
       downloads: [
-        ["This month (Excel)", `/api/exports/monthly?month=${m.month.slice(0, 7)}&format=xlsx`],
-        ["This month (CSV)", `/api/exports/monthly?month=${m.month.slice(0, 7)}&format=csv`],
+        ["Excel", `${month}&format=xlsx`],
+        ["CSV", `${month}&format=csv`],
       ],
     },
     {
-      icon: FileSpreadsheetIcon,
-      title: "Lead lists",
-      desc: "Every lead with its current stage, source, owner and follow-up date.",
+      title: "Candidate list",
+      desc: "Every candidate, with their stage and next follow-up.",
       view: "/dashboard/candidates",
-      downloads: [
-        ["Candidates", "/api/exports/leads?type=candidate&format=xlsx"],
-        ["Employers", "/api/exports/leads?type=employer&format=xlsx"],
-        ["HR services", "/api/exports/leads?type=hr_service&format=xlsx"],
-      ],
+      downloads: [["Excel", "/api/exports/leads?type=candidate&format=xlsx"]],
     },
     {
-      icon: FileSpreadsheetIcon,
-      title: "Income and payments",
-      desc: "Income records with status, amount and collected total, plus every payment with its date.",
+      title: "Employer list",
+      desc: "Every employer, with their stage and next follow-up.",
+      view: "/dashboard/employers",
+      downloads: [["Excel", "/api/exports/leads?type=employer&format=xlsx"]],
+    },
+    {
+      title: "HR services list",
+      desc: "Every HR service enquiry, with its stage and next follow-up.",
+      view: "/dashboard/hr-services",
+      downloads: [["Excel", "/api/exports/leads?type=hr_service&format=xlsx"]],
+    },
+    {
+      title: "Income",
+      desc: "Every income record and every payment with its date.",
       view: "/dashboard/income",
-      downloads: [["Income (Excel)", "/api/exports/income?format=xlsx"]],
+      downloads: [["Excel", "/api/exports/income?format=xlsx"]],
     },
     {
-      icon: FileSpreadsheetIcon,
-      title: "Targets, reasons and suggestions",
-      desc: "Income targets per period and income type, with the recorded reason for not achieving them and the suggestion for facing the barrier.",
+      title: "Goals",
+      desc: "Each income goal, why it was not reached and what could help.",
       view: "/dashboard/income",
-      downloads: [["Targets (Excel)", "/api/exports/targets?format=xlsx"]],
+      downloads: [["Excel", "/api/exports/targets?format=xlsx"]],
     },
     {
-      icon: FileSpreadsheetIcon,
-      title: "Business Development balances",
-      desc: "Every BD invoice with paid and outstanding amounts today, plus every payment with its allocated and unapplied amounts.",
+      title: "Who still owes us: recruitment",
+      desc: "Billed recruitment and HR service money that is not paid yet.",
+      view: "/dashboard/income",
+      downloads: [["Excel", "/api/exports/recruitment-balances?format=xlsx"]],
+    },
+    {
+      title: "Who still owes us: Business Development",
+      desc: "Every Business Development invoice, what is paid and what is left.",
       view: "/dashboard/invoices",
-      downloads: [["BD balances (Excel)", "/api/exports/bd-balances?format=xlsx"]],
+      downloads: [["Excel", "/api/exports/bd-balances?format=xlsx"]],
+      bd: true,
     },
-    {
-      icon: FileSpreadsheetIcon,
-      title: "Recruitment outstanding balances",
-      desc: "Invoiced candidate, employer and HR-service income with payments received and balances outstanding today.",
-      view: "/dashboard/income",
-      downloads: [["Recruitment balances (Excel)", "/api/exports/recruitment-balances?format=xlsx"]],
-    },
-  ] as const
+  ]
   // The recruitment-client profile has no Business Development module, so its balances report is not offered either.
-  const shown = clientProfile() === "recruitment" ? cards.filter((c) => c.title !== "Business Development balances") : cards
+  const shown = clientProfile() === "recruitment" ? reports.filter((r) => !r.bd) : reports
+  // A filtered address is someone looking at the figures.
+  const figuresOpen = ["from", "to", "source", "stage"].some((k) => first(sp[k]) !== undefined)
   return (
     <PageContainer>
       <PageHero
@@ -162,119 +169,135 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           </Button>
         }
       />
-      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        Download reports as Excel or CSV. For PDF, open the Weekly or Monthly MIS and use Export, then Print / PDF (choose “Save as PDF”).
-      </p>
       <Card>
         <CardHeader>
-          <CardTitle>Business performance analytics</CardTitle>
-          <CardDescription>Enquiries by date, lead source and current stage. Conversion is the share now at a won stage.</CardDescription>
+          <CardTitle>Which report do you want?</CardTitle>
+          <CardDescription>Press Excel or CSV to download it.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <form method="get" className="flex flex-wrap items-end gap-2">
-            <label className="grid gap-1 text-xs text-muted-foreground">
-              From
-              <DayInput name="from" defaultValue={from} className="h-9 bg-background text-sm" />
-            </label>
-            <label className="grid gap-1 text-xs text-muted-foreground">
-              To
-              <DayInput name="to" defaultValue={to} className="h-9 bg-background text-sm" />
-            </label>
-            <div className="grid gap-1 text-xs text-muted-foreground">
-              Lead source
-              <AppDropdown
-                name="source"
-                aria-label="Lead source"
-                defaultValue={source}
-                options={[{ value: "all", label: "All sources" }, ...PLATFORMS.map((x) => ({ value: x, label: PLATFORM_LABEL[x] }))]}
-                className="sm:h-9"
-              />
-            </div>
-            <div className="grid gap-1 text-xs text-muted-foreground">
-              Stage
-              <AppDropdown
-                name="stage"
-                aria-label="Stage"
-                defaultValue={stage}
-                options={[{ value: "all", label: "All stages" }, ...stageLabels.map((x) => ({ value: x, label: x }))]}
-                className="sm:h-9"
-              />
-            </div>
-            <Button type="submit" size="sm">
-              Apply filters
-            </Button>
-            <Button nativeButton={false} size="sm" variant="outline" render={<Link href="/dashboard/reports" />}>
-              Reset
-            </Button>
-          </form>
-          <p className="text-body-sm">
-            <b>{formatInt(analytics.total)}</b> enquiries · <b>{formatInt(analytics.won)}</b> won ({formatPct(analytics.conversionPct)}) ·{" "}
-            {formatInt(analytics.open)} open · {formatInt(analytics.lost)} lost
-          </p>
-          <div className="grid gap-4 md:grid-cols-3">
-            {(
-              [
-                ["By lead source", analytics.bySource],
-                ["By type", analytics.byType],
-                ["By current stage", analytics.byStage],
-              ] as const
-            ).map(([title, rows]) => (
-              <div key={title}>
-                <h3 className="mb-2 text-label font-semibold">{title}</h3>
-                {rows.length ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>{title.replace("By ", "")}</TableHead>
-                        <TableHead className="text-right">Enquiries</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {rows.map((r) => (
-                        <TableRow key={r.label}>
-                          <TableCell className="whitespace-normal">{r.label}</TableCell>
-                          <TableCell className="text-right font-semibold">{formatInt(r.count)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <p className="text-body-sm text-muted-foreground">No enquiries match these filters.</p>
-                )}
-              </div>
+        <CardContent>
+          <ul className="divide-y divide-border">
+            {shown.map((r) => (
+              <li key={r.title} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
+                <div className="min-w-0 flex-[1_1_16rem]">
+                  <h3 className="text-label font-semibold">
+                    <Link
+                      href={r.view}
+                      title="Open on screen"
+                      className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {r.title}
+                    </Link>
+                  </h3>
+                  <p className="text-body-sm text-muted-foreground">{r.desc}</p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  {r.downloads.map(([label, href]) => (
+                    <Button
+                      nativeButton={false}
+                      key={href}
+                      variant="outline"
+                      size="sm"
+                      render={<a href={href} aria-label={`${r.title} (${label})`} />}
+                    >
+                      <DownloadIcon />
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </CardContent>
       </Card>
-      {bd && <BdMISBlock report={bd} />}
-      <div className="grid gap-4 *:min-w-0 md:grid-cols-2">
-        {shown.map((c) => (
-          <Card key={c.title}>
+      <p className="text-body-sm text-muted-foreground">Need a PDF? Open the Weekly or Monthly report, press Export, then Print / PDF.</p>
+      <Disclosure title="Look at the figures" summary="Count enquiries by date, source and stage" defaultOpen={figuresOpen}>
+        <div className="grid min-w-0 gap-4 *:min-w-0">
+          <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                  <c.icon className="size-3.5" aria-hidden />
-                </span>
-                {c.title}
-              </CardTitle>
-              <CardDescription>{c.desc}</CardDescription>
+              <CardTitle>Business performance analytics</CardTitle>
+              <CardDescription>
+                Enquiries by date, lead source and current stage. Conversion is the share now at a won stage.
+              </CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              {c.downloads.map(([label, href]) => (
-                <Button nativeButton={false} key={href} variant="outline" size="sm" render={<a href={href} />}>
-                  <DownloadIcon />
-                  {label}
+            <CardContent className="space-y-4">
+              <form method="get" className="flex flex-wrap items-end gap-2">
+                <label className="grid gap-1 text-xs text-muted-foreground">
+                  From
+                  <DayInput name="from" defaultValue={from} className="h-9 bg-background text-sm" />
+                </label>
+                <label className="grid gap-1 text-xs text-muted-foreground">
+                  To
+                  <DayInput name="to" defaultValue={to} className="h-9 bg-background text-sm" />
+                </label>
+                <div className="grid gap-1 text-xs text-muted-foreground">
+                  Lead source
+                  <AppDropdown
+                    name="source"
+                    aria-label="Lead source"
+                    defaultValue={source}
+                    options={[{ value: "all", label: "All sources" }, ...PLATFORMS.map((x) => ({ value: x, label: PLATFORM_LABEL[x] }))]}
+                    className="sm:h-9"
+                  />
+                </div>
+                <div className="grid gap-1 text-xs text-muted-foreground">
+                  Stage
+                  <AppDropdown
+                    name="stage"
+                    aria-label="Stage"
+                    defaultValue={stage}
+                    options={[{ value: "all", label: "All stages" }, ...stageLabels.map((x) => ({ value: x, label: x }))]}
+                    className="sm:h-9"
+                  />
+                </div>
+                <Button type="submit" size="sm">
+                  Apply filters
                 </Button>
-              ))}
+                <Button nativeButton={false} size="sm" variant="outline" render={<Link href="/dashboard/reports" />}>
+                  Reset
+                </Button>
+              </form>
+              <p className="text-body-sm">
+                <b>{formatInt(analytics.total)}</b> enquiries · <b>{formatInt(analytics.won)}</b> won ({formatPct(analytics.conversionPct)})
+                · {formatInt(analytics.open)} open · {formatInt(analytics.lost)} lost
+              </p>
+              <div className="grid gap-4 md:grid-cols-3">
+                {(
+                  [
+                    ["By lead source", analytics.bySource],
+                    ["By type", analytics.byType],
+                    ["By current stage", analytics.byStage],
+                  ] as const
+                ).map(([title, rows]) => (
+                  <div key={title}>
+                    <h3 className="mb-2 text-label font-semibold">{title}</h3>
+                    {rows.length ? (
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>{title.replace("By ", "")}</TableHead>
+                            <TableHead className="text-right">Enquiries</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {rows.map((r) => (
+                            <TableRow key={r.label}>
+                              <TableCell className="whitespace-normal">{r.label}</TableCell>
+                              <TableCell className="text-right font-semibold">{formatInt(r.count)}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    ) : (
+                      <p className="text-body-sm text-muted-foreground">No enquiries match these filters.</p>
+                    )}
+                  </div>
+                ))}
+              </div>
             </CardContent>
-            <CardFooter>
-              <Button nativeButton={false} variant="link" className="min-h-8" render={<Link href={c.view} />}>
-                Open on screen
-              </Button>
-            </CardFooter>
           </Card>
-        ))}
-      </div>
+          {bd && <BdMISBlock report={bd} />}
+        </div>
+      </Disclosure>
       <p className="text-caption text-muted-foreground">
         Downloaded files are protected against spreadsheet formula injection: cells that start with =, +, - or @ are saved as plain text.
       </p>

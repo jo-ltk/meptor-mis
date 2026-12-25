@@ -16,7 +16,7 @@ describe("the next step on a row", () => {
     expect(next()).toEqual({ kind: "jobs", text: "Find a job" })
     expect(next({ share: share() })).toMatchObject({ kind: "jobs", text: "Ask for feedback" })
     expect(next({ nextFollowUp: TODAY, share: share() }, true)).toEqual({ kind: "follow-up", text: "Follow up today" })
-    expect(next({ nextFollowUp: "2026-12-20" }, true).text).toMatch(/^Follow-up was due /)
+    expect(next({ nextFollowUp: "2026-12-20" }, true)).toEqual({ kind: "follow-up", text: "Follow up", note: "Was due 20/12/2026" })
     expect(next({ nextFollowUp: "2026-12-29" })).toMatchObject({ kind: "follow-up", waiting: true })
     expect(next({ share: share({ interviewStage: "interview_scheduled", interviewDate: "2026-12-29" }) })).toMatchObject({
       kind: "jobs",

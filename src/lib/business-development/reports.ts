@@ -42,7 +42,9 @@ type BdDashboard = Awaited<ReturnType<typeof computeDashboardData>>
 const bdDashboardCache = new Map<string, { fingerprint: string; data: BdDashboard; expires: number }>()
 
 async function bdDashboardFingerprint(db: ReturnType<typeof getUserDb>): Promise<string> {
-  const parts = BD_DASHBOARD_TABLES.map((t) => sql`(SELECT count(*) || ':' || coalesce(sum(xmin::text::bigint), 0) FROM ${sql.identifier(t)})`)
+  const parts = BD_DASHBOARD_TABLES.map(
+    (t) => sql`(SELECT count(*) || ':' || coalesce(sum(xmin::text::bigint), 0) FROM ${sql.identifier(t)})`,
+  )
   const res = await db.execute(sql`SELECT concat_ws('|', ${sql.join(parts, sql`, `)}) AS fp`)
   const row = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as { fp: string }
   return String(row.fp)
@@ -94,7 +96,14 @@ async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermiss
   const mineWork = me.role === "employee" ? sql`AND w.assignee_id = ${me.id}` : sql``
   type Lookup = { id: string; organisationId: string; name: string; active: boolean; sortOrder: number }
   type Batch = {
-    enquiries: { id: string; status: string; enquiryDate: string; leadSourceId: string | null; serviceTypeId: string | null; assigneeId: string | null }[]
+    enquiries: {
+      id: string
+      status: string
+      enquiryDate: string
+      leadSourceId: string | null
+      serviceTypeId: string | null
+      assigneeId: string | null
+    }[]
     work: { id: string; status: string; assigneeId: string | null }[]
     followups: { enquiryId: string; scheduledDate: string }[]
     quotes: { enquiryId: string; status: string; currency: string; neverSent: boolean }[]
@@ -287,105 +296,115 @@ async function _bdReport(from: string, to: string) {
   // one after another (see inTurn), so statement count and bytes are what matter.
   const [allEnquiries, followUps, tasks, quotes, quoteHistory, work, workHistory, invoices, allocations, payments, lookups, users] =
     await inTurn(
-      () => db
-        .select({
-          id: s.bdEnquiries.id,
-          companyId: s.bdEnquiries.companyId,
-          enquiryDate: s.bdEnquiries.enquiryDate,
-          status: s.bdEnquiries.status,
-          leadSourceId: s.bdEnquiries.leadSourceId,
-          serviceTypeId: s.bdEnquiries.serviceTypeId,
-          assigneeId: s.bdEnquiries.assigneeId,
-        })
-        .from(s.bdEnquiries)
-        .where(and(notArchived(s.bdEnquiries.archivedAt), liveCompany(s.bdEnquiries.companyId), mineEnquiry)),
-      () => db
-        .select({ enquiryId: s.bdFollowUps.enquiryId, actualDate: s.bdFollowUps.actualDate, outcome: s.bdFollowUps.outcome })
-        .from(s.bdFollowUps)
-        .where(and(gte(s.bdFollowUps.actualDate, from), lte(s.bdFollowUps.actualDate, to))),
-      () => db
-        .select({
-          enquiryId: s.bdFollowUpTasks.enquiryId,
-          scheduledDate: s.bdFollowUpTasks.scheduledDate,
-          status: s.bdFollowUpTasks.status,
-        })
-        .from(s.bdFollowUpTasks)
-        .where(eq(s.bdFollowUpTasks.status, "Pending")),
-      () => db
-        .select({
-          id: s.bdQuotations.id,
-          enquiryId: s.bdQuotations.enquiryId,
-          quoteDate: s.bdQuotations.quoteDate,
-          status: s.bdQuotations.status,
-          currency: s.bdQuotations.currency,
-          amountMinor: s.bdQuotations.amountMinor,
-          neverSent: neverSent('"bd_quotations"."id"'),
-        })
-        .from(s.bdQuotations)
-        .where(notArchived(s.bdQuotations.archivedAt)),
+      () =>
+        db
+          .select({
+            id: s.bdEnquiries.id,
+            companyId: s.bdEnquiries.companyId,
+            enquiryDate: s.bdEnquiries.enquiryDate,
+            status: s.bdEnquiries.status,
+            leadSourceId: s.bdEnquiries.leadSourceId,
+            serviceTypeId: s.bdEnquiries.serviceTypeId,
+            assigneeId: s.bdEnquiries.assigneeId,
+          })
+          .from(s.bdEnquiries)
+          .where(and(notArchived(s.bdEnquiries.archivedAt), liveCompany(s.bdEnquiries.companyId), mineEnquiry)),
+      () =>
+        db
+          .select({ enquiryId: s.bdFollowUps.enquiryId, actualDate: s.bdFollowUps.actualDate, outcome: s.bdFollowUps.outcome })
+          .from(s.bdFollowUps)
+          .where(and(gte(s.bdFollowUps.actualDate, from), lte(s.bdFollowUps.actualDate, to))),
+      () =>
+        db
+          .select({
+            enquiryId: s.bdFollowUpTasks.enquiryId,
+            scheduledDate: s.bdFollowUpTasks.scheduledDate,
+            status: s.bdFollowUpTasks.status,
+          })
+          .from(s.bdFollowUpTasks)
+          .where(eq(s.bdFollowUpTasks.status, "Pending")),
+      () =>
+        db
+          .select({
+            id: s.bdQuotations.id,
+            enquiryId: s.bdQuotations.enquiryId,
+            quoteDate: s.bdQuotations.quoteDate,
+            status: s.bdQuotations.status,
+            currency: s.bdQuotations.currency,
+            amountMinor: s.bdQuotations.amountMinor,
+            neverSent: neverSent('"bd_quotations"."id"'),
+          })
+          .from(s.bdQuotations)
+          .where(notArchived(s.bdQuotations.archivedAt)),
       // Sent, Accepted and Rejected events in the period: the quotation counts below count distinct quotations from these.
-      () => db
-        .select({
-          quotationId: s.bdQuotationHistory.quotationId,
-          toStatus: s.bdQuotationHistory.toStatus,
-          changedAt: s.bdQuotationHistory.changedAt,
-        })
-        .from(s.bdQuotationHistory)
-        .where(
-          and(
-            inArray(s.bdQuotationHistory.toStatus, ["Sent", "Accepted", "Rejected"]),
-            gte(s.bdQuotationHistory.changedAt, eventFrom),
-            lt(s.bdQuotationHistory.changedAt, eventTo),
+      () =>
+        db
+          .select({
+            quotationId: s.bdQuotationHistory.quotationId,
+            toStatus: s.bdQuotationHistory.toStatus,
+            changedAt: s.bdQuotationHistory.changedAt,
+          })
+          .from(s.bdQuotationHistory)
+          .where(
+            and(
+              inArray(s.bdQuotationHistory.toStatus, ["Sent", "Accepted", "Rejected"]),
+              gte(s.bdQuotationHistory.changedAt, eventFrom),
+              lt(s.bdQuotationHistory.changedAt, eventTo),
+            ),
           ),
-        ),
-      () => db
-        .select({
-          id: s.bdWorkOrders.id,
-          companyId: s.bdWorkOrders.companyId,
-          assigneeId: s.bdWorkOrders.assigneeId,
-          status: s.bdWorkOrders.status,
-        })
-        .from(s.bdWorkOrders)
-        .where(and(notArchived(s.bdWorkOrders.archivedAt), liveCompany(s.bdWorkOrders.companyId), mineWork)),
-      () => db
-        .select({ workOrderId: s.bdWorkHistory.workOrderId, toStatus: s.bdWorkHistory.toStatus, changedAt: s.bdWorkHistory.changedAt })
-        .from(s.bdWorkHistory)
-        .where(and(gte(s.bdWorkHistory.changedAt, eventFrom), lt(s.bdWorkHistory.changedAt, eventTo))),
-      () => db
-        .select({
-          id: s.bdInvoices.id,
-          workOrderId: s.bdInvoices.workOrderId,
-          currency: s.bdInvoices.currency,
-          amountMinor: s.bdInvoices.amountMinor,
-          invoiceDate: s.bdInvoices.invoiceDate,
-          dueDate: s.bdInvoices.dueDate,
-        })
-        .from(s.bdInvoices)
-        .where(and(lte(s.bdInvoices.invoiceDate, to), notArchived(s.bdInvoices.archivedAt))),
-      () => db
-        .select({
-          allocation: {
-            invoiceId: s.bdPaymentAllocations.invoiceId,
-            amountMinor: s.bdPaymentAllocations.amountMinor,
-            allocatedAt: s.bdPaymentAllocations.allocatedAt,
-            createdAt: s.bdPaymentAllocations.createdAt,
-            reversesAllocationId: s.bdPaymentAllocations.reversesAllocationId,
-          },
-          payment: { currency: s.bdPayments.currency, paymentDate: s.bdPayments.paymentDate },
-        })
-        .from(s.bdPaymentAllocations)
-        .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
-        .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt))),
-      () => db
-        .select({
-          companyId: s.bdPayments.companyId,
-          currency: s.bdPayments.currency,
-          amountMinor: s.bdPayments.amountMinor,
-          paymentDate: s.bdPayments.paymentDate,
-          reversesPaymentId: s.bdPayments.reversesPaymentId,
-        })
-        .from(s.bdPayments)
-        .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt), liveCompany(s.bdPayments.companyId))),
+      () =>
+        db
+          .select({
+            id: s.bdWorkOrders.id,
+            companyId: s.bdWorkOrders.companyId,
+            assigneeId: s.bdWorkOrders.assigneeId,
+            status: s.bdWorkOrders.status,
+          })
+          .from(s.bdWorkOrders)
+          .where(and(notArchived(s.bdWorkOrders.archivedAt), liveCompany(s.bdWorkOrders.companyId), mineWork)),
+      () =>
+        db
+          .select({ workOrderId: s.bdWorkHistory.workOrderId, toStatus: s.bdWorkHistory.toStatus, changedAt: s.bdWorkHistory.changedAt })
+          .from(s.bdWorkHistory)
+          .where(and(gte(s.bdWorkHistory.changedAt, eventFrom), lt(s.bdWorkHistory.changedAt, eventTo))),
+      () =>
+        db
+          .select({
+            id: s.bdInvoices.id,
+            workOrderId: s.bdInvoices.workOrderId,
+            currency: s.bdInvoices.currency,
+            amountMinor: s.bdInvoices.amountMinor,
+            invoiceDate: s.bdInvoices.invoiceDate,
+            dueDate: s.bdInvoices.dueDate,
+          })
+          .from(s.bdInvoices)
+          .where(and(lte(s.bdInvoices.invoiceDate, to), notArchived(s.bdInvoices.archivedAt))),
+      () =>
+        db
+          .select({
+            allocation: {
+              invoiceId: s.bdPaymentAllocations.invoiceId,
+              amountMinor: s.bdPaymentAllocations.amountMinor,
+              allocatedAt: s.bdPaymentAllocations.allocatedAt,
+              createdAt: s.bdPaymentAllocations.createdAt,
+              reversesAllocationId: s.bdPaymentAllocations.reversesAllocationId,
+            },
+            payment: { currency: s.bdPayments.currency, paymentDate: s.bdPayments.paymentDate },
+          })
+          .from(s.bdPaymentAllocations)
+          .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
+          .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt))),
+      () =>
+        db
+          .select({
+            companyId: s.bdPayments.companyId,
+            currency: s.bdPayments.currency,
+            amountMinor: s.bdPayments.amountMinor,
+            paymentDate: s.bdPayments.paymentDate,
+            reversesPaymentId: s.bdPayments.reversesPaymentId,
+          })
+          .from(s.bdPayments)
+          .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt), liveCompany(s.bdPayments.companyId))),
       () => bdLookupRows(false),
       () => db.select({ id: s.user.id, name: s.user.name }).from(s.user),
     )
@@ -451,8 +470,10 @@ async function _bdReport(from: string, to: string) {
         return sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor)
       }, 0)
       const invoiced = periodInvoices.filter((x) => x.currency === currency).reduce((sum, x) => sum + x.amountMinor, 0)
+      // A period that is still running ends in the future: an invoice due tomorrow is not late today.
+      const lateBefore = to < isoToday() ? to : isoToday()
       const overdue = inv
-        .filter((invoice) => invoice.dueDate && invoice.dueDate < to)
+        .filter((invoice) => invoice.dueDate && invoice.dueDate < lateBefore)
         .reduce((count, invoice) => {
           const net = scopedAllocations
             .filter(

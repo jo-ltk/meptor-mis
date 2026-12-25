@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 
 const WIDTH = {
   sm: "sm:w-[min(480px,calc(100vw-2rem))]",
-  md: "sm:w-[min(600px,calc(100vw-2rem))]",
+  md: "sm:w-[min(640px,calc(100vw-2rem))]",
   lg: "sm:w-[min(820px,calc(100vw-2rem))]",
   xl: "sm:w-[min(1180px,calc(100vw-2rem))]",
 }

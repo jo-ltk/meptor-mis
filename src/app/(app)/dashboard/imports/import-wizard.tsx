@@ -5,7 +5,7 @@
  * Every worksheet is recognised and matched by itself (known headings first, then the AI) and goes to its own section of the
  * MIS. A question is only asked when neither can tell. Nothing is saved until the one button on "Look" is pressed.
  */
-import { useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import Link from "next/link"
 import { AlertTriangleIcon, UploadCloudIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -16,6 +16,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { showValue } from "@/lib/dates"
+import { takeOver } from "@/lib/drop-to-fill/handoff"
 import { isLeadType, type DataType } from "@/lib/domain"
 import { formatInt } from "@/lib/format"
 import { isInstructionsSheet, PRIMARY_FIELD, suggestMapping } from "@/lib/imports/fields"
@@ -186,6 +187,18 @@ export function ImportWizard({
       setBusy(null)
     }
   }
+
+  // An Excel list dropped on a form comes here. After a tick, so that a page that is mounted twice opens it once.
+  const openWaiting = useEffectEvent(() => {
+    const file = takeOver("import")
+    if (!file) return
+    reset()
+    void onFile(file)
+  })
+  useEffect(() => {
+    const timer = setTimeout(() => openWaiting(), 0)
+    return () => clearTimeout(timer)
+  }, [])
 
   async function answer(index: number, change: Partial<Section>) {
     if (!upload) return
@@ -471,7 +484,7 @@ export function ImportWizard({
             ),
           )}
           {/* Room on the right for the assistant button that floats over the page. */}
-          <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t bg-background/95 py-3 pr-20 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-between">
+          <div className="sticky bottom-(--app-tabs-h) z-10 flex flex-col-reverse gap-2 border-t bg-background/95 py-3 pr-20 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-between">
             <Button variant="ghost" className="min-h-12" onClick={onCancel}>
               {add + update > 0 ? "Cancel" : "Choose another file"}
             </Button>

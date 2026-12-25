@@ -35,7 +35,7 @@ import * as s from "@/db/schema"
 import { createRecruitmentLeadAction } from "@/app/(app)/dashboard/candidate-actions"
 import { changeLeadFollowUp, changeLeadStage } from "@/app/(app)/dashboard/leads/lead-changes-actions"
 import { updateRecruitmentLead } from "@/app/(app)/dashboard/leads-actions"
-import { createSubmissionAction, findCandidatesAction, readVacancyAction } from "@/app/(app)/dashboard/recruitment-actions"
+import { createSubmissionAction, findCandidatesAction } from "@/app/(app)/dashboard/recruitment-actions"
 import { addDays, today as todayFn } from "@/lib/dates"
 import { EMPLOYER_PAGE_SIZE, employerList, employerSuggestions } from "@/lib/recruitment/employer-list"
 import {
@@ -356,9 +356,8 @@ describe("changeEmployerStage", () => {
     authState.currentUser = viewer
     await failure(changeEmployerStage(input(lead, other)))
     await failure(saveEmployerFollowUp({ id: lead.id, version: version(lead), done: false, note: "x", nextDate: "" }))
-    // A viewer may read who fits, never fill in a form.
+    // A viewer may read who fits.
     expect((await findCandidatesAction({ employerLeadId: lead.id, vacancyId: "", search: "" })).ok).toBe(true)
-    await expect(readVacancyAction("Need 2 nurses")).rejects.toThrow()
     authState.currentUser = outsider
     await failure(changeEmployerStage(input(lead, byCategory("open", stagesB)[1].id)))
     await failure(saveEmployerFollowUp({ id: lead.id, version: version(lead), done: false, note: "x", nextDate: "" }))

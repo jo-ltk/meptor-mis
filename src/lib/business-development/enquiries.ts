@@ -593,12 +593,15 @@ async function pendingFollowUps(me: { id: string; role: string }, range: SQL | u
 async function _followUpsOverview(opts: {
   today: string
   days: number
+  /** Only the enquiries assigned to this user. */
+  mine?: boolean
   overdue?: { cursor?: string }
   due?: { cursor?: string; todayOnly?: boolean }
 }) {
   const me = await requirePermission("bd:view")
   const date = s.bdFollowUpTasks.scheduledDate
   const until = addDays(opts.today, opts.days)
+  const own = opts.mine ? eq(s.bdEnquiries.assigneeId, me.id) : undefined
   const [counts] = await getUserDb()
     .select({
       overdue: sql<number>`count(*) filter (where ${date} < ${opts.today})::int`,
@@ -609,15 +612,15 @@ async function _followUpsOverview(opts: {
     .from(s.bdFollowUpTasks)
     .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
-    .where(and(pendingWhere(me), lte(date, until)))
+    .where(and(pendingWhere(me), own, lte(date, until)))
   return {
     ...counts,
-    overdueList: opts.overdue && counts.overdue ? await pendingFollowUps(me, lt(date, opts.today), opts.overdue.cursor) : null,
+    overdueList: opts.overdue && counts.overdue ? await pendingFollowUps(me, and(own, lt(date, opts.today)), opts.overdue.cursor) : null,
     dueList:
       opts.due && (opts.due.todayOnly ? counts.today : counts.week)
         ? await pendingFollowUps(
             me,
-            opts.due.todayOnly ? eq(date, opts.today) : and(gte(date, opts.today), lte(date, until)),
+            and(own, opts.due.todayOnly ? eq(date, opts.today) : and(gte(date, opts.today), lte(date, until))),
             opts.due.cursor,
           )
         : null,

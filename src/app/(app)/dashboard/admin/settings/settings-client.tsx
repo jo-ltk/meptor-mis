@@ -2,10 +2,12 @@
 
 import { DayInput } from "@/components/form/day-input"
 import { useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { ArrowDownIcon, ArrowUpIcon, LoaderCircleIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 import { SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
+import { Disclosure } from "@/components/sdk/disclosure"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -968,53 +970,108 @@ export function SettingsTabs(props: {
   /** Null when the signed-in user may not manage the organisation AI switch (not owner/admin). */
   aiAssistant: AiAssistantState | null
 }) {
+  const params = useSearchParams()
+  // Every part keeps the value it had as a tab, so a link with ?tab=currency opens the Money group with that part open.
+  const groups = [
+    {
+      value: "company",
+      label: "Company",
+      parts: [
+        props.profile && {
+          value: "organisation",
+          title: "Organisation",
+          summary: "Name, address, phone and time zone",
+          content: <OrganisationProfileTab profile={props.profile} />,
+        },
+        {
+          value: "invoice",
+          title: "Invoice details",
+          summary: "What is printed on your invoices",
+          content: <InvoiceIssuerTab settings={props.settings} />,
+        },
+      ],
+    },
+    {
+      value: "lists-group",
+      label: "Lists",
+      parts: [
+        {
+          value: "stages",
+          title: "Stages",
+          summary: "The steps a lead goes through",
+          content: <StagesTab stages={props.stages} aliases={props.stageAliases} />,
+        },
+        {
+          value: "sources",
+          title: "Sources",
+          summary: "Where leads come from",
+          content: <SourcesTab sources={props.sources} aliases={props.sourceAliases} />,
+        },
+        { value: "lists", title: "Lists", summary: "The choices shown in forms", content: <ListsTab lookups={props.lookups} /> },
+      ],
+    },
+    {
+      value: "money",
+      label: "Money",
+      parts: [
+        {
+          value: "currency",
+          title: "Currencies",
+          summary: "The currencies you use and their exchange rates",
+          content: <CurrencyTab settings={props.settings} fx={props.fx} />,
+        },
+        {
+          value: "reporting",
+          title: "Reporting rules",
+          summary: "How reports count weeks, years and money",
+          content: <ReportingTab settings={props.settings} />,
+        },
+      ],
+    },
+    {
+      value: "more",
+      label: "More",
+      parts: [
+        {
+          value: "mappings",
+          title: "Column matching",
+          summary: "Saved matches for the files you upload",
+          content: <MappingsTab mappings={props.mappings} />,
+        },
+        props.aiAssistant && {
+          value: "ai-assistant",
+          title: "AI assistant",
+          summary: "Turn the assistant on or off",
+          content: <AiAssistantTab aiAssistant={props.aiAssistant} />,
+        },
+      ],
+    },
+  ].map((g) => ({ ...g, parts: g.parts.filter((p) => !!p) }))
+  const asked = params.get("tab")
+  const openPart = groups.some((g) => g.parts.some((p) => p.value === asked)) ? asked : props.profile ? "organisation" : "stages"
+  const openGroup = groups.find((g) => g.value === asked) ?? groups.find((g) => g.parts.some((p) => p.value === openPart))!
   return (
-    <Tabs defaultValue={props.profile ? "organisation" : "stages"} className="gap-4">
+    <Tabs defaultValue={openGroup.value} className="gap-4">
       <TabsList
-        className="flex h-auto w-full justify-start overflow-x-auto rounded-2xl [scrollbar-width:none] max-sm:flex-nowrap max-sm:*:shrink-0 sm:w-fit sm:flex-wrap"
-        aria-label="Settings sections"
+        className="flex h-auto w-full justify-start overflow-x-auto rounded-2xl [scrollbar-width:none] max-sm:flex-nowrap sm:w-fit sm:flex-wrap"
+        aria-label="Settings groups"
       >
-        {props.profile && <TabsTrigger value="organisation">Organisation</TabsTrigger>}
-        <TabsTrigger value="stages">Stages</TabsTrigger>
-        <TabsTrigger value="sources">Sources</TabsTrigger>
-        <TabsTrigger value="lists">Lists</TabsTrigger>
-        <TabsTrigger value="currency">Currencies</TabsTrigger>
-        <TabsTrigger value="reporting">Reporting rules</TabsTrigger>
-        <TabsTrigger value="mappings">Column matching</TabsTrigger>
-        <TabsTrigger value="invoice">Invoice details</TabsTrigger>
-        {props.aiAssistant && <TabsTrigger value="ai-assistant">AI assistant</TabsTrigger>}
+        {groups.map((g) => (
+          <TabsTrigger key={g.value} value={g.value} className="min-h-9 px-4">
+            {g.label}
+          </TabsTrigger>
+        ))}
       </TabsList>
-      {props.profile && (
-        <TabsContent value="organisation">
-          <OrganisationProfileTab profile={props.profile} />
+      {/* Groups and closed parts stay mounted: text typed in one is still there after opening another. */}
+      {groups.map((g) => (
+        <TabsContent key={g.value} value={g.value} keepMounted className="grid min-w-0 gap-3 *:min-w-0 [&[hidden]]:hidden">
+          {g.parts.map((p) => (
+            <Disclosure key={p.value} id={`settings-${p.value}`} title={p.title} summary={p.summary} defaultOpen={p.value === openPart}>
+              <div className="min-w-0">{p.content}</div>
+            </Disclosure>
+          ))}
         </TabsContent>
-      )}
-      <TabsContent value="stages">
-        <StagesTab stages={props.stages} aliases={props.stageAliases} />
-      </TabsContent>
-      <TabsContent value="sources">
-        <SourcesTab sources={props.sources} aliases={props.sourceAliases} />
-      </TabsContent>
-      <TabsContent value="lists">
-        <ListsTab lookups={props.lookups} />
-      </TabsContent>
-      <TabsContent value="currency">
-        <CurrencyTab settings={props.settings} fx={props.fx} />
-      </TabsContent>
-      <TabsContent value="reporting">
-        <ReportingTab settings={props.settings} />
-      </TabsContent>
-      <TabsContent value="mappings">
-        <MappingsTab mappings={props.mappings} />
-      </TabsContent>
-      <TabsContent value="invoice">
-        <InvoiceIssuerTab settings={props.settings} />
-      </TabsContent>
-      {props.aiAssistant && (
-        <TabsContent value="ai-assistant">
-          <AiAssistantTab aiAssistant={props.aiAssistant} />
-        </TabsContent>
-      )}
+      ))}
     </Tabs>
   )
 }

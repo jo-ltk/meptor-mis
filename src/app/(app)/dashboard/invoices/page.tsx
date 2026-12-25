@@ -20,12 +20,18 @@ export default function InvoicesPage({ searchParams }: Props) {
 }
 
 const PATH = "/dashboard/invoices"
-const STATUSES = ["Unpaid", "Outstanding", "Overdue", "Partially paid", "Paid"]
+const TABS = ["Unpaid", "Overdue", "Paid"]
+const TAB_LABELS = { Unpaid: "To collect", Overdue: "Late" }
+/** Not on a tab of their own, but links from elsewhere still open them. */
+const OTHER_STATUSES = ["Outstanding", "Partially paid"]
 
 async function Content({ searchParams }: Props) {
   const [sp, user] = await Promise.all([searchParams, requireAreaPage("bd-invoices", "bd:view")])
-  const status = STATUSES.includes(str(sp.status)) ? str(sp.status) : ""
-  const [access, result] = await Promise.all([bdAccess(user), invoicePage({ status: status || undefined, cursor: str(sp.cursor) || undefined })])
+  const status = [...TABS, ...OTHER_STATUSES].includes(str(sp.status)) ? str(sp.status) : ""
+  // A linked status without a tab gets one while it is open, so the page says what it shows.
+  const tabs = OTHER_STATUSES.includes(status) ? [...TABS, status] : TABS
+  const q = str(sp.q).trim()
+  const [access, result] = await Promise.all([bdAccess(user), invoicePage({ search: q || undefined, status: status || undefined, cursor: str(sp.cursor) || undefined })])
   const canAdd = access.can.finance && access.tabs.some((t) => t.href === "/dashboard/work")
   return (
     <BdPage
@@ -38,7 +44,8 @@ async function Content({ searchParams }: Props) {
       <BdSaved saved={sp.saved} />
       <BdList
         label="Invoices"
-        tabs={{ value: status, items: statusTabs(PATH, STATUSES) }}
+        tabs={{ value: status, items: statusTabs(PATH, tabs, q, TAB_LABELS) }}
+        search={{ label: "Search invoices", placeholder: "Search company or invoice number", value: q }}
         rows={result.rows.map(({ invoice: i, company, status, allocatedMinor, outstandingMinor }) => {
           const step = invoiceStep({ id: i.id, companyId: company.id, number: i.invoiceNumber, outstandingMinor }, access.can)
           return {
@@ -59,7 +66,9 @@ async function Content({ searchParams }: Props) {
           }
         })}
         empty={
-          status || str(sp.cursor)
+          q
+            ? { title: "No match", description: "No invoices match this search." }
+            : status || str(sp.cursor)
             ? { title: "No invoices here", description: "No invoices with this status." }
             : { title: "No invoices yet", description: "Finish a job under Work, and its invoice is filled in for you." }
         }

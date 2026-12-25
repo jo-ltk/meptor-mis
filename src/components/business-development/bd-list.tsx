@@ -31,11 +31,18 @@ export function BdStatus({ status, children }: { status: string; children?: Reac
   return <StatusBadge tone={TONE[status] ?? "neutral"}>{children ?? status}</StatusBadge>
 }
 
-/** One tab per status, "All" first. */
-export const statusTabs = (path: string, statuses: readonly string[]): ViewTab[] => [
-  { value: "", label: "All", href: path },
-  ...statuses.map((value) => ({ value, label: value, href: `${path}?status=${encodeURIComponent(value)}` })),
-]
+/** One tab per status, "All" first. `labels` renames a status on its tab; `q` is the search text the tabs keep. */
+export const statusTabs = (path: string, statuses: readonly string[], q = "", labels: Record<string, string> = {}): ViewTab[] => {
+  const search = q && `q=${encodeURIComponent(q)}`
+  return [
+    { value: "", label: "All", href: search ? `${path}?${search}` : path },
+    ...statuses.map((value) => ({
+      value,
+      label: labels[value] ?? value,
+      href: `${path}?status=${encodeURIComponent(value)}${search && `&${search}`}`,
+    })),
+  ]
+}
 
 export type BdRow = {
   id: string

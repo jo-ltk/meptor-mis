@@ -58,8 +58,7 @@ async function Content() {
         }
       />
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        Edit your organisation profile, change stage names, the names your CRM uses, sources, service categories, non-conversion reasons, currencies, reporting rules and
-        the AI assistant switch.
+        Pick a group, then open the part you want to change.
       </p>
       <SettingsNav current="general" />
       <SettingsTabs

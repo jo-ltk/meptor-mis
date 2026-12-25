@@ -37,6 +37,26 @@ export function stageTone(label: string, category?: string | null): Tone {
 /** The pill colours alone, for a control that shows a stage. */
 export const stagePill = (label: string, category?: string | null) => TONE[stageTone(label, category)].pill
 
+/** Hues for telling stages apart in a list of choices. Outcomes keep their meaning: won green, on hold amber, lost red. */
+const HUES = {
+  open: [235, 290, 190, 330, 105, 262, 210, 310, 125],
+  on_hold: [65, 85],
+  won: [155, 170, 140],
+  lost: [27, 5, 350, 42],
+}
+
+/** One hue per stage, by its place among the stages of the same category (stages are editable in Settings). */
+export function stageHues(stages: { id: number; category: string }[]) {
+  const used: Record<string, number> = {}
+  return new Map(
+    stages.map((x) => {
+      const hues = HUES[x.category as keyof typeof HUES] ?? HUES.open
+      const at = (used[x.category] = (used[x.category] ?? -1) + 1)
+      return [x.id, hues[at % hues.length]]
+    }),
+  )
+}
+
 /** Stage pill: soft tint by funnel position plus a small dot (category is optional; without it the tone is read from the stage name), so the pipeline reads at a glance. */
 export function StageBadge({ label, category, className }: { label: string; category?: string | null; className?: string }) {
   const t = TONE[stageTone(label, category)]

@@ -44,8 +44,8 @@ describe("F1 KPI labels on phones", () => {
   const zero = { proposed: 0, expected: 0, outstanding: 0, collected: 0 }
   it("a long note beside the label moves below it: the label keeps a readable width", () => {
     const html = markup(IncomeKpi, { server: zero, currency: "INR", target: null, scope: "recruitment" })
-    expect(html).toContain("Collected income — recruitment only (INR)")
-    const header = html.slice(0, html.indexOf("By payment date"))
+    expect(html).toContain("Got (INR)")
+    const header = html.slice(0, html.indexOf("No goal set for this period"))
     // The row may wrap, the label has a minimum width, and the note may shrink.
     expect(header).toMatch(/class="flex flex-wrap items-start justify-between/)
     expect(header).toMatch(/min-w-\[min\(100%,9rem\)\] flex-1/)

@@ -1,6 +1,6 @@
 /** Business Development: invoices and invoice documents. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, count, desc, eq, inArray, lt, lte, or, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, ilike, inArray, lt, lte, or, sql } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
@@ -41,6 +41,7 @@ import {
   assertActive,
   type InvoiceRow,
   insertBdRow,
+  likePat,
 } from "./shared"
 
 const invoiceInput = z.object({
@@ -307,9 +308,10 @@ async function _invoiceDocument(invoiceId: string) {
 }
 
 /** Paged invoice register with balances as of today (status filter applies to the computed status). */
-async function _invoicePage(opts: { status?: string; companyId?: string; page?: number; all?: boolean; cursor?: string | null } = {}) {
+async function _invoicePage(opts: { search?: string; status?: string; companyId?: string; page?: number; all?: boolean; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
   const { dir: rawDir, cursor: rawCur } = parseDirCursor(opts.cursor)
+  const pattern = opts.search?.trim() ? likePat(opts.search) : null
   const dir = opts.all ? ("next" as const) : rawDir,
     cur = opts.all ? null : rawCur
   const size = PAGE_SIZE
@@ -323,7 +325,11 @@ async function _invoicePage(opts: { status?: string; companyId?: string; page?: 
     notArchived(s.bdWorkOrders.archivedAt),
     opts.companyId ? eq(s.bdInvoices.companyId, z.uuid().parse(opts.companyId)) : undefined,
     me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
-    opts.status === "Unpaid" ? sql`${s.bdInvoices.amountMinor} - ${net} > 0` : opts.status ? sql`${statusSql} = ${opts.status}` : undefined,
+    pattern ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdInvoices.invoiceNumber, pattern)) : undefined,
+    opts.status === "Unpaid" || opts.status === "Overdue" ? sql`${s.bdInvoices.amountMinor} - ${net} > 0` : undefined,
+    // Late counts a partly paid invoice too, like the menu badge and the BD dashboard (bdWaiting).
+    opts.status === "Overdue" ? lt(s.bdInvoices.dueDate, todayDate) : undefined,
+    opts.status && opts.status !== "Unpaid" && opts.status !== "Overdue" ? sql`${statusSql} = ${opts.status}` : undefined,
   )
   const [{ total }] = await db
     .select({ total: count() })

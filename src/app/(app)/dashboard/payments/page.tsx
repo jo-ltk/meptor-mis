@@ -35,8 +35,9 @@ async function Content({ searchParams }: Props) {
       </BdPage>
     )
   const finance = can(user.role, "bd:finance")
+  const q = str(sp.q).trim()
   const [result, archiveReady] = await Promise.all([
-    paymentRegister({ cursor: str(sp.cursor) || undefined }),
+    paymentRegister({ search: q || undefined, cursor: str(sp.cursor) || undefined }),
     access.archive ? bdArchiveSchemaReady() : Promise.resolve(false),
   ])
   const companies = [...new Set(result.rows.filter((r) => r.unallocatedMinor > 0).map((r) => r.payment.companyId))]
@@ -46,6 +47,7 @@ async function Content({ searchParams }: Props) {
       <BdSaved saved={sp.saved} />
       <BdList
         label="Payments"
+        search={{ label: "Search payments", placeholder: "Search company, reference, method or invoice number", value: q }}
         rows={result.rows.map((x) => {
           const { payment: p, company } = x
           const invoices = (openInvoices[p.companyId] ?? []).filter((i) => i.invoice.currency === p.currency)
@@ -104,7 +106,11 @@ async function Content({ searchParams }: Props) {
             ),
           }
         })}
-        empty={{ title: "No payments yet", description: "When money comes in, press Record payment at the top of any page here." }}
+        empty={
+          q
+            ? { title: "No match", description: "No payments match this search." }
+            : { title: "No payments yet", description: "When money comes in, press Record payment at the top of any page here." }
+        }
       >
         <BdCursorPager
           total={result.total}

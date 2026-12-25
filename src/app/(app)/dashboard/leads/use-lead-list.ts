@@ -23,7 +23,7 @@ export type LeadListData<R extends LeadRow, S> = {
   period: string | null
   /** The page's own query string, for links that keep the other filters. */
   params: Record<string, string>
-  links: { page: string; clear: string; anyDate: string; add: string; import: string }
+  links: { page: string; clear: string; anyDate: string; add: string; import: string | null }
   today: string
   overdueIncludesOnHold: boolean
   focusId?: string

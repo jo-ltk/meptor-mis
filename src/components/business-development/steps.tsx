@@ -29,6 +29,7 @@ import {
   useFormValue,
   ValidatedForm,
 } from "@/components/form/form-kit"
+import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
 import { useSubmissionKey } from "@/components/form/submission-key"
 import { FormMore } from "@/components/records/form-more"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -36,6 +37,7 @@ import type { CompanyChoice } from "@/lib/business-development/flow"
 import { STEP_LABEL, type Step } from "@/lib/business-development/next-step"
 import { FOLLOW_UP_OUTCOMES, formatMinorAmount } from "@/lib/business-development/rules"
 import { addDays, today } from "@/lib/dates"
+import { readFollowUp, readInvoice } from "@/lib/drop-to-fill/readers"
 import { quotationStatusChanged } from "@/lib/quotation-sent"
 import { CompanyForm } from "./company-form"
 import { PaymentForm } from "./payment-form"
@@ -227,6 +229,16 @@ function CallForm({ enquiryId, taskId }: { enquiryId: string; taskId?: string })
     <ValidatedForm action={save} errorTitle="Call not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       <input type="hidden" name="enquiryId" value={enquiryId} />
       <input type="hidden" name="taskId" value={taskId ?? ""} />
+      <FormDropToFill
+        compact
+        section="follow_up"
+        className="sm:col-span-2"
+        read={async ({ text }) => {
+          const { values, check = [] } = await readFollowUp(text, day)
+          const { date, ...rest } = values
+          return { values: { ...rest, scheduledDate: date }, check: check.map((x) => (x === "date" ? "scheduledDate" : x)) }
+        }}
+      />
       <ChoiceField
         name="outcome"
         label="What happened?"
@@ -332,10 +344,18 @@ const TERMS = [7, 15, 30]
 function InvoiceForm({ workId, start, defaults: d }: { workId: string; start: boolean; defaults: Data<typeof invoiceDefaultsAction> }) {
   const create = useSubmissionKey(createInvoiceAction)
   const [due, setDue] = useState(d.dueDate)
+  const amount = (Math.max(d.remainingMinor, 0) / 100).toFixed(2)
   return (
     <ValidatedForm action={create} errorTitle="Invoice not created" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       <input type="hidden" name="workOrderId" value={workId} />
       {start && <input type="hidden" name="start" value="yes" />}
+      <FormDropToFill
+        compact
+        section="invoice"
+        className="sm:col-span-2"
+        read={({ text, picture }) => readInvoice(text, { picture })}
+        replaceable={{ amount, invoiceNumber: d.number, invoiceDate: d.today, dueDate: due }}
+      />
       <TextField
         name="amount"
         label={`Amount (${d.currency})`}
@@ -343,7 +363,7 @@ function InvoiceForm({ workId, start, defaults: d }: { workId: string; start: bo
         inputMode="decimal"
         allow={MONEY_TYPING}
         validate={(v) => (moneyNumber(v) > 0 ? null : "Enter an amount above 0.")}
-        defaultValue={(Math.max(d.remainingMinor, 0) / 100).toFixed(2)}
+        defaultValue={amount}
         hint={`${formatMinorAmount(d.remainingMinor, d.currency)} is still to be invoiced`}
       />
       <TextField name="invoiceNumber" label="Invoice number" required maxLength={80} defaultValue={d.number} hint="The next free number" />

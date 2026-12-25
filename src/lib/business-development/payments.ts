@@ -1,6 +1,6 @@
 /** Business Development: payments, allocations and reversals. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm"
 import type { Tx } from "@/db"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
@@ -28,6 +28,7 @@ import {
   notArchivedSql,
   assertActive,
   insertBdRow,
+  likePat,
 } from "./shared"
 import { inTurn } from "@/lib/in-turn"
 
@@ -323,12 +324,13 @@ export function paymentStatus(amountMinor: number, allocatedMinor: number, rever
   return allocatedMinor >= amountMinor ? "Applied" : "Partially applied"
 }
 
-async function _paymentRegister(opts: { page?: number; companyId?: string; all?: boolean; cursor?: string | null } = {}) {
+async function _paymentRegister(opts: { search?: string; page?: number; companyId?: string; all?: boolean; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
   if (me.role === "employee")
     return { rows: [], total: 0, page: 1, pageSize: PAGE_SIZE, nextCursor: null, prevCursor: null, hasNext: false, hasPrev: false }
   const db = getUserDb()
   const { dir: rawDir, cursor: rawCur } = parseDirCursor(opts.cursor)
+  const pattern = opts.search?.trim() ? likePat(opts.search) : null
   const dir = opts.all ? ("next" as const) : rawDir,
     cur = opts.all ? null : rawCur
   const size = PAGE_SIZE
@@ -337,6 +339,14 @@ async function _paymentRegister(opts: { page?: number; companyId?: string; all?:
     notArchived(s.bdPayments.archivedAt),
     sql`${s.bdPayments.reversesPaymentId} is null`,
     opts.companyId ? eq(s.bdPayments.companyId, z.uuid().parse(opts.companyId)) : undefined,
+    pattern
+      ? or(
+          ilike(s.bdCompanies.name, pattern),
+          ilike(s.bdPayments.reference, pattern),
+          ilike(s.bdPayments.method, pattern),
+          sql`exists (select 1 from bd_payment_allocations a join bd_invoices i on i.id = a.invoice_id where a.payment_id = "bd_payments"."id" and i.invoice_number ilike ${pattern}${notArchivedSql("i")})`,
+        )
+      : undefined,
   )
   const [[{ total }], fetched] = await inTurn(
     () => db
