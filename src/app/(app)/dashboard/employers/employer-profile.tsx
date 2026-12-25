@@ -7,7 +7,7 @@ import { Building2Icon } from "lucide-react"
 import { EmployerJobs } from "@/components/recruitment/employer-jobs"
 import { MENU_ITEM } from "@/components/sdk/styles"
 import { SUBMISSION_OUTCOME_LABEL, type SubmissionOutcome } from "@/lib/domain"
-import { employerHistory, industryOf, type EmployerRow } from "@/lib/recruitment/employer-view"
+import { employerHistory, industryOf, positionsNeeded, type EmployerRow } from "@/lib/recruitment/employer-view"
 import type { LeadDetail } from "../leads/lead-detail"
 import { LeadHistory, LeadProfile, stageHistory } from "../leads/lead-profile"
 import type { LeadListState } from "../leads/use-lead-list"
@@ -45,7 +45,7 @@ export function EmployerProfile({
       hiddenExtra="industry"
       archiveNote=", and its open vacancies are closed"
       facts={(lead) => [
-        { label: "Positions required", value: lead.positionsRequired },
+        { label: "Positions required", value: positionsNeeded(lead) },
         { label: "Industry", value: industryOf(lead.extra) },
         { label: "Payment model", value: lead.paymentModel },
         { label: "Fee discussion", value: lead.feeDiscussion },

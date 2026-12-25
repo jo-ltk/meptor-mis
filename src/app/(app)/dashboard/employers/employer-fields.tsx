@@ -6,7 +6,7 @@ import { DateField, SelectField, TextareaField, TextField, validators, type Opti
 import { AssigneeField } from "@/components/records/assignee-field"
 import { FormMore } from "@/components/records/form-more"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
-import { industryOf } from "@/lib/recruitment/employer-view"
+import { industryOf, positionsDiffer } from "@/lib/recruitment/employer-view"
 import { VACANCY_TITLE_LABEL } from "@/lib/recruitment/vacancy-view"
 import { MilestoneDates, unchanged } from "../leads/lead-field-parts"
 
@@ -18,6 +18,7 @@ export type EmployerValues = {
   location: string | null
   assignedTo: string | null
   positionsRequired: number | null
+  vacancyPositions?: number | null
   paymentModel: string | null
   feeDiscussion: string | null
   recruitmentStatus: string | null
@@ -168,7 +169,12 @@ export function EmployerFields({
           maxLength={9}
           placeholder="e.g. 5"
           validate={positionsProblem}
-          hint={values ? "In total. Each job is kept under Vacancies." : undefined}
+          warn={(v) => positionsDiffer(v, values?.vacancyPositions)}
+          hint={
+            values?.vacancyPositions == null
+              ? values && "In total, until their first vacancy is added."
+              : `Their vacancies add up to ${values.vacancyPositions}. Change it under Vacancies.`
+          }
           defaultValue={String(values?.positionsRequired ?? "")}
         />
         {askRole && (

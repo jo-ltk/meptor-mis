@@ -18,7 +18,10 @@ export type EmployerRow = LeadRow & {
   contactPerson: string | null
   email: string | null
   industry: string | null
+  /** As typed on the record. It counts only while the employer has no vacancy (positionsNeeded). */
   positionsRequired: number | null
+  /** Positions of all their vacancies together, open and closed; null without any. */
+  vacancyPositions: number | null
   /** Open vacancies: how many, their positions together, and the newest title. */
   openVacancies: number
   openPositions: number
@@ -27,12 +30,23 @@ export type EmployerRow = LeadRow & {
 
 export const employerQuery = (get: (name: string) => string | undefined) => leadQuery(EMPLOYER_VIEWS, ["due", "hiring"], get)
 
+/** How many people an employer needs in total: one answer for the list, the record and the reports (reporting/load.ts). */
+export const positionsNeeded = (r: Pick<EmployerRow, "positionsRequired" | "vacancyPositions">) => r.vacancyPositions ?? r.positionsRequired
+
+/** Said where the number on the record is typed, when their vacancies add up to something else. */
+export const positionsDiffer = (typed: string, vacancyPositions: number | null | undefined) =>
+  vacancyPositions != null && typed.trim() && Number(typed) !== vacancyPositions
+    ? `Their vacancies add up to ${positions(vacancyPositions)}. That number is shown and counted, not ${typed.trim()}. Change it under Vacancies.`
+    : null
+
 const positions = (n: number) => `${n} position${n === 1 ? "" : "s"}`
 
 /** "Staff Nurse · 3 positions", "Staff Nurse +2 more · 7 positions", "5 positions needed", or null when nothing is recorded. */
-export function hiringSummary(r: Pick<EmployerRow, "openVacancies" | "openPositions" | "topVacancy" | "positionsRequired">): string | null {
+export function hiringSummary(r: Pick<EmployerRow, "openVacancies" | "openPositions" | "topVacancy" | "positionsRequired" | "vacancyPositions">): string | null {
   if (r.openVacancies > 0)
     return `${r.topVacancy}${r.openVacancies > 1 ? ` +${r.openVacancies - 1} more` : ""} · ${positions(r.openPositions)}`
+  // Only closed vacancies: nobody is needed now.
+  if (r.vacancyPositions !== null) return null
   return r.positionsRequired ? `${positions(r.positionsRequired)} needed` : null
 }
 

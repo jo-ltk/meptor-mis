@@ -29,6 +29,7 @@ export async function employerList(db: DbOrTx, input: LeadListInput<EmployerView
         email: s.leads.email,
         industry,
         positionsRequired: s.leads.positionsRequired,
+        vacancyPositions: withVacancies ? sql`(SELECT sum(v.positions)::int FROM ${s.vacancies} v WHERE v.employer_lead_id = ${s.leads.id})` : sql`NULL`,
         openVacancies: withVacancies ? sql`(SELECT count(*)::int ${openVacancies})` : sql`0`,
         openPositions: withVacancies ? sql`(SELECT coalesce(sum(v.positions), 0)::int ${openVacancies})` : sql`0`,
         topVacancy: withVacancies

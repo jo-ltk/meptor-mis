@@ -3,6 +3,7 @@ import { eq, sql, type SQL } from "drizzle-orm"
 import { getDb, type DbOrTx } from "@/db"
 import { getCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
+import { featureSchemaStatus } from "@/db/schema-requirements"
 import { today as todayFn } from "@/lib/dates"
 import type { EventSource, IncomeStatus, IncomeType, LeadType, Platform, StageCategory } from "@/lib/domain"
 import { getDataMode, getSettings } from "@/lib/settings"
@@ -86,7 +87,15 @@ const REPORT_TABLES = [
   "targets",
   "exchange_rates",
   "import_batches",
+  "vacancies",
 ] as const
+/** The vacancies table can still be missing or not granted (schema-requirements.ts): everything else is then read without it. */
+let vacanciesReady = false // asked until it is: a table that is there stays there
+const tablesOf = async (db: DbOrTx) => {
+  vacanciesReady ||= (await featureSchemaStatus(db)).vacancies === "ready"
+  return REPORT_TABLES.filter((t) => vacanciesReady || t !== "vacancies")
+}
+type ReportTables = Awaited<ReturnType<typeof tablesOf>>
 const ENGINE_DATA_TTL_MS = 30 * 60_000
 const ENGINE_DATA_MAX = 8
 const engineData = new Map<string, { fingerprint: string; engine: MisEngine; expires: number }>()
@@ -103,15 +112,16 @@ function ownRows() {
   return org ? sql`WHERE organisation_id = ${org}::uuid` : sql``
 }
 
-const fingerprintSql = (from: (table: string) => SQL) =>
+const fingerprintSql = (tables: ReportTables, from: (table: string) => SQL) =>
   sql`concat_ws('|', ${sql.join(
-    REPORT_TABLES.filter((t) => t !== "lead_stage_events").map((t) => sql`(SELECT count(*) || ':' || coalesce(sum(row_version::text::bigint), 0) FROM ${from(t)})`),
+    tables.filter((t) => t !== "lead_stage_events").map((t) => sql`(SELECT count(*) || ':' || coalesce(sum(row_version::text::bigint), 0) FROM ${from(t)})`),
     sql`, `,
   )})`
 
 export async function reportDataFingerprint(db: DbOrTx): Promise<string> {
+  const tables = await tablesOf(db)
   const res = await db.execute(
-    sql`SELECT ${fingerprintSql((t) => sql`(SELECT xmin AS row_version FROM ${sql.identifier(t)} ${ownRows()}) r`)} AS fp`,
+    sql`SELECT ${fingerprintSql(tables, (t) => sql`(SELECT xmin AS row_version FROM ${sql.identifier(t)} ${ownRows()}) r`)} AS fp`,
   )
   const row = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as { fp: string }
   return String(row.fp)
@@ -200,6 +210,13 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
   const keyOf = (...load: unknown[]) => (opts.cacheScope ? `${opts.cacheScope}\n${JSON.stringify([demoFlag, ...load, today, engineSettings])}` : null)
   const variant = keyOf(scope, types, loadMoney, opts.dateRange ?? null)
   const full = scope || opts.dateRange ? null : keyOf(null, null, true, null)
+  const tables = await tablesOf(db)
+  // What an employer needs is what their vacancies add up to; the number on the record only counts while there is none.
+  const withVacancies = tables.includes("vacancies")
+  const positions = withVacancies ? sql`coalesce(vacancy_positions, positions_required)` : sql`positions_required`
+  const ofVacancies = withVacancies
+    ? sql`LEFT JOIN (SELECT employer_lead_id, sum(positions)::int AS vacancy_positions FROM r_vacancies GROUP BY employer_lead_id) v ON v.employer_lead_id = id`
+    : sql``
   // One row per lead, not per event: everything below then goes through a seventh of the rows. Put in order by buildEngine.
   const events = sql`r_lead_stage_events AS MATERIALIZED (
       SELECT lead_id, string_agg(concat_ws(',', id, stage_id, event_source, event_date, observed_from), ';') AS list, max(event_date) AS last_date,
@@ -210,7 +227,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
     const res = await db.execute(sql`
     WITH ${sql.join(
       // Each table is read once: every read of a table runs the RLS policy functions for each of its rows.
-      REPORT_TABLES.map((t) =>
+      tables.map((t) =>
         t === "lead_stage_events"
           ? events
           : sql`${sql.identifier(`r_${t}`)} AS MATERIALIZED (SELECT *, xmin AS row_version FROM ${sql.identifier(t)} ${ownRows()})`,
@@ -218,7 +235,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
       sql`, `,
     )}
     SELECT
-      ${fingerprintSql((t) => sql.identifier(`r_${t}`) as unknown as SQL)} AS fp,
+      ${fingerprintSql(tables, (t) => sql.identifier(`r_${t}`) as unknown as SQL)} AS fp,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, lead_type AS "leadType", key, label, rank, category, report_label AS "reportLabel", sort_order AS "sortOrder", is_active AS "isActive"
         FROM r_stage_definitions
@@ -227,8 +244,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
         SELECT id, lead_type AS "leadType", external_id AS "externalId", name, phone, platform, source_id AS "sourceId", source_raw AS "sourceRaw",
                enquiry_date AS "enquiryDate", stage_id AS "stageId", assigned_to AS "assignedTo", location,
                non_conversion_reason AS "nonConversionReason", next_follow_up_date AS "nextFollowUpDate",
-               positions_required AS "positionsRequired", job_role AS "jobRole", recruitment_status AS "recruitmentStatus", placement_status AS "placementStatus"
-        FROM r_leads
+               ${positions} AS "positionsRequired", job_role AS "jobRole", recruitment_status AS "recruitmentStatus", placement_status AS "placementStatus"
+        FROM r_leads ${ofVacancies}
         WHERE ${leadWhere}
         ORDER BY created_at, id
       ) t) AS "leadRows",

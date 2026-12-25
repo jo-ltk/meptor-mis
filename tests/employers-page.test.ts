@@ -176,10 +176,10 @@ describe("employer-view", () => {
     expect(q({ view: "hiring", stage: "3" })).toMatchObject({ view: "hiring", stageId: 3 })
   })
   it("says what an employer is hiring for", () => {
-    const row = { openVacancies: 0, openPositions: 0, topVacancy: null, positionsRequired: null }
+    const row = { openVacancies: 0, openPositions: 0, topVacancy: null, positionsRequired: null, vacancyPositions: null }
     expect(hiringSummary(row)).toBeNull()
     expect(hiringSummary({ ...row, positionsRequired: 1 })).toBe("1 position needed")
-    expect(hiringSummary({ openVacancies: 3, openPositions: 7, topVacancy: "Nurse", positionsRequired: 9 })).toBe(
+    expect(hiringSummary({ openVacancies: 3, openPositions: 7, topVacancy: "Nurse", positionsRequired: 9, vacancyPositions: 7 })).toBe(
       "Nurse +2 more · 7 positions",
     )
   })

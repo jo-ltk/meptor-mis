@@ -21,7 +21,7 @@ import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES
 import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
 import { recordIntermediateStages, recordMilestoneEvents, stageForMilestones } from "@/lib/lead-milestones-db"
 import { dedupeStageEvents } from "@/lib/stage-history"
-import { closePendingSubmissions, closeVacanciesOfEmployer, reopenVacanciesOfEmployer } from "@/lib/recruitment/service"
+import { closePendingSubmissions, closeVacanciesOfEmployer, reopenVacanciesOfEmployer, vacanciesReady } from "@/lib/recruitment/service"
 import { datesAfterMove, sharesFollowStage } from "@/lib/recruitment/stage-sync"
 import { assigneeFor, NOT_IN_TEAM } from "@/lib/recruitment/team"
 import { inTurn } from "@/lib/in-turn"
@@ -104,6 +104,11 @@ export async function getLeadDetail(id: string) {
           .where(eq(s.leadSnapshots.leadId, leadId))
           .orderBy(asc(s.leadSnapshots.asOf)),
       )
+      const [inVacancies] =
+        lead.leadType === "employer" && (await vacanciesReady(db))
+          ? await db.select({ n: sql<number | null>`sum(${s.vacancies.positions})::int` }).from(s.vacancies).where(eq(s.vacancies.employerLeadId, leadId))
+          : []
+      const vacancyPositions = inVacancies?.n ?? null
       return {
         lead: {
           id: lead.id,
@@ -125,6 +130,8 @@ export async function getLeadDetail(id: string) {
           nextFollowUp: stage?.category === "won" || stage?.category === "lost" ? null : (lead.nextFollowUpDate ?? hr?.followUpDate ?? null),
           jobRole: lead.jobRole,
           positionsRequired: lead.positionsRequired,
+          /** Positions of all their vacancies together (positionsNeeded); null without any. */
+          vacancyPositions,
           paymentModel: lead.paymentModel,
           feeDiscussion: lead.feeDiscussion,
           recruitmentStatus: lead.recruitmentStatus,

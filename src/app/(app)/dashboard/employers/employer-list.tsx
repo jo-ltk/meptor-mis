@@ -32,6 +32,7 @@ export function EmployerList({
       email: d.lead.email,
       industry: industryOf(d.lead.extra),
       positionsRequired: d.lead.positionsRequired,
+      vacancyPositions: d.lead.vacancyPositions,
       openVacancies: known?.openVacancies ?? 0,
       openPositions: known?.openPositions ?? 0,
       topVacancy: known?.topVacancy ?? null,
