@@ -13,6 +13,7 @@
  *    "possible duplicates". Same contact AND same position (see sameEntry) carries the issue `already_here`: that is the
  *    person we already have, and is only added when the user picks that row. Without a usable contact or ID the name, position,
  *    place and day decide (see detailKeys).
+ *  - Income: a row with the date, type, amount and payment of an earlier row under another ID is `already_here` too.
  *  - Records archived by "Undo import" come back when their file is uploaded again; records staff archived stay archived.
  *  - A batch can be committed once (status check inside the transaction) → idempotent.
  *  - Checking and saving are several short transactions, and the file is read outside them: the server has one database connection per
@@ -208,6 +209,8 @@ export type StageParams = {
   /** Import started from the Meta Ads / Google Ads module: refuse rows of any other platform. */
   platformScope?: Platform | null
   reportingDate: ISODate
+  /** Demo data only: its numbers (+91 00000 …) are made up on purpose, so that nobody real is called. */
+  allowMadeUpPhones?: boolean
   userId: string
   /** Re-check an existing staged batch (e.g. after mapping unknown values). */
   batchId?: string
@@ -548,18 +551,6 @@ async function classifyRows(
         }
       } else firstRow.set(r.externalId, r)
       if (pk) seenPay.add(`${r.externalId}|${pk}`)
-      if (pk) {
-        const money = [n.income_date, n.income_type, n.amount, n.currency, n.paid_date, n.paid_amount].join("|")
-        const twin = seenMoney.get(money)
-        if (!twin) seenMoney.set(money, r)
-        else if (twin.externalId !== r.externalId)
-          r.issues.push({
-            field: null,
-            severity: "warning",
-            code: "same_payment",
-            message: `Same date, type, amount and payment as row ${twin.rowNumber}, with another record ID. Make sure it is not one payment entered twice.`,
-          })
-      }
       const match = byExt.get(r.externalId)
       if (match) {
         r.matchedRecordId = match.id
@@ -592,6 +583,21 @@ async function classifyRows(
       } else if (first) {
         r.status = "new"
         r.changes = { payment: { from: null, to: `${n.paid_amount} on ${formatDate(String(n.paid_date))}` } }
+      }
+      if (pk) {
+        const money = [n.income_date, n.income_type, n.amount, n.currency, n.paid_date, n.paid_amount].join("|")
+        const twin = seenMoney.get(money)
+        if (!twin) seenMoney.set(money, r)
+        // Left out unless staff pick the row, so one payment entered twice is not counted twice. A payment we already have is no question.
+        else if (twin.externalId !== r.externalId && !(match && payKeys.has(`${match.id}|${pk}`))) {
+          r.status = "possible_duplicate"
+          r.issues.push({
+            field: null,
+            severity: "warning",
+            code: "already_here",
+            message: `Same date, type, amount and payment as row ${twin.rowNumber}, with another record ID. Add it only if it is a separate payment.`,
+          })
+        }
       }
     }
   } else if (dt === "targets") {
@@ -679,6 +685,7 @@ export async function stageImport(db: Transactions, p: StageParams) {
   if (missing.length) throw new ImportError(`Please choose a column for: ${missing.map((f) => f.label).join(", ")}.`)
 
   const ctx = await db.transaction((tx) => buildContext(tx, p.dataType, p.dateFormat, p.defaultCurrency, p.platformScope ?? null))
+  ctx.allowMadeUpPhones = p.allowMadeUpPhones
   const validated = validateRows(ctx, columnMap, sheet.rows)
   return db.transaction((tx) => storeCheck(tx, p, { settings, sheet, columnMap, ctx, validated }))
 }
@@ -1377,7 +1384,8 @@ async function commitIncome(tx: Tx, batch: Batch, rows: Row[], applyUpdates: boo
       const pending = inserts.get(externalId)
       if (pending) Object.assign(pending, Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null)))
       else updates.set(externalId, { id: entry.id, ...values, updatedBatchId: batch.id, updatedAt })
-      result = "updated"
+      // A further payment of a new record was shown as new, so it is counted as added.
+      result = action === "insert" ? "inserted" : "updated"
     } else result = "unchanged"
     const pk = paymentKey(n)
     if (pk && action !== "touch")

@@ -178,6 +178,7 @@ async function importFile(type: DataType, rows: Record<string, unknown>[], asOf:
   await getLocalStorage().write(key, buf)
   const filename = `DEMO ${label}.xlsx`
   const staged = await stageImport(getDb(), {
+    allowMadeUpPhones: true,
     dataType: type,
     filename,
     storageKey: key,
@@ -473,6 +474,7 @@ async function importFileWithExtras(type: DataType, rows: Record<string, unknown
   const key = newStorageKey("xlsx")
   await getLocalStorage().write(key, buf)
   const staged = await stageImport(getDb(), {
+    allowMadeUpPhones: true,
     dataType: type,
     filename: `DEMO ${label}.xlsx`,
     storageKey: key,

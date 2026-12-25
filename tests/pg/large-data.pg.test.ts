@@ -91,7 +91,7 @@ describe("importing", () => {
     await leads(1_000)
     const head = ["external_id", "enquiry_date", "candidate_name", "phone"]
     const buffer = new TextEncoder().encode(
-      [head.join(","), ...Array.from({ length: 1_000 }, (_, i) => `N-${i},01/11/2026,New ${i},8${String(i).padStart(9, "0")}`)].join("\n"),
+      [head.join(","), ...Array.from({ length: 1_000 }, (_, i) => `N-${i},01/11/2026,New ${i},88471${String(i).padStart(5, "0")}`)].join("\n"),
     )
     let importing = true
     const waits: number[] = []

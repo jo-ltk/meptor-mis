@@ -542,6 +542,7 @@ async function stageFile(type: DataType, rows: Record<string, unknown>[], asOf: 
   await getStorage().write(key, buf, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
   return withUserContext(user.id, orgId(), () =>
     stageImport(getDb(), {
+      allowMadeUpPhones: true,
       dataType: type,
       filename,
       storageKey: key,

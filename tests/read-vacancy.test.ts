@@ -4,7 +4,7 @@ import { readVacancy } from "@/lib/recruitment/read-vacancy"
 describe("an employer's message fills the vacancy form", () => {
   const cases: [string, ReturnType<typeof readVacancy>][] = [
     ["Need 3 staff nurses in Kochi, 2 years ICU experience, salary 25k", { title: "Staff Nurse", positions: 3, location: "Kochi" }],
-    ["Hi, we are looking for a Sales Executive for our Thrissur office. Good communication.", { title: "Sales Executive" }],
+    ["Hi, we are looking for a Sales Executive for our Thrissur office. Good communication.", { title: "Sales Executive", location: "Thrissur" }],
     [
       "Position: Accountant (Tally)\nNo of positions: 2\nLocation: Kakkanad, Kochi\nExperience: 3 years",
       { title: "Accountant", positions: 2, location: "Kakkanad, Kochi" },

@@ -306,6 +306,7 @@ async function importPart(type: DataType, rows: Record<string, unknown>[], asOf:
   // Each export is staged and committed as the administrator (verified RLS context), in its own short transaction.
   const { staged, res } = await withUserContext(userId, async () => {
     const staged = await stageImport(getDb(), {
+      allowMadeUpPhones: true,
       dataType: type,
       filename,
       storageKey: key,

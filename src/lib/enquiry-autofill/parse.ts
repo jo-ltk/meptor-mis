@@ -3,7 +3,7 @@
  * it runs while the text is being pasted. Every value is copied from the text, or is one of the services in Settings. What it cannot
  * find stays null, and only that is asked of the AI (drop-to-fill/ask-ai.ts).
  */
-import { EMAIL_RE, findPhone, labelled, PLACES } from "@/lib/cv-autofill/heuristic"
+import { EMAIL_RE, findPhone, labelled, placeIn, PLACES, upToFullStop } from "@/lib/cv-autofill/heuristic"
 import { phoneProblem, plainDigits } from "@/lib/phone"
 
 const ENQUIRY_FIELDS = ["name", "contactPerson", "phone", "email", "serviceType", "location"] as const
@@ -92,7 +92,7 @@ export function readEnquiry(raw: string, services: readonly string[]): Enquiry {
   // "This is Asha from Acme Foods": the company follows the person.
   const after = introduced ? FROM.exec(text.slice(introduced.index + introduced[0].length).split(/[.\n]/)[0])?.[1] : null
   const contactPerson =
-    labelled(text, "contact (?:person|name)|(?:your |full[ _])?name|person", 180) ?? introduced?.[1] ?? SIGNED.exec(text)?.[1] ?? null
+    labelled(text, "contact (?:person|name)|(?:your |full[ _])?name|person", 180) ?? (upToFullStop(introduced?.[1] ?? "") || SIGNED.exec(text)?.[1]) ?? null
   const name =
     labelled(text, "(?:name of (?:the )?)?(?:company|organi[sz]ation|business|firm|employer)(?:[ _]name)?", 180) ??
     COMPANY.exec(text)?.[1] ??
@@ -111,8 +111,7 @@ export function readEnquiry(raw: string, services: readonly string[]): Enquiry {
     email: EMAIL_RE.exec(text)?.[0].toLowerCase() ?? null,
     serviceType: findService(wanted ?? "", services) ?? findService(text, services),
     location: tidy(
-      labelled(text, "location|city|place|address|town|district", 180) ??
-        PLACES.exec(text)?.[0]?.replace(/^\p{Ll}/u, (c) => c.toUpperCase()),
+      labelled(text, "location|city|place|address|town|district", 180) ?? placeIn(text),
     ),
   }
 }

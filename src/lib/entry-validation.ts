@@ -95,12 +95,21 @@ export function emailProblem(raw: string): string | null {
   return emailCheck.safeParse(v).success ? null : "Enter a valid email address, like name@example.com."
 }
 
+/** Positions an employer wants to fill: empty, or 1 to 10,000 (the same limits as a vacancy). Used by the forms and the Excel import. */
+export function positionsProblem(raw: string): string | null {
+  const v = raw.trim()
+  if (!v) return null
+  if (!/^\d+$/.test(v)) return "Positions required must be a whole number, for example 5."
+  if (Number(v) < 1) return "Positions required must be at least 1. Leave it empty if it is not known."
+  return Number(v) > 10000 ? "Positions required cannot be more than 10,000. Check for an extra digit." : null
+}
+
 /** Money as a number: finite, within the stored range, at most two decimal places (the column is numeric(16,2)). */
-const moneyAmount = (message: string, { allowZero = false } = {}) =>
+const moneyAmount = (message: string) =>
   z
     // Plain decimal digits only: Number() alone would also take "0x10" (16), "1e3" (1000) or " " (0).
     .preprocess((v) => (typeof v === "string" ? (/^\s*(\d+\.?\d*|\.\d+)\s*$/.test(v) ? Number(v) : Number.NaN) : v), z.number({ error: message }))
-    .refine((v) => Number.isFinite(v) && (allowZero ? v >= 0 : v > 0), message)
+    .refine((v) => Number.isFinite(v) && v > 0, message)
     .refine((v) => v <= 1e12, "That amount is too large. Check for an extra digit.")
     .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, MONEY_DECIMALS_MESSAGE)
 
@@ -140,9 +149,10 @@ export const leadCreateSchema = z.object({
     .string()
     .trim()
     .max(9, "Positions required is too large.")
-    .regex(/^\d*$/, "Positions required must be a whole number, for example 5.")
-    // The same limit as a vacancy.
-    .refine((v) => Number(v) <= 10000, "Positions required cannot be more than 10,000. Check for an extra digit."),
+    .superRefine((v, ctx) => {
+      const m = positionsProblem(v)
+      if (m) ctx.addIssue({ code: "custom", message: m })
+    }),
   paymentModel: text(100),
   feeDiscussion: text(1000),
   serviceType: text(180),
@@ -187,7 +197,7 @@ export const targetSchema = z.object({
   periodStart: z.string().trim().refine(isISODate, "Choose a date."),
   incomeType: z.enum(["candidate", "employer", "hr_service", "all"], { error: "Choose the income type." }),
   currency,
-  targetAmount: moneyAmount("Enter a target amount (0 or more).", { allowZero: true }),
+  targetAmount: moneyAmount("Enter a goal amount above 0. To remove a goal, delete it."),
   notes: z.string().trim().refine(noNul, NUL_MESSAGE).max(1000, "Keep it under 1000 characters.").optional().nullable(),
 })
 

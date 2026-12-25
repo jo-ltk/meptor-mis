@@ -87,7 +87,7 @@ describe("income", () => {
     expect(c.dataType).toBe("income")
     expect(c.row(2)).toMatchObject({ status: "new", n: { income_type: "employer" } })
     expect(c.row(2).text).toMatch(/saved as Employer recruitment/)
-    expect(c.row(3)).toMatchObject({ status: "new" })
+    expect(c.row(3)).toMatchObject({ status: "possible_duplicate" }) // left out unless picked: the money would count twice
     expect(c.row(3).text).toMatch(/Same date, type, amount and payment as row 2/)
     expect(c.row(4).status).toBe("invalid")
     expect(c.row(4).text).toMatch(/Business Development/)
@@ -97,7 +97,7 @@ describe("income", () => {
     expect(c.row(6)).toMatchObject({ status: "invalid" })
     expect(c.row(6).codes).toEqual(expect.arrayContaining(["future_date"]))
     expect(c.row(7)).toMatchObject({ status: "new", n: { income_type: "candidate", status: "expected" } })
-    expect(await c.save()).toMatchObject({ inserted: 3, rejected: 3 })
+    expect(await c.save()).toMatchObject({ inserted: 2, skipped: 1, rejected: 3 })
   })
   it("a guessed type never replaces the type staff chose", async () => {
     const c = await check("Income", [H, [D, "Recruitment", 950, "INR", "Pending", null, null, "QA-REF-2"]])
@@ -140,39 +140,36 @@ describe("candidates", () => {
     ["QA No Phone", null, "Data Entry", "Malappuram", null, null],
     ["QA Short Phone", "12345", "Sales", "Calicut", D, null],
   ]
-  it("a placeholder number does not make two people one, and an unreadable formula is mentioned", async () => {
+  it("a number the forms refuse is refused here too, and an unreadable formula is mentioned", async () => {
     const c = await check("Candidates", rows)
-    expect([2, 3, 4, 5, 6].map((n) => c.row(n).status)).toEqual(["new", "possible_duplicate", "new", "new", "new"])
-    // Shown to the user as "seen before, but different", and added unless they take it out.
-    expect(c.row(3).codes).toContain("possible_duplicate")
-    expect(c.row(3).codes).not.toContain("already_here")
+    expect([2, 3, 4, 5, 6].map((n) => c.row(n).status)).toEqual(["invalid", "invalid", "new", "new", "invalid"])
+    expect(c.row(2).text).toMatch(/looks made up/)
     expect(c.row(4).text).toMatch(/formula in "Remarks"/)
-    expect(await c.save()).toMatchObject({ inserted: 5 })
+    expect(await c.save()).toMatchObject({ inserted: 2, rejected: 3 })
   })
   it("the same file again adds nobody, with or without a usable phone", async () => {
-    expect(await (await check("Candidates", rows)).save()).toMatchObject({ inserted: 0, skipped: 5 })
+    expect(await (await check("Candidates", rows)).save()).toMatchObject({ inserted: 0, skipped: 2, rejected: 3 })
   })
   it("same name without a phone but another place or day is another person", async () => {
     const c = await check("Candidates", [
       H,
       ["QA No Phone", null, "Data Entry", "Kochi", null, null],
-      ["QA Short Phone", "12345", "Sales", "Calicut", P, null],
+      ["QA No Phone", null, "Data Entry", "Malappuram", P, null],
     ])
     expect([c.row(2).status, c.row(3).status]).toEqual(["new", "new"])
   })
 })
 
 describe("employers", () => {
-  it("an unusable number of positions does not cost the whole employer", async () => {
+  it("a wrong number of positions is refused as in the form; words are left out and kept as written", async () => {
     const c = await check("Employers", [
       ["Company", "SPOC", "Mob No", "Positions Required"],
       ["QA Negative", "Tom", "9847022004", -3],
       ["QA Text Number", "Ann", "9847022005", "five"],
     ])
-    for (const [n, typed] of [[2, "-3"], [3, "five"]] as const) {
-      expect(c.row(n)).toMatchObject({ status: "new", n: { positions_required: null, extra: { "Positions required (as written)": typed } } })
-      expect(c.row(n).text).toMatch(/left empty/)
-    }
+    expect(c.row(2)).toMatchObject({ status: "invalid" })
+    expect(c.row(3)).toMatchObject({ status: "new", n: { positions_required: null, extra: { "Positions required (as written)": "five" } } })
+    expect(c.row(3).text).toMatch(/left empty/)
   })
 })
 

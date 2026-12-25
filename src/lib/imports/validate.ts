@@ -16,7 +16,8 @@ import {
   type StageCategory,
 } from "@/lib/domain"
 import { FIELDS, NAME_FIELD, type FieldDef } from "./fields"
-import { PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, phoneProblem } from "@/lib/contact-keys"
+import { emailProblem, incomeRecordSchema, paymentSchema, positionsProblem, targetSchema } from "@/lib/entry-validation"
+import { phoneProblem, phoneShapeProblem, plainDigits } from "@/lib/phone"
 
 /** Same limit as the manual candidate / lead forms. */
 const NAME_MAX_LENGTH = 180
@@ -54,6 +55,8 @@ export type ValidationContext = {
   platformScope?: Platform | null
   /** Income imports only: normalised user e-mail → user id (assigned consultants). */
   consultants?: Map<string, string>
+  /** Demo data only, see StageParams. */
+  allowMadeUpPhones?: boolean
 }
 
 /**
@@ -64,7 +67,12 @@ export type NormalisedRow = Record<string, unknown> & { extra: Record<string, un
 
 export type RowResult = { normalized: NormalisedRow; issues: Issue[] }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+/** The money rules of the entry forms, by import field. */
+const MONEY_RULES: Record<string, { safeParse: (v: unknown) => { success: boolean; error?: { issues: { message: string }[] } } }> = {
+  amount: incomeRecordSchema.shape.amount,
+  paid_amount: paymentSchema.shape.amount,
+  target_amount: targetSchema.shape.targetAmount,
+}
 
 export function cleanText(v: unknown): string | null {
   if (v === null || v === undefined) return null
@@ -79,6 +87,8 @@ export function parseNumber(v: unknown): number | null {
   if (typeof v === "number") return Number.isFinite(v) ? v : null
   let s = String(v).trim()
   if (!s) return null
+  // "5k", "2 lakh" and "1e3" are not 5, 2 and 13: the forms refuse them too.
+  if (/\d\s*(?:k|l|lacs?|lakhs?|cr|crores?|m|mn|million|thousand)\b|\de[+-]?\d/i.test(s)) return null
   let neg = false
   if (/^\(.*\)$/.test(s)) {
     neg = true
@@ -247,7 +257,16 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       case "number":
       case "integer": {
         const n = parseNumber(v)
-        if (n === null || (f.type === "integer" && !Number.isInteger(n))) {
+        // A number the forms refuse (0, -3, 2.5) is for staff to correct. Words ("five", "many") are left out below.
+        const positions = f.type === "integer" && /\d/.test(String(v)) ? positionsProblem(n === null ? String(v) : String(n)) : null
+        const money = n !== null && n >= 0 ? MONEY_RULES[f.key]?.safeParse(Math.round((n + Number.EPSILON) * 100) / 100) : undefined
+        if (positions) {
+          out[f.key] = null
+          add(f, "error", "invalid_number", `${label(f)} "${cleanText(v)}": ${positions}`, v)
+        } else if (money?.error) {
+          out[f.key] = null
+          add(f, "error", "invalid_amount", `${label(f)} "${cleanText(v)}": ${money.error.issues[0].message}`, v)
+        } else if (n === null || (f.type === "integer" && !Number.isInteger(n))) {
           out[f.key] = null
           add(
             f,
@@ -256,9 +275,6 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
             `${label(f)} "${cleanText(v)}" is not a valid ${f.type === "integer" ? "whole number" : "number"}${f.required ? "" : " and will be left empty"}.`,
             v,
           )
-        } else if (n < 0 && f.type === "integer" && !f.required) {
-          out[f.key] = null
-          add(f, "warning", "invalid_number", `${label(f)} cannot be negative (${n}) and will be left empty.`, v)
         } else if (n < 0) {
           out[f.key] = null
           add(f, "error", "negative_number", `${label(f)} cannot be negative (${n}).`, v)
@@ -270,29 +286,28 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       case "email": {
         const s = cleanText(v)?.toLowerCase() ?? null
         out[f.key] = s
-        if (s && !EMAIL_RE.test(s) && isContact) {
+        const problem = s ? emailProblem(s) : null
+        if (s && problem && isContact && !s.includes("@")) {
           // "none", "-", a missing @: the person is still worth keeping. What was typed stays in the extra details.
           out[f.key] = null
           out.extra[`${f.label} (as written)`] = s
           add(f, "warning", "invalid_email", `Email "${s}" is not a valid email address and will be left empty.`, s)
-        } else if (s && !EMAIL_RE.test(s))
+        } else if (problem)
           add(f, "error", "invalid_email", `Email "${s}" is not a valid email address. Correct it in the file and import the row again.`, s)
         break
       }
       case "phone": {
-        const p = normalisePhone(v)
-        const typed = cleanText(typeof v === "number" ? String(Math.round(v)) : v) ?? ""
-        const digits = p ? p.replace(/\D/g, "").length : 0
-        if (!p || /[A-Za-z]/.test(typed) || digits > PHONE_MAX_DIGITS) {
-          // Not a phone number (e.g. "call me maybe", or several numbers run together): keep the row, leave the phone empty.
+        const typed = plainDigits(cleanText(typeof v === "number" ? String(Math.round(v)) : v) ?? "")
+        const p = normalisePhone(typed)
+        if (!p) {
+          // Words, not a number ("none", "call me maybe"): keep the row, leave the phone empty.
           out[f.key] = null
           add(f, "warning", "invalid_phone", `Phone "${typed}" is not a valid phone number and will be left empty.`, v)
         } else {
-          out[f.key] = p
-          if (digits < PHONE_MIN_DIGITS) add(f, "warning", "invalid_phone", `Phone "${typed}" looks too short.`, v)
-          // Kept (it is the customer's data), but flagged: e.g. a 9-digit mobile with a digit missing.
-          else if (phoneProblem(p))
-            add(f, "warning", "invalid_phone", `Phone "${typed}" does not look like a complete phone number (10-digit mobile, or + and country code).`, v)
+          // The rule of the forms. Letters next to the digits would be lost, so they are refused as well.
+          const problem = (ctx.allowMadeUpPhones ? phoneShapeProblem : phoneProblem)(/\p{L}/u.test(typed) ? typed : p)
+          out[f.key] = problem ? null : p
+          if (problem) add(f, "error", "invalid_phone", `Phone "${typed}": ${problem}`, v)
         }
         break
       }
@@ -481,7 +496,7 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       }
     }
     const enq = out.enquiry_date as ISODate | null
-    if (enq && enq > addDays(ctx.today, 1))
+    if (enq && enq > ctx.today)
       add(fields.find((f) => f.key === "enquiry_date")!, "error", "future_date", `Enquiry date ${formatDate(enq)} is in the future.`, enq)
     if (!out.external_id)
       add(

@@ -5,6 +5,8 @@ export const PHONE_MAX_DIGITS = 15 // E.164
 
 const PHONE_MESSAGE =
   "Enter a valid phone number: a 10-digit mobile (optionally with +91 or 0 in front), or + and the country code for numbers abroad."
+const PLACEHOLDER_MESSAGE =
+  "Enter a valid phone number: this one looks made up (one digit six or more times in a row, or digits in counting order). Leave it empty if you do not have the number."
 
 /** Digits with an international "00" prefix removed, plus whether the value was written internationally. */
 function phoneDigits(raw: string) {
@@ -82,8 +84,8 @@ export function phoneShapeProblem(raw: string): string | null {
  * A 9-digit number (one digit missing) is refused. Returns an error message, or null when the value is empty or valid.
  */
 export function phoneProblem(raw: string): string | null {
-  if (raw.trim() && isPlaceholderPhone(raw)) return PHONE_MESSAGE
-  return phoneShapeProblem(raw)
+  // Shape first: "000000" is too short before it is made up.
+  return phoneShapeProblem(raw) ?? (raw.trim() && isPlaceholderPhone(raw) ? PLACEHOLDER_MESSAGE : null)
 }
 
 export const PHONE_TYPING = /^\+?[0-9\s().\-/]*$/

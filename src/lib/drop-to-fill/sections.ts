@@ -63,7 +63,7 @@ export const SECTIONS = {
       email: "email",
       location: "location",
       industry: "industry",
-      vacancyTitle: "role needed",
+      vacancyTitle: "job title",
       positionsRequired: "positions",
     },
     ai: {

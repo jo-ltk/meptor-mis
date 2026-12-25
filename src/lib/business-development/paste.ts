@@ -1,5 +1,7 @@
 /** Reads a pasted WhatsApp, e-mail or bank message into form values. Plain rules, in the browser: works without AI and sends nothing. */
+import { findPhone, upToFullStop } from "@/lib/cv-autofill/heuristic"
 import { amountsIn, datesIn, referenceIn } from "@/lib/drop-to-fill/find"
+import { phoneShapeProblem } from "@/lib/phone"
 import { companyNameKey, normalisePaymentMethod, type PaymentMethod } from "./rules"
 
 type Named = { id: string; name: string }
@@ -15,7 +17,6 @@ export type EnquiryFields = {
 }
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
-const PHONE = /(?:\+?\d{1,3}[\s-]?)?(?:\(?\d{2,5}\)?[\s-]?)?\d{3,5}[\s-]?\d{4,6}/g
 /** "[12/12/2026, 10:15 am] Asha: " and "12/12/26, 10:15 - Asha: ", as WhatsApp copies them. */
 export const WHATSAPP = /^\[?\d{1,2}[/.]\d{1,2}[/.]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]?\s*(?:-\s*)?([^:\n]{1,60}):\s*/gim
 const NAME = "[A-Z][\\w.'’-]*(?:[ ]+[A-Z][\\w.'’-]*){0,3}"
@@ -76,28 +77,23 @@ export function readEnquiry(
   const sign = lines.findIndex((l) => /^(?:thanks|thank you|regards|warm regards|best regards|kind regards|best|sincerely|yours)\b[\s\w&]*[,.!]*$/i.test(l))
   const signature = sign < 0 ? [] : lines.slice(sign + 1).filter((l) => l && !EMAIL.test(l) && !/\d{6}/.test(l))
 
-  const intro = new RegExp(`(?:\\bI am|\\bI'm|\\bI’m|\\bThis is|\\bMyself|\\bmy name is)[ ]+(${NAME})(?:,?[ ]+(?:from|of|at|with)[ ]+(${ORG}))?`, "i").exec(text)
-  // The "i" flag is for the opening words only: a name has to start with a capital.
-  const capital = (v: string | undefined) => (v && /^[A-Z0-9]/.test(v) ? trimmed(v) : undefined)
+  const intro = new RegExp(`(?:\\b[Ii] am|\\b[Ii]['’]m|\\b[Tt]his is|\\b[Mm]yself|\\b[Mm]y name is)[ ]+(${NAME})(?:,?[ ]+(?:from|of|at|with)[ ]+(${ORG}))?`).exec(text)
   const legal = new RegExp(`\\b(${ORG}[ ]+(?:${SUFFIX})\\b\\.?(?:[ ]+(?:Ltd|Limited)\\b)?)`).exec(text)?.[1]
   const company =
     mentioned(text, known.companies)?.name ??
     trimmed(labelled(text, "company|company name|organi[sz]ation|firm|business")) ??
-    capital(intro?.[2]) ??
+    // "… from Blue Lagoon Resorts. We need": the next sentence is not part of the name.
+    trimmed(intro?.[2]?.split(/(?<=\p{L}{4})\.\s/u)[0]) ??
     trimmed(legal) ??
     signature.slice(1).find((l) => new RegExp(`\\b(?:${SUFFIX})\\b`, "i").test(l))
   const senderName = sender && !/\d{5}/.test(sender) ? sender : undefined
   const contact =
     trimmed(labelled(text, "name|contact|contact person|contact name|person")) ??
-    capital(intro?.[1]?.split(/ (?:from|of|at|with)\b/i)[0]) ??
+    trimmed(intro ? upToFullStop(intro[1]) : undefined) ??
     (signature[0] && signature[0].length < 60 ? trimmed(signature[0]) : undefined) ??
     senderName
-  const phone = [...text.replace(EMAIL, " ").matchAll(PHONE)]
-    .map((m) => m[0].trim())
-    .find((p) => {
-      const digits = p.replace(/\D/g, "")
-      return digits.length >= 10 && digits.length <= 13
-    })
+  const found = findPhone(text.replace(EMAIL, " "))
+  const phone = found && !phoneShapeProblem(found) ? found : undefined
   const asked = need(sign < 0 ? lines : lines.slice(0, sign)) || text
   const source = sender ? known.sources.find((x) => /whats\s*app/i.test(x.name)) : (mentioned(text, known.sources) ?? undefined)
   return {

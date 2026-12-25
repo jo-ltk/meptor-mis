@@ -461,8 +461,8 @@ export function DropToFill({
         {note && <span>{note}</span>}
         {filled.length > 0 && (
           <span>
-            <span className="font-medium text-foreground">Filled in: {filled.map((k) => rule.labels[k]).join(", ")}.</span> Check it, then
-            save.
+            <span className="font-medium text-foreground">{`Filled in: ${filled.map((k) => rule.labels[k]).join(", ")}.`}</span>
+            {" Check it, then save."}
           </span>
         )}
         {asking && (

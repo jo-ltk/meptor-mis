@@ -254,9 +254,11 @@ export function SectionCard({
         )}
 
         {here.length > 0 && (
-          <Fold title={`Already in the MIS (${formatInt(alreadyHere)})`}>
+          <Fold title={`${type === "income" ? "Entered twice" : "Already in the MIS"} (${formatInt(alreadyHere)})`}>
             <p className="text-muted-foreground">
-              Same phone or email, and the same {type === "candidate" ? "position" : "request"}. We skip them.
+              {type === "income"
+                ? "Same date, amount and payment as another row in this file. We skip them. Add one only if it is a separate payment."
+                : `Same phone or email, and the same ${type === "candidate" ? "position" : "request"}. We skip them.`}
             </p>
             <ul className="space-y-3">
               {here.map((r) => matchRow(r, picked.has(r.id), () => onChange({ picked: toggled(picked, r.id) })))}

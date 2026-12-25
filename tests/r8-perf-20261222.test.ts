@@ -40,7 +40,7 @@ describe("statement counts", () => {
   }
   const H = ["external_id", "enquiry_date", "candidate_name", "phone", "source", "current_stage"]
   const rows = (n: number, stage: string) =>
-    Array.from({ length: n }, (_, i) => [`P${i}`, "01/11/2026", `Person ${i}`, `98${10000000 + i}`, "Google", stage])
+    Array.from({ length: n }, (_, i) => [`P${i}`, "01/11/2026", `Person ${i}`, `98${47100000 + i}`, "Google", stage])
   async function importRows(data: string[][], date: string) {
     const buffer = new TextEncoder().encode([H, ...data].map((r) => r.join(",")).join("\n"))
     const staged = await counted(() =>

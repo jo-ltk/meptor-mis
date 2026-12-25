@@ -176,18 +176,18 @@ describe("F8 how a record was created", () => {
   const byName = async (name: string) => (await db.select({ id: s.leads.id }).from(s.leads).where(eq(s.leads.name, name)))[0].id
 
   it("a real import says so, a record typed in says manually", async () => {
-    expect(await importFile([["IMP-1", "01/12/2026", "Imported Asha", "9000000101", "", "Google", "Contacted"]], "one.csv")).toMatchObject({ inserted: 1 })
+    expect(await importFile([["IMP-1", "01/12/2026", "Imported Asha", "9847100101", "", "Google", "Contacted"]], "one.csv")).toMatchObject({ inserted: 1 })
     expect(await label(await byName("Imported Asha"))).toContain("Created by an import")
     expect(await label(await manual("candidate", "Typed Ravi"))).toContain("Created manually")
   })
 
   it("editing an imported record by hand, or updating it by a later import, does not change how it was created", async () => {
-    await importFile([["IMP-1", "01/12/2026", "Imported Asha", "9000000101", "", "Google", "Screening"]], "two.csv")
+    await importFile([["IMP-1", "01/12/2026", "Imported Asha", "9847100101", "", "Google", "Screening"]], "two.csv")
     expect(await label(await byName("Imported Asha"))).toContain("Created by an import")
     // A manual record given an ID and then matched by an import stays a manual one.
     const id = await manual("candidate", "Typed Meera")
     await db.update(s.leads).set({ externalId: "IMP-2" }).where(eq(s.leads.id, id))
-    expect(await importFile([["IMP-2", "02/12/2026", "Typed Meera", "9000000102", "", "Google", "Contacted"]], "three.csv")).toMatchObject({ inserted: 0 })
+    expect(await importFile([["IMP-2", "02/12/2026", "Typed Meera", "9847100102", "", "Google", "Contacted"]], "three.csv")).toMatchObject({ inserted: 0 })
     expect(await label(id)).toContain("Created manually")
   })
 })

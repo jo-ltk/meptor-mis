@@ -71,11 +71,11 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
       "candidate",
       [
         H,
-        ["C1", "01/11/2026", "Asha (TEST)", "9000000001", "a@example.com", "Google", "Contacted", null],
-        ["C2", "02/11/2026", "Ravi (TEST)", "9000000002", "", "Facebook", "Interview", "03/11/2026"],
-        ["C2", "02/11/2026", "Ravi again", "9000000099", "", "Facebook", "Interview", null],
-        ["", "03/11/2026", "No Id (TEST)", "9000000003", "", "Website", "New Enquiry", null],
-        ["", "04/11/2026", "Same phone (TEST)", "90000 00003", "", "Website", "New Enquiry", null],
+        ["C1", "01/11/2026", "Asha (TEST)", "9847100001", "a@example.com", "Google", "Contacted", null],
+        ["C2", "02/11/2026", "Ravi (TEST)", "9847100002", "", "Facebook", "Interview", "03/11/2026"],
+        ["C2", "02/11/2026", "Ravi again", "9847100099", "", "Facebook", "Interview", null],
+        ["", "03/11/2026", "No Id (TEST)", "9847100003", "", "Website", "New Enquiry", null],
+        ["", "04/11/2026", "Same phone (TEST)", "98471 00003", "", "Website", "New Enquiry", null],
         ["C5", "31/02/2026", "Bad date", "", "", "Google", "Contacted", null],
         ["C6", "05/11/2026", "Odd stage", "", "", "Google", "Waiting room", null],
       ],
@@ -112,7 +112,7 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
   })
 
   it("re-importing the same data changes nothing and warns about the duplicate file", async () => {
-    const rows = [H, ["C1", "01/11/2026", "Asha (TEST)", "9000000001", "a@example.com", "Google", "Contacted", null]]
+    const rows = [H, ["C1", "01/11/2026", "Asha (TEST)", "9847100001", "a@example.com", "Google", "Contacted", null]]
     const a = await stage("candidate", rows, "2026-11-05", "same.csv")
     await commit(a.batchId)
     const b = await stage("candidate", rows, "2026-11-05", "same.csv")
@@ -126,8 +126,8 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
       "candidate",
       [
         H,
-        ["C1", "01/11/2026", "Asha (TEST)", "9000000001", "a@example.com", "Google", "CV Shared", null],
-        ["C7", "10/11/2026", "New lead (TEST)", "9000000007", "", "Meta", "Screening", null],
+        ["C1", "01/11/2026", "Asha (TEST)", "9847100001", "a@example.com", "Google", "CV Shared", null],
+        ["C7", "10/11/2026", "New lead (TEST)", "9847100007", "", "Meta", "Screening", null],
       ],
       "2026-11-12",
     )
@@ -164,7 +164,7 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
   it("an explicitly included possible duplicate is imported", async () => {
     const res = await stage(
       "candidate",
-      [H, ["", "06/11/2026", "Maybe dup (TEST)", "9000000001", "", "Google", "New Enquiry", null]],
+      [H, ["", "06/11/2026", "Maybe dup (TEST)", "9847100001", "", "Google", "New Enquiry", null]],
       "2026-11-12",
       "dup.csv",
     )
@@ -177,7 +177,7 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
   it("updates can be declined", async () => {
     const res = await stage(
       "candidate",
-      [H, ["C1", "01/11/2026", "Asha Renamed", "9000000001", "a@example.com", "Google", "CV Shared", null]],
+      [H, ["C1", "01/11/2026", "Asha Renamed", "9847100001", "a@example.com", "Google", "CV Shared", null]],
       "2026-11-13",
       "decline.csv",
     )
@@ -192,7 +192,7 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
       `C${20 + i}`,
       "06/11/2026",
       `Chunk ${i} (TEST)`,
-      String(9000000020 + i),
+      String(9847100020 + i),
       "",
       "Google",
       "Contacted",
@@ -200,7 +200,7 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
     ])
     const res = await stage(
       "candidate",
-      [H, ...records, ["C120", "06/11/2026", "Interrupted (TEST)", "9000000120", "", "Google", "Contacted", null]],
+      [H, ...records, ["C120", "06/11/2026", "Interrupted (TEST)", "9847100120", "", "Google", "Contacted", null]],
       "2026-11-13",
       "fail.csv",
     )
@@ -393,7 +393,7 @@ describe("Business Development storage invariants", () => {
 
 describe("import double submission", () => {
   it("double submission: re-checking the same file supersedes the older staged batch; a committed file cannot be committed again unacknowledged", async () => {
-    const rows = [H, ["DBL1", "05/06/2025", "Double (TEST)", "9000000555", "", "Google", "Contacted", null]]
+    const rows = [H, ["DBL1", "05/06/2025", "Double (TEST)", "9847100555", "", "Google", "Contacted", null]]
     const first = await stage("candidate", rows, "2025-06-06", "double.csv")
     const second = await stage("candidate", rows, "2025-06-06", "double.csv")
     const [old] = await db.select().from(s.importBatches).where(eq(s.importBatches.id, first.batchId))
@@ -443,7 +443,7 @@ describe("QA50 regressions: import duplicate, phone and name rules", () => {
       [
         H,
         ["QA-B5-1", "03/11/2026", "Bad Phone (TEST)", "call me maybe", "b5@example.com", "Google", "Contacted", null],
-        ["QA-B5-2", "03/11/2026", "Run together (TEST)", "98111222339811122234", "b5b@example.com", "Google", "Contacted", null],
+        ["QA-B5-2", "03/11/2026", "Run together (TEST)", "see e-mail", "b5b@example.com", "Google", "Contacted", null],
       ],
       "2026-11-12",
       "b5.csv",

@@ -31,7 +31,18 @@ export const TITLE_WORDS =
 const DEGREE_RE =
   /\b(b\.?\s?sc|m\.?\s?sc|b\.?\s?tech|m\.?\s?tech|b\.?\s?com|m\.?\s?com|bba|mba|bca|mca|b\.?\s?a\b|m\.?\s?a\b|diploma|iti|gnm|anm|b\.?\s?pharm|mbbs|bds|ph\.?\s?d|higher secondary|plus two|sslc|hsc|degree|bachelor|master)\b/i
 export const PLACES =
-  /\b(kochi|ernakulam|thiruvananthapuram|trivandrum|kozhikode|calicut|thrissur|kollam|palakkad|kannur|kottayam|alappuzha|malappuram|muvattupuzha|kerala|bengaluru|bangalore|chennai|mumbai|delhi|hyderabad|pune|coimbatore|madurai|mysuru|mangaluru|dubai|abu dhabi|sharjah|doha|riyadh|jeddah|kuwait|muscat|india|uae|qatar|saudi arabia|oman|kuwait)\b/i
+  /\b(kochi|ernakulam|thiruvananthapuram|trivandrum|kozhikode|calicut|thrissur|kollam|palakkad|kannur|kottayam|alappuzha|malappuram|muvattupuzha|aluva|angamaly|perumbavoor|kakkanad|edappally|thodupuzha|idukki|wayanad|kasaragod|pathanamthitta|kerala|bengaluru|bangalore|chennai|mumbai|delhi|hyderabad|pune|coimbatore|madurai|mysuru|mangaluru|dubai|abu dhabi|sharjah|doha|riyadh|jeddah|kuwait|muscat|india|uae|qatar|saudi arabia|oman|kuwait)\b/i
+
+/** Words of a sentence: a line with one of these talks about a place, it is not itself an address. */
+const SENTENCE =
+  /\b(?:i|we|am|is|are|my|in|from|for|need(?:ed|s)?|want(?:ed)?|required?|looking|hiring|vacanc(?:y|ies)|job|salary|experience|years?|call)\b/i
+/** "Hi, I am Anu Thomas, staff nurse…": who a message says it is from. The name has to start with a capital. */
+const INTRODUCED =
+  /(?:\b[Ii] am|\b[Ii]['’]m|\b[Tt]his is|\b[Mm]yself|\b[Mm]y name is)[ \t]+(\p{Lu}[\p{L}.'’-]*(?:[ \t]+\p{Lu}[\p{L}.'’-]*){0,3})/u
+/** A full stop after a whole word ends the name ("Ravi Kumar. I am …"); after an initial or "Dr" it does not. */
+export const upToFullStop = (name: string) => name.split(/(?<=\p{L}{3})\.(?:\s|$)/u)[0]
+/** The known place named in a text, with a capital. */
+export const placeIn = (text: string) => PLACES.exec(text)?.[0].replace(/(?<!\p{L})\p{Ll}/gu, (c) => c.toUpperCase()) ?? null
 
 function cleanLine(l: string) {
   return l.replace(/[|•·]/g, " ").replace(/\s+/g, " ").trim()
@@ -90,6 +101,8 @@ export function findPhone(text: string): string | null {
   for (const [re, rank] of patterns) {
     for (const m of text.matchAll(re)) {
       // "+91 (0)98765 43210": the bracketed trunk 0 is not part of the number.
+      // "salary 18000-20000" is a range, not a number to call.
+      if (rank === 3 && /^[1-5]\d{4}\s*-\s*\d{5}$/.test(m[0])) continue
       const phone = (m[1] ?? m[0]).replace(/\(0\)/g, " ").replace(/[\s\-/]+/g, " ").trim()
       const digits = phone.replace(/\D/g, "")
       if (digits.length < 10 || digits.length > 15 || phoneShapeProblem(phone)) continue
@@ -108,6 +121,11 @@ function brokenPhone(text: string): string | null {
   for (const m of text.matchAll(/(?<![\d+])\+?[6-9]\d(?:[ .-]?\d){7,12}(?!\d)/g)) return tidy(m[0])
   return null
 }
+
+/** Longer than this is a document, not a message. */
+const MESSAGE_MAX = 600
+/** Somebody who wants staff, not a job. */
+const HIRING = /\b(?:need(?:ed|s)?|required?|wanted|hiring|vacanc(?:y|ies)|looking for (?!(?:an?\s+)?(?:job|work)\b))/i
 
 function sectionLines(lines: string[], names: RegExp, max = 4): string[] {
   const out: string[] = []
@@ -139,10 +157,13 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
   // Name: a labelled name wins, else the first name-shaped line near the top.
   // True when the name is only a guess from the layout that nothing else in the CV supports: shown as "check it".
   let guessedName = false
+  let guessedPlace = false
   // What a label names is taken as written: it need not look like a dictionary name, job or town.
   const labelledName = labelled(cvText, "(?:full |candidate(?:'s)? |applicant )?name|name of (?:the )?(?:candidate|applicant)|candidate", 60)
   if (labelledName && /\p{L}{2}/u.test(labelledName) && !labelledName.includes("@")) fields.name = titleCase(labelledName)
-  else {
+  const introduced = !fields.name && cvText.length <= MESSAGE_MAX ? upToFullStop(INTRODUCED.exec(cvText)?.[1] ?? "") : ""
+  if (introduced && !isNotAPerson(introduced)) fields.name = titleCase(introduced)
+  if (!fields.name) {
     // "Asha Nair - Staff Nurse" / "Asha Nair, Kochi": the name is the first part of the line.
     const heads = lines.slice(0, 12).map((l) => l.split(/\s+[-–—]\s+|,\s+/)[0])
     const body = lines.findIndex((l) => BODY_SECTION.test(l))
@@ -186,6 +207,14 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
     if (asRole && TITLE_WORDS.test(asRole)) fields.jobRole = stripRoleSectionPrefix(titleCase(cleanLine(asRole))).slice(0, 180)
   }
 
+  // "electrician, 5 years experience" / "a job as electrician": the title inside a short message.
+  if (!fields.jobRole && cvText.length <= MESSAGE_MAX && !HIRING.test(cvText)) {
+    const said =
+      /\b(?:job|work|vacancy|position)\s+(?:as|of)\s+(?:an?\s+)?([a-z][a-z ]{2,40}?)(?=\s+(?:in|at|near|from|with)\b|[,.;\n]|$)/i.exec(cvText)?.[1] ??
+      cvText.split(/[,;.\n]/).map((x) => x.trim()).find((x) => x.length <= 80 && TITLE_WORDS.test(x))?.split(/\s+(?:in|at|near|from|with)\s/i)[0]
+    if (said && TITLE_WORDS.test(said) && !SENTENCE.test(said)) fields.jobRole = said.replace(/(?<!\p{L})\p{Ll}/gu, (c) => c.toUpperCase())
+  }
+
   // Location: labelled address/location, else a short line naming a known place.
   fields.location = labelled(cvText, "(?:current |present |permanent |home |preferred )?(?:address|location|city)|place|residence", 120)
   const labelledLoc = /(?:address|location|city|place)\s*[:\-]\s*([^\n]{3,120})/i.exec(cvText)?.[1]
@@ -194,11 +223,17 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
     const loc = lines.slice(0, 12).find((l) => l.length <= 80 && PLACES.test(l) && !/@|phone|mobile/i.test(l) && !TITLE_WORDS.test(l))
     // Any other town is only recognisable by what it calls itself: "Test City", "Gandhi Nagar".
     const town = lines.slice(0, 6).find((l) => /^\p{Lu}[\p{L}.' -]{1,40}\s(city|town|village|nagar|colony|junction)$/iu.test(l) && !isSkillOrHeading(l))
-    if (loc ?? town)
+    // Only the place out of a sentence ("Need 3 nurses in Kochi, salary 25000"), never the whole of it.
+    if (loc && SENTENCE.test(loc)) fields.location = placeIn(loc)
+    else if (loc ?? town)
       fields.location = (loc ?? town)!
         .replace(/^(address|location)\s*[:\-]\s*/i, "")
         .replace(/\s+open to\b.*$/i, "")
         .slice(0, 180)
+    else if (cvText.length <= MESSAGE_MAX) {
+      fields.location = placeIn(cvText.replace(EMAIL_RE, " "))
+      guessedPlace = !!fields.location
+    }
   }
 
   // Notes: copied qualification / experience / skills lines (max 3), never invented.
@@ -221,7 +256,7 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
     confidence[k] =
       !fields[k]
         ? "missing"
-        : k === "notes" || (k === "name" && guessedName) || (k === "phone" && !!phoneProblem(fields.phone!))
+        : k === "notes" || (k === "name" && guessedName) || (k === "location" && guessedPlace) || (k === "phone" && !!phoneProblem(fields.phone!))
           ? "low"
           : "high"
   return { fields, confidence }
