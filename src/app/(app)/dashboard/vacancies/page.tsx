@@ -84,7 +84,6 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       notes: x.notes,
       updatedAt: x.updatedAt,
     })),
-    suggestions: v.suggestions,
   })
   const summaries = scoped.map(summary)
   const focus = first(sp.add) ? "add" : first(sp.vacancy)

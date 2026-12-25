@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { cn } from "@/lib/utils"
 
-export type LinkTabItem = { value: string; label: string; href: string }
+export type LinkTabItem = { value: string; label: React.ReactNode; href: string }
 
 /**
  * Route- or query-driven tabs (ui-sdk Tabs, each tab rendered as a link). The server decides the selected `value` from

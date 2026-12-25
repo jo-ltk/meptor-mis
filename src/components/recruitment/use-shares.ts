@@ -1,0 +1,100 @@
+"use client"
+
+import { useRef, useState } from "react"
+import { useRouter } from "next/navigation"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
+import { createSubmissionAction, updateSubmissionAction } from "@/app/(app)/dashboard/recruitment-actions"
+import { confirmDialog } from "@/components/confirm-dialog"
+import { useRecordsChanged } from "@/lib/query/records-changed"
+import { CANDIDATE_STEP_LABEL, progressAt, type CandidateStep, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
+import { answerOf } from "@/lib/use-action"
+
+type Answer = Awaited<ReturnType<typeof createSubmissionAction>>
+type Panel = Extract<Answer, { ok: true }>["data"]["panel"]
+export type ShareTarget = { candidate: { id: string; name: string }; employerLeadId: string; vacancyId: string; sharedDate: string; label: string }
+export type ShareValues = Pick<VacancyCandidate, "interviewStage" | "outcome"> & { interviewDate: string; notes: string }
+
+/** An open candidate popup reads the lead-detail cache. Patched from the save's own answer: a re-read would queue behind other actions. */
+function patchLeadDetail(client: QueryClient, candidateId: string, lead: Panel["lead"]) {
+  if (!lead) return
+  client.setQueryData(["lead-detail", candidateId], (d: unknown) => {
+    if (!d || typeof d !== "object") return d
+    const detail = d as { lead: Record<string, unknown>; events: unknown }
+    const { events, milestoneDates, ...now } = lead
+    return {
+      ...detail,
+      lead: { ...detail.lead, ...now, milestoneDates, dates: { ...(detail.lead.dates as Record<string, unknown>), ...milestoneDates } },
+      events,
+    }
+  })
+}
+
+/**
+ * Every CV share and every move of a candidate, wherever it is pressed. Each candidate saves on their own, so several can be
+ * moved one after the other without waiting. `onSaved` gets the entry as the server now has it.
+ */
+export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => void) {
+  const client = useQueryClient()
+  const router = useRouter()
+  const recordsChanged = useRecordsChanged(["employer-recruitment", "notifications"])
+  const sending = useRef(new Set<string>())
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+  // One key per share until it is confirmed: a press repeated after a lost answer finds the share already recorded.
+  const keys = useRef(new Map<string, string>())
+
+  async function send(id: string, candidate: { id: string; name: string }, call: () => Promise<Answer>, done: string): Promise<string | null> {
+    if (sending.current.has(id)) return null
+    sending.current.add(id)
+    setBusy(new Set(sending.current))
+    const r = await answerOf(call)
+    sending.current.delete(id)
+    setBusy(new Set(sending.current))
+    if (!r.ok) return r.error
+    const { panel } = r.data
+    client.setQueryData(["candidate-recruitment", candidate.id], panel)
+    patchLeadDetail(client, candidate.id, panel.lead)
+    const saved = panel.submissions.find((x) => x.id === r.data.id)
+    if (saved) onSaved({ ...saved, candidateName: candidate.name }, panel)
+    recordsChanged()
+    router.refresh()
+    toast.success(done, { id: "share-saved" })
+    return null
+  }
+  const save = (c: VacancyCandidate, values: ShareValues, done = `${c.candidateName} updated.`) =>
+    send(c.id, { id: c.candidateLeadId, name: c.candidateName }, () => updateSubmissionAction({ id: c.id, ...values }), done)
+  const orToast = async (problem: Promise<string | null>) => {
+    const text = await problem
+    if (text) toast.error(text, { id: "share-saved" })
+  }
+
+  return {
+    busy,
+    save,
+    share({ candidate, employerLeadId, vacancyId, sharedDate, label }: ShareTarget) {
+      const target = `${candidate.id}:${employerLeadId}:${vacancyId}`
+      const submissionKey = keys.current.get(target) ?? crypto.randomUUID()
+      keys.current.set(target, submissionKey)
+      const input = { candidateLeadId: candidate.id, employerLeadId, vacancyId, sharedDate, submissionKey }
+      return orToast(send(target, candidate, () => createSubmissionAction(input), `CV of ${candidate.name} shared for ${label}.`))
+    },
+    /** Saves at once. Only what counts in the reports or ends the process asks first. */
+    async move(c: VacancyCandidate, to: CandidateStep | "withdrawn") {
+      const name = c.candidateName
+      const question =
+        to === "joined"
+          ? { title: `Did ${name} join?`, description: "They count as joined from today in the weekly and monthly reports.", confirmLabel: "Yes, joined" }
+          : to === "out" || to === "withdrawn"
+            ? {
+                title: to === "out" ? `${name} was not selected?` : `${name} does not want this job?`,
+                description: "They stay in your candidate list for other jobs. If no other job is in progress, their planned follow-up is removed.",
+                confirmLabel: to === "out" ? "Not selected" : "Withdrew",
+              }
+            : null
+      if (question && !(await confirmDialog(question))) return
+      const done = to === "out" ? "marked not selected" : to === "withdrawn" ? "marked withdrawn" : `moved to ${CANDIDATE_STEP_LABEL[to]}`
+      await orToast(save(c, { ...progressAt(c, to), interviewDate: c.interviewDate ?? "", notes: c.notes ?? "" }, `${name} ${done}.`))
+    },
+  }
+}
+export type Shares = ReturnType<typeof useShares>

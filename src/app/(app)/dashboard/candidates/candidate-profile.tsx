@@ -35,7 +35,7 @@ import { originText, stageEventText } from "@/lib/stage-history"
 import { answerOf } from "@/lib/use-action"
 import { cn } from "@/lib/utils"
 import { archiveLead, updateRecruitmentLead } from "../leads-actions"
-import { CandidateRecruitmentPanel } from "../recruitment-panel"
+import { CandidateJobs } from "@/components/recruitment/candidate-jobs"
 import { candidateDetailQuery, rowOfDetail, type CandidateDetail } from "./candidate-detail"
 import { CandidateFields, type CandidateSuggestions } from "./candidate-fields"
 import { FollowUpText } from "./follow-up-text"
@@ -288,7 +288,7 @@ export function CandidateProfile({
             <Overview detail={detail} today={today} />
           </TabsPanel>
           <TabsPanel value="cvs">
-            <CandidateRecruitmentPanel candidateId={id} canEdit={editable} />
+            <CandidateJobs candidateId={id} name={lead.name} canEdit={editable} />
           </TabsPanel>
           <TabsPanel value="history">
             <History detail={detail} />

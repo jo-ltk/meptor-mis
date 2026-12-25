@@ -45,7 +45,8 @@ import {
 } from "@/components/form/form-kit"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
-import { CandidateRecruitmentPanel, EmployerRecruitmentPanel } from "./recruitment-panel"
+import { CandidateJobs } from "@/components/recruitment/candidate-jobs"
+import { EmployerJobs } from "@/components/recruitment/employer-jobs"
 import { useLeadSearchTyped } from "./lead-search"
 import { useFiguresPending, useLeadEdited, useLeadRemoved } from "./lead-figures"
 import { useRecordsChanged } from "@/lib/query/records-changed"
@@ -522,8 +523,8 @@ export function LeadsTable({
                       {summary.snapshots.map((s) => `${formatDate(s.asOf)}: ${s.stage}`).join(" · ") || "—"}
                     </p>
                   </div>
-                  {summary.lead.leadType === "candidate" && <CandidateRecruitmentPanel candidateId={summary.lead.id} canEdit={editable} />}
-                  {summary.lead.leadType === "employer" && <EmployerRecruitmentPanel employerId={summary.lead.id} canEdit={editable} canDelete={editable && canArchive} />}
+                  {summary.lead.leadType === "candidate" && <CandidateJobs candidateId={summary.lead.id} name={summary.lead.name} canEdit={editable} />}
+                  {summary.lead.leadType === "employer" && <EmployerJobs employer={summary.lead} canEdit={editable} canDelete={editable && canArchive} onChanged={() => router.refresh()} />}
                   {Object.keys(summary.lead.extra ?? {}).length > 0 && (
                     <div className="space-y-2">
                       <h3 className="text-label font-semibold">Extra columns from the file</h3>

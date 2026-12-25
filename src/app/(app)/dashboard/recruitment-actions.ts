@@ -10,6 +10,7 @@ import { z } from "zod"
 import { requireCurrentOrgId } from "@/db/rls"
 import { runAction, runCreateAction } from "@/lib/api"
 import {
+  candidateChoices,
   candidateRecruitment,
   createSubmission,
   deleteVacancy,
@@ -18,6 +19,7 @@ import {
   setVacancyStatus,
   updateSubmission,
 } from "@/lib/recruitment/service"
+import { readVacancyWithAi } from "@/lib/recruitment/read-vacancy-ai"
 import { requireModule, requirePermission } from "@/lib/session"
 
 function revalidateRecruitment() {
@@ -103,5 +105,26 @@ export async function updateSubmissionAction(input: unknown) {
     const row = await updateSubmission(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
     return { id: row.id, panel: await candidateRecruitment(tx, requireCurrentOrgId(), row.candidateLeadId) }
+  })
+}
+
+/** What the AI can add to a pasted employer message. An empty answer (no AI, busy, too slow) leaves the form as it is. */
+export async function readVacancyAction(text: string) {
+  const user = await requirePermission("imports:manage")
+  await requireModule("recruitment")
+  return readVacancyWithAi(user.id, z.string().max(4000).parse(text))
+}
+
+const searchInput = z.object({
+  employerLeadId: z.uuid("This employer could not be found."),
+  vacancyId: z.union([z.literal(""), z.uuid("This vacancy could not be found.")]),
+  search: z.string().trim().max(200),
+})
+/** Candidates to share with an employer: the best matches for a vacancy, or whoever is searched for. Readers of the page may see them too. */
+export async function findCandidatesAction(input: unknown) {
+  return runAction(async (tx) => {
+    await requirePermission("reports:view")
+    await requireModule("recruitment")
+    return candidateChoices(tx, requireCurrentOrgId(), searchInput.parse(input))
   })
 }

@@ -11,6 +11,7 @@ const WIDTH = {
   sm: "sm:w-[min(480px,calc(100vw-2rem))]",
   md: "sm:w-[min(600px,calc(100vw-2rem))]",
   lg: "sm:w-[min(820px,calc(100vw-2rem))]",
+  xl: "sm:w-[min(1180px,calc(100vw-2rem))]",
 }
 
 /** The centred popup every record view, editor and quick action opens in: fixed header, scrolling body, optional fixed footer. */

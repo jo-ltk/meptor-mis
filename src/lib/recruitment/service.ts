@@ -521,7 +521,9 @@ export async function updateSubmission(db: DbOrTx, organisationId: string, actor
   // Interview/selection/joining recorded here move the candidate stage too (forward only).
   const stageKey =
     row.outcome === "joined" ? "joined" : row.outcome === "selected" ? "selected" : row.interviewStage === "cv_shared" ? "cv_shared" : "interview"
-  await advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", stageKey, row.interviewDate ?? today())
+  // The interview date belongs to the interview only: "selected" and "joined" happen on the day they are recorded.
+  const stageDate = stageKey === "interview" ? (row.interviewDate ?? today()) : today()
+  await advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", stageKey, stageDate)
   // A rejected/withdrawn (or joined/selected) candidate with no other live share has nothing to
   // follow up: the next follow-up date used to stay on the record and in due lists.
   if (["rejected", "withdrawn", "joined", "selected"].includes(row.outcome)) {
@@ -573,14 +575,6 @@ const matchCandidate = (l: {
   location: l.location,
   skillsText: skillsTextFromExtra(l.extra),
 })
-
-async function candidatePool(db: DbOrTx, organisationId: string): Promise<MatchCandidate[]> {
-  const rows = await db
-    .select({ id: s.leads.id, name: s.leads.name, jobRole: s.leads.jobRole, location: s.leads.location, extra: s.leads.extra })
-    .from(s.leads)
-    .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "candidate"), isNull(s.leads.archivedAt)))
-  return rows.map(matchCandidate)
-}
 
 /**
  * Vacancies depend on migration 0052 only (never 0056): "ready" once both tables exist AND the
@@ -798,7 +792,7 @@ export async function candidateChoices(
   return { suggested: true, candidates: best.map((x) => choice(byId.get(x.candidate.id)!, x.reasons)) }
 }
 
-/** Vacancies page data: every vacancy with its submissions and suitable candidates, plus employer choices. */
+/** Vacancies page data: every vacancy with its submissions, plus employer choices. Matches are read when one vacancy is opened (candidateChoices). */
 export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
   // Migration 0052 not applied yet (code deployed ahead of the database): employers still load
   // from the existing leads table and the page shows a friendly setup-pending state, no crash.
@@ -831,7 +825,6 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
     .from(s.leads)
     .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
     .orderBy(asc(s.leads.name))
-  const candidates = await candidatePool(db, organisationId)
   const submissions = await db
       // submissionRow reads candidateLead/employerLead aliases: both must be joined under
       // those aliases (joining plain leads left submission_candidate unbound and crashed
@@ -851,22 +844,11 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
       .orderBy(desc(s.candidateSubmissions.sharedDate))
   return {
     employers,
-    vacancies: vacancies.map((v) => {
-      const own = submissions.filter((x) => x.vacancyId === v.id)
-      return {
-        ...v,
-        updatedAt: v.updatedAt.toISOString(),
-        submissions: own.map((x) => ({ ...x, updatedAt: x.updatedAt.toISOString() })),
-        suggestions: suggestedCandidates(v, candidates, new Set(own.map((x) => x.candidateLeadId))).map((x) => ({
-          candidateId: x.candidate.id,
-          name: x.candidate.name,
-          jobRole: x.candidate.jobRole ?? null,
-          location: x.candidate.location ?? null,
-          score: x.score,
-          reasons: x.reasons,
-        })),
-      }
-    }),
+    vacancies: vacancies.map((v) => ({
+      ...v,
+      updatedAt: v.updatedAt.toISOString(),
+      submissions: submissions.filter((x) => x.vacancyId === v.id).map((x) => ({ ...x, updatedAt: x.updatedAt.toISOString() })),
+    })),
     schemaMissing: false,
     schemaStatus,
   }

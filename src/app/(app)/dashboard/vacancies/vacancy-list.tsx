@@ -11,7 +11,6 @@ import {
   EyeIcon,
   LockIcon,
   LockOpenIcon,
-  MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
   SearchIcon,
@@ -19,20 +18,14 @@ import {
 } from "lucide-react"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { EmptyState } from "@/components/empty-state"
+import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
 import { UrlSelect } from "@/components/records/url-select"
-import { ViewTabs } from "@/components/records/view-tabs"
+import { JobDialog } from "@/components/recruitment/job-dialog"
+import { LinkTabs } from "@/components/sdk/link-tabs"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { controlClass } from "@/components/ui/control"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { formatDate } from "@/lib/dates"
 import { formatInt } from "@/lib/format"
-import { useRecordsChanged } from "@/lib/query/records-changed"
 import {
   candidatesBehind,
   inProgress,
@@ -49,13 +42,11 @@ import {
 } from "@/lib/recruitment/vacancy-view"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { cn } from "@/lib/utils"
-import { ConnectDialog, type SharedCv } from "../employers/employer-quick-dialogs"
-import { CandidateUpdateDialog, VacancyEditor, type EmployerChoice } from "./vacancy-dialogs"
-import { emptyVacancy } from "./vacancy-form-values"
+import { VacancyEditor, type EmployerChoice } from "./vacancy-dialogs"
+import { editValues, emptyVacancy } from "./vacancy-form-values"
 import { useVacancyStatus } from "./vacancy-forms"
 import { useVacancyLive } from "./vacancy-live"
 import { FilledBar, VacancyStatePill, type VacancyRow } from "./vacancy-parts"
-import { VacancyProfile } from "./vacancy-profile"
 
 const PATH = "/dashboard/vacancies"
 const PAGE = 30
@@ -66,11 +57,7 @@ const ABOVE = "relative z-10"
 const LINK = "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
 const NONE: StepCounts = { shared: 0, interview: 0, selected: 0, joined: 0, out: 0 }
 
-type Quick =
-  | { kind: "add" }
-  | { kind: "edit"; row: VacancyRow }
-  | { kind: "share"; row: VacancyRow; candidate?: { id: string; name: string } }
-  | { kind: "update"; row: VacancyRow; candidate: VacancyCandidate }
+type Editing = "add" | VacancyRow
 
 export function VacancyList({
   rows: served,
@@ -111,13 +98,12 @@ export function VacancyList({
   canDelete: boolean
 }) {
   const router = useRouter()
-  const recordsChanged = useRecordsChanged()
   const live = useVacancyLive()
   const listRef = useRef<HTMLDivElement>(null)
   /** `row` is the copy it was opened with: a change can take the vacancy out of the list behind. */
   const [opened, setOpened] = useState<{ id: string; row: VacancyRow | null } | null>(null)
-  const [asked, setQuick] = useState<Quick | null>(null)
-  const quick: Quick | null = live?.adding ? { kind: "add" } : asked
+  const [asked, setEditing] = useState<Editing | null>(null)
+  const editing: Editing | null = live?.adding ? "add" : asked
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
   const [typed, setTyped] = useState(search)
   const [seenSearch, setSeenSearch] = useState(search)
@@ -127,7 +113,7 @@ export function VacancyList({
   if (focus !== seenFocus) {
     setSeenFocus(focus)
     if (focus === "add") {
-      if (canEdit) setQuick({ kind: "add" })
+      if (canEdit) setEditing("add")
     } else if (focus) setOpened({ id: focus, row: focusRow })
   }
   if (search !== seenSearch) {
@@ -186,42 +172,17 @@ export function VacancyList({
     // Not history.replaceState: the router then loads the whole page again on its next refresh, closing what is open.
     router.replace(`${url.pathname}${url.search}`, { scroll: false })
   }
-  function closeQuick() {
-    if (quick?.kind === "add") dropFocus()
+  function closeEditor() {
+    if (editing === "add") dropFocus()
     live?.setAdding(false)
-    setQuick(null)
+    setEditing(null)
   }
   function closeProfile() {
     setOpened(null)
     dropFocus()
   }
-  /** A shared CV or an update, from the action's own answer. */
-  function candidateSaved(row: VacancyRow, { id, candidateName, panel }: SharedCv) {
-    const x = panel.submissions.find((s) => s.id === id)
-    if (x)
-      setSaved((all) => ({
-        ...all,
-        [row.id]: [
-          {
-            id,
-            candidateLeadId: x.candidateLeadId,
-            candidateName,
-            sharedDate: x.sharedDate,
-            interviewStage: x.interviewStage,
-            interviewDate: x.interviewDate,
-            outcome: x.outcome,
-            notes: x.notes,
-            updatedAt: x.updatedAt,
-          },
-          ...(all[row.id] ?? []).filter((c) => c.id !== id),
-        ],
-      }))
-    recordsChanged()
-    router.refresh()
-    // Show the result where it now lives.
-    open(row)
-    setQuick(null)
-  }
+  const shareSaved = (vacancyId: string, share: VacancyCandidate) =>
+    setSaved((all) => ({ ...all, [vacancyId]: [share, ...(all[vacancyId] ?? []).filter((c) => c.id !== share.id)] }))
 
   const viewHref = (v: VacancyView) => {
     const q = new URLSearchParams({ status: v })
@@ -267,14 +228,12 @@ export function VacancyList({
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="min-w-0 max-sm:w-full">
-              <ViewTabs
+              <LinkTabs
                 label="Which vacancies to show"
                 value={view}
                 items={VACANCY_VIEWS.map((v) => ({
                   value: v,
-                  label: VACANCY_VIEW_LABEL[v],
-                  count: states.filter((s) => inView(v, s)).length,
-                  attention: v === "needs",
+                  label: `${VACANCY_VIEW_LABEL[v]} (${formatInt(states.filter((s) => inView(v, s)).length)})`,
                   href: viewHref(v),
                 }))}
               />
@@ -302,7 +261,7 @@ export function VacancyList({
             </div>
             <ul aria-label="Vacancy list" className={cn("divide-y divide-border transition-opacity", waiting && "opacity-60")}>
               {rows.slice(0, limit).map((r) => (
-                <VacancyItem key={r.id} row={r} today={today} canEdit={canEdit && !r.employerArchived} onOpen={open} onQuick={setQuick} />
+                <VacancyItem key={r.id} row={r} today={today} canEdit={canEdit && !r.employerArchived} onOpen={open} onEdit={setEditing} />
               ))}
             </ul>
             {more > 0 && (
@@ -331,11 +290,11 @@ export function VacancyList({
             }
             action={
               empty && !employerId ? (
-                canEdit && <Button onClick={() => setQuick({ kind: "add" })}>Add vacancy</Button>
+                canEdit && <Button onClick={() => setEditing("add")}>Add vacancy</Button>
               ) : (
                 <>
                   {empty && canEdit && addEmployers.length > 0 && (
-                    <Button onClick={() => setQuick({ kind: "add" })}>Add vacancy</Button>
+                    <Button onClick={() => setEditing("add")}>Add vacancy</Button>
                   )}
                   <Link href={`${PATH}?status=all`} className={buttonVariants({ variant: "outline" })}>
                     Show all vacancies
@@ -348,26 +307,16 @@ export function VacancyList({
       </div>
 
       {opened && (
-        <VacancyProfile
+        <JobDialog
           key={opened.id}
           row={find(opened.id, opened.row)}
-          open={!quick}
+          open={!editing}
           today={today}
           canEdit={canEdit}
           canDelete={canDelete}
           onClose={closeProfile}
-          onEdit={() => {
-            const row = find(opened.id, opened.row)
-            if (row) setQuick({ kind: "edit", row })
-          }}
-          onShare={(candidate) => {
-            const row = find(opened.id, opened.row)
-            if (row) setQuick({ kind: "share", row, candidate })
-          }}
-          onUpdate={(candidate) => {
-            const row = find(opened.id, opened.row)
-            if (row) setQuick({ kind: "update", row, candidate })
-          }}
+          onEdit={() => setEditing(find(opened.id, opened.row))}
+          onSaved={(share) => shareSaved(opened.id, share)}
           onDeleted={() => {
             closeProfile()
             // The row that focus would return to is gone.
@@ -375,54 +324,24 @@ export function VacancyList({
           }}
         />
       )}
-      {(quick?.kind === "add" || quick?.kind === "edit") && (
+      {editing && (
         <VacancyEditor
-          employers={quick.kind === "add" ? addEmployers : employers}
-          initial={quick.kind === "add" ? emptyVacancy(addEmployers.length === 1 ? addEmployers[0].id : "") : editValues(quick.row)}
-          employerName={quick.kind === "edit" ? quick.row.employerName : undefined}
+          employers={editing === "add" ? addEmployers : employers}
+          initial={editing === "add" ? emptyVacancy(addEmployers.length === 1 ? addEmployers[0].id : "") : editValues(editing)}
+          employerName={editing === "add" ? undefined : editing.employerName}
           noEmployer={noEmployer}
-          onClose={closeQuick}
+          onClose={closeEditor}
           onSaved={(vacancy) => {
-            const before = quick.kind === "edit" ? quick.row : { employerArchived: false, candidates: [] }
-            closeQuick()
-            // Straight to the vacancy, where the next step is.
+            const before = editing === "add" ? { employerArchived: false, candidates: [] } : editing
+            closeEditor()
+            // Straight to its board, where the matching candidates are.
             open({ ...before, ...vacancy })
           }}
-        />
-      )}
-      {quick?.kind === "share" && (
-        <ConnectDialog
-          employer={{ id: quick.row.employerLeadId, name: quick.row.employerName }}
-          vacancy={quick.row}
-          candidate={quick.candidate}
-          today={today}
-          onClose={closeQuick}
-          onSaved={(shared) => candidateSaved(quick.row, shared)}
-        />
-      )}
-      {quick?.kind === "update" && (
-        <CandidateUpdateDialog
-          candidate={quick.candidate}
-          vacancyTitle={`${quick.row.title} at ${quick.row.employerName}`}
-          onClose={closeQuick}
-          onSaved={(shared) => candidateSaved(quick.row, shared)}
         />
       )}
     </section>
   )
 }
-
-const editValues = (r: VacancyRow) => ({
-  id: r.id,
-  employerLeadId: r.employerLeadId,
-  title: r.title,
-  positions: r.positions,
-  location: r.location,
-  status: r.status,
-  requirements: r.requirements,
-  openedDate: r.openedDate,
-  closedDate: r.closedDate,
-})
 
 /** The page's one main action, in its header. */
 export function AddVacancyButton() {
@@ -440,13 +359,13 @@ export function VacancyItem({
   today,
   canEdit,
   onOpen,
-  onQuick,
+  onEdit,
 }: {
   row: VacancyRow
   today: string
   canEdit: boolean
   onOpen: (row: VacancyRow) => void
-  onQuick: (quick: Quick) => void
+  onEdit: (row: VacancyRow) => void
 }) {
   const { pending, change } = useVacancyStatus({ id: row.id, status: row.status })
   const counts = stepCounts(row.candidates)
@@ -455,12 +374,6 @@ export function VacancyItem({
   const isOpen = row.status === "open"
   const active = inProgress(counts)
   const Icon = next.waiting ? ClockIcon : next.kind === "share" ? UserPlusIcon : next.kind === "close" ? CheckIcon : ArrowRightIcon
-  const act = () => {
-    if (next.kind === "share") onQuick({ kind: "share", row })
-    else if (next.kind === "close") void change()
-    else if (next.about?.length === 1) onQuick({ kind: "update", row, candidate: next.about[0] })
-    else onOpen(row)
-  }
   return (
     <li
       className={cn(
@@ -501,7 +414,7 @@ export function VacancyItem({
           <button
             type="button"
             disabled={pending}
-            onClick={act}
+            onClick={() => (next.kind === "close" ? void change() : onOpen(row))}
             className={cn(
               ABOVE,
               LINK,
@@ -519,40 +432,20 @@ export function VacancyItem({
       </div>
 
       <div className={cn(ABOVE, "justify-self-end max-lg:order-2")}>
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${row.title}`} />}>
-            <MoreHorizontalIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-52 [&_[role=menuitem]]:min-h-10 sm:[&_[role=menuitem]]:min-h-8">
-            <DropdownMenuItem onClick={() => onOpen(row)}>
-              <EyeIcon />
-              View details
-            </DropdownMenuItem>
-            <DropdownMenuItem render={<Link href={`/dashboard/employers?lead=${row.employerLeadId}`} />}>
-              <Building2Icon />
-              View employer
-            </DropdownMenuItem>
-            {canEdit && (
-              <>
-                <DropdownMenuSeparator />
-                {isOpen && (
-                  <DropdownMenuItem onClick={() => onQuick({ kind: "share", row })}>
-                    <UserPlusIcon />
-                    Share a CV
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={() => onQuick({ kind: "edit", row })}>
-                  <PencilIcon />
-                  Edit
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={pending} onClick={() => void change()}>
-                  {isOpen ? <LockIcon /> : <LockOpenIcon />}
-                  {isOpen ? "Close vacancy" : "Reopen vacancy"}
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ActionMenu
+          label={`Actions for ${row.title}`}
+          disabled={pending}
+          actions={[
+            ["View details", EyeIcon, () => onOpen(row)],
+            ["View employer", Building2Icon, `/dashboard/employers?lead=${row.employerLeadId}`],
+            ...(canEdit
+              ? ([
+                  ["Edit", PencilIcon, () => onEdit(row)],
+                  [isOpen ? "Close vacancy" : "Reopen vacancy", isOpen ? LockIcon : LockOpenIcon, () => void change()],
+                ] as MenuAction[])
+              : []),
+          ]}
+        />
       </div>
     </li>
   )

@@ -27,16 +27,7 @@ export type VacancyCandidate = {
   updatedAt: string
 }
 
-export type VacancySuggestion = {
-  candidateId: string
-  name: string
-  jobRole: string | null
-  location: string | null
-  score: number
-  reasons: string[]
-}
-
-/** The four steps to a filled position; "out" = rejected or withdrawn. */
+/** The four steps to a filled position; "out" = not selected or withdrawn. */
 export type CandidateStep = "shared" | "interview" | "selected" | "joined" | "out"
 export const CANDIDATE_STEPS = ["shared", "interview", "selected", "joined"] as const
 export const CANDIDATE_STEP_LABEL: Record<(typeof CANDIDATE_STEPS)[number], string> = {
@@ -90,44 +81,56 @@ export function vacancyState({ status, positions }: Role, counts: StepCounts): V
 export const inView = (view: VacancyView, state: VacancyState) =>
   view === "all" || (view === "open" ? state !== "closed" : view === state)
 
+/** What is due with one candidate. A lower rank is more urgent; `about` is the same thing said before a name. */
+type Todo = { rank: number; text: string; about: string; waiting?: boolean }
+export function candidateTodo(c: Progress & Pick<VacancyCandidate, "interviewDate">, today: string): Todo | null {
+  const step = candidateStep(c)
+  if (step === "selected") return { rank: 2, text: "Confirm joining", about: "Confirm joining of" }
+  if (step === "shared") return { rank: 5, text: "Ask for feedback", about: "Ask for feedback on" }
+  if (step !== "interview") return null
+  if (c.interviewStage !== "interview_scheduled") return { rank: 4, text: "Ask for a decision", about: "Ask for a decision on" }
+  if (!c.interviewDate) return { rank: 3, text: "Add interview date", about: "Add the interview date for" }
+  if (c.interviewDate < today) return { rank: 0, text: "Add interview result", about: "Add the interview result for" }
+  if (c.interviewDate === today) return { rank: 1, text: "Interview today", about: "Interview today:" }
+  return { rank: 6, text: `Interview on ${formatDate(c.interviewDate)}`, about: "Interview with", waiting: true }
+}
+
+/** Where a press of a card's main button takes the candidate. */
+export const STEP_AFTER: Partial<Record<CandidateStep, CandidateStep>> = { shared: "interview", interview: "selected", selected: "joined" }
+
+/** What is saved when a candidate is moved to a step. A finer stage or "shortlisted" that already belongs to the step is kept. */
+export function progressAt(now: Progress, to: CandidateStep | "withdrawn"): Progress {
+  if (to === "out") return { interviewStage: now.interviewStage, outcome: "rejected" }
+  if (to === "withdrawn" || to === "selected" || to === "joined") return { interviewStage: now.interviewStage, outcome: to }
+  const outcome = now.outcome === "shortlisted" ? "shortlisted" : "pending"
+  if (candidateStep({ ...now, outcome }) === to) return { interviewStage: now.interviewStage, outcome }
+  return { interviewStage: to === "shared" ? "cv_shared" : "interview_scheduled", outcome }
+}
+
 export type NextStep = {
   /** share = share a CV, update = record what happened with a candidate, close = close the vacancy. */
   kind: "share" | "update" | "close" | "none"
   text: string
-  /** The candidates it is about. */
-  about?: VacancyCandidate[]
   /** Nothing to do today, only something to wait for. */
   waiting?: boolean
 }
 
-const who = (list: readonly VacancyCandidate[]) => (list.length === 1 ? list[0].candidateName : `${list.length} candidates`)
-
 /** The one thing that moves this vacancy forward, most urgent first. */
 export function nextStep(vacancy: Role, candidates: readonly VacancyCandidate[], today: string): NextStep {
-  const counts = stepCounts(candidates)
-  const state = vacancyState(vacancy, counts)
+  const state = vacancyState(vacancy, stepCounts(candidates))
   if (state === "closed") return { kind: "none", text: "Nothing to do" }
   if (state === "filled") return { kind: "close", text: "All positions filled. Close it" }
-  const at = (step: CandidateStep) => candidates.filter((c) => candidateStep(c) === step)
-  const booked = at("interview").filter((c) => c.interviewStage === "interview_scheduled")
-
-  const update = (about: VacancyCandidate[], text: string): NextStep => ({ kind: "update", text: `${text} ${who(about)}`, about })
-
-  const past = booked.filter((c) => c.interviewDate && c.interviewDate < today)
-  if (past.length) return update(past, "Add the interview result for")
-  const now = booked.filter((c) => c.interviewDate === today)
-  if (now.length) return update(now, "Interview today:")
-  if (counts.selected) return update(at("selected"), "Confirm joining of")
-  const undated = booked.filter((c) => !c.interviewDate)
-  if (undated.length) return update(undated, "Add the interview date for")
-  const met = at("interview").filter((c) => c.interviewStage !== "interview_scheduled")
-  if (met.length) return update(met, "Ask for a decision on")
-  if (counts.shared) return update(at("shared"), "Ask for feedback on")
-  if (booked.length) {
-    const first = [...booked].sort((x, y) => x.interviewDate!.localeCompare(y.interviewDate!))[0]
-    return { kind: "update", text: `Interview with ${first.candidateName} on ${formatDate(first.interviewDate)}`, about: [first], waiting: true }
-  }
-  return { kind: "share", text: candidates.length ? "Share another CV" : "Share the first CV" }
+  const due = candidates
+    .flatMap((c) => {
+      const todo = candidateTodo(c, today)
+      return todo ? [{ c, todo }] : []
+    })
+    .sort((a, b) => a.todo.rank - b.todo.rank || (a.c.interviewDate ?? "").localeCompare(b.c.interviewDate ?? ""))
+  if (!due.length) return { kind: "share", text: candidates.length ? "Share another CV" : "Share the first CV" }
+  const { c, todo } = due[0]
+  if (todo.waiting) return { kind: "update", text: `${todo.about} ${c.candidateName} on ${formatDate(c.interviewDate)}`, waiting: true }
+  const same = due.filter((x) => x.todo.rank === todo.rank).length
+  return { kind: "update", text: `${todo.about} ${same === 1 ? c.candidateName : `${same} candidates`}` }
 }
 
 /** The page's rows with the candidates saved on this screen on top, until the page itself has caught up. */

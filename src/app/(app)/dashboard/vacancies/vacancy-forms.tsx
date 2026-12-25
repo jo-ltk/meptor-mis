@@ -1,8 +1,8 @@
 "use client"
 
 /** Create/edit one vacancy. Plain fields staff already know from the employer record. */
-import { useRef, useState } from "react"
-import { ChevronDownIcon } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { ChevronDownIcon, SparklesIcon } from "lucide-react"
 import { toast } from "sonner"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Button } from "@/components/ui/button"
@@ -11,8 +11,9 @@ import { DayInput } from "@/components/form/day-input"
 import { controlClass, textareaClass } from "@/components/ui/control"
 import { formatDate, today } from "@/lib/dates"
 import { useRecordsChanged } from "@/lib/query/records-changed"
-import { useAction } from "@/lib/use-action"
-import { deleteVacancyAction, saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
+import { readVacancy, type VacancyFields } from "@/lib/recruitment/read-vacancy"
+import { answerOf, useAction } from "@/lib/use-action"
+import { deleteVacancyAction, readVacancyAction, saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
 
 export type { VacancyFormValues } from "./vacancy-form-values"
 import { useVacancyLive } from "./vacancy-live"
@@ -159,6 +160,51 @@ export function VacancyForm({
     toast.dismiss("vacancy-validation")
   }
   const placeOf = (id: string) => employers.find((x) => x.id === id)?.location ?? ""
+
+  // The fields filled in from the pasted message.
+  const [filled, setFilled] = useState<string[]>([])
+  // What the form holds once a slow AI answer arrives.
+  const now = useRef(v)
+  useEffect(() => {
+    now.current = v
+  }, [v])
+  /** Fills only what is still empty. A place that only followed the employer gives way to the one in the message. */
+  function fillFrom(found: VacancyFields) {
+    const x = now.current
+    const patch: Partial<VacancyFormValues> = {}
+    const names: string[] = []
+    if (found.employerLeadId && !x.employerLeadId) {
+      patch.employerLeadId = found.employerLeadId
+      names.push("employer")
+    }
+    if (found.title && !x.title.trim()) {
+      patch.title = found.title
+      names.push("job title")
+    }
+    if (found.positions && x.positions === 1) {
+      patch.positions = found.positions
+      if (found.positions > 1) names.push("positions")
+    }
+    if (!x.location || x.location === placeOf(x.employerLeadId)) {
+      const location = found.location ?? (patch.employerLeadId && placeOf(patch.employerLeadId))
+      if (location && location !== x.location) {
+        patch.location = location
+        names.push("location")
+      }
+    }
+    if (!names.length) return
+    set(patch)
+    setFilled((all) => [...new Set([...all, ...names])])
+  }
+  async function readMessage(text: string) {
+    if (v.id || text.trim().length < 8) return
+    const found = readVacancy(text, fixedEmployer ? [] : employers)
+    fillFrom(found)
+    if (found.title || now.current.title.trim()) return
+    // The rules could not tell the job. The AI may; without it, or when it is busy, the title is typed as usual.
+    const more = await answerOf(async () => ({ ok: true as const, data: await readVacancyAction(text.slice(0, 4000)) }), 9_000)
+    if (more.ok && now.current.requirements === text) fillFrom(more.data)
+  }
   const positionsNote = positionsWarning(v.positions)
   return (
     <form
@@ -185,32 +231,57 @@ export function VacancyForm({
         })
       }}
     >
-      <label hidden={fixedEmployer} className={`${LABEL} sm:col-span-2`}>
-        <Name>Which employer is hiring?</Name>
-        <select
-          aria-label="Employer"
-          className={controlClass}
-          value={v.employerLeadId}
+      <label className={`${LABEL} sm:col-span-2`}>
+        <Name optional>What are they looking for?</Name>
+        <textarea
+          aria-label="Requirement details"
+          className={textareaClass}
+          rows={v.id ? 3 : 4}
+          value={v.requirements}
           onChange={(e) => {
-            const employerLeadId = e.target.value
-            // Usually the job is where the employer is; a place typed by hand is kept.
-            const follows = !v.id && (!v.location || v.location === placeOf(v.employerLeadId))
-            set({ employerLeadId, ...(follows ? { location: placeOf(employerLeadId) } : {}) })
+            const text = e.target.value
+            // A jump in length is a paste or a drop, not typing.
+            const pasted = text.length - v.requirements.length > 15
+            set({ requirements: text })
+            if (pasted) void readMessage(text)
           }}
-          required
-        >
-          <option value="">Choose employer</option>
-          {missingEmployer && <option value={v.employerLeadId}>{currentEmployerName ?? "Current employer"} (archived)</option>}
-          {employers.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-              {[x.contactPerson, x.location].filter(Boolean).length
-                ? ` (${[x.contactPerson, x.location].filter(Boolean).join(" · ")})`
-                : ""}
-            </option>
-          ))}
-        </select>
+          onBlur={() => !v.title.trim() && void readMessage(v.requirements)}
+          maxLength={4000}
+          placeholder={v.id ? "e.g. BSc Nursing, 2 years ICU experience, Malayalam speaking" : "Paste the employer's WhatsApp or e-mail message here, or type it"}
+        />
+        {filled.length ? (
+          <span role="status" className="flex items-start gap-1.5 text-caption text-primary">
+            <SparklesIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            Filled in from the message: {filled.join(", ")}. Check before you save.
+          </span>
+        ) : (
+          <span className="text-caption text-muted-foreground">
+            {v.id ? "Skills, experience and salary. Used to find good matches." : "The form fills itself from this, and it is used to find good matches."}
+          </span>
+        )}
       </label>
+      {!fixedEmployer && (
+        <div className={`${LABEL} sm:col-span-2`}>
+          <Name>Which employer is hiring?</Name>
+          <AppDropdown
+            aria-label="Employer"
+            value={v.employerLeadId}
+            placeholder="Choose employer"
+            onChange={(employerLeadId) => {
+              // Usually the job is where the employer is; a place typed by hand is kept.
+              const follows = !v.id && (!v.location || v.location === placeOf(v.employerLeadId))
+              set({ employerLeadId, ...(follows ? { location: placeOf(employerLeadId) } : {}) })
+            }}
+            options={[
+              ...(missingEmployer ? [{ value: v.employerLeadId, label: `${currentEmployerName ?? "Current employer"} (archived)` }] : []),
+              ...employers.map((x) => {
+                const more = [x.contactPerson, x.location].filter(Boolean).join(" · ")
+                return { value: x.id, label: more ? `${x.name} (${more})` : x.name }
+              }),
+            ]}
+          />
+        </div>
+      )}
       <label className={LABEL}>
         <Name>Job title</Name>
         <input
@@ -254,19 +325,6 @@ export function VacancyForm({
           maxLength={180}
           placeholder="e.g. Kochi"
         />
-      </label>
-      <label className={`${LABEL} sm:col-span-2`}>
-        <Name optional>What are they looking for?</Name>
-        <textarea
-          aria-label="Requirement details"
-          className={textareaClass}
-          rows={3}
-          value={v.requirements}
-          onChange={(e) => set({ requirements: e.target.value })}
-          maxLength={4000}
-          placeholder="e.g. BSc Nursing, 2 years ICU experience, Malayalam speaking"
-        />
-        <span className="text-caption text-muted-foreground">Skills, experience and salary. Used to suggest suitable candidates.</span>
       </label>
       <details ref={moreRef} className="group/more rounded-xl border border-border bg-muted/30 sm:col-span-2">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-2.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">

@@ -47,7 +47,7 @@ import { archiveLead, updateRecruitmentLead } from "../leads-actions"
 import type { VacancyFormValues } from "../vacancies/vacancy-form-values"
 import { employerDetailQuery, employerRecruitmentQuery, rowOfDetail, type EmployerDetail } from "./employer-detail"
 import { EmployerFields, type EmployerSuggestions } from "./employer-fields"
-import { EmployerVacancies } from "./employer-vacancies"
+import { EmployerJobs } from "@/components/recruitment/employer-jobs"
 
 export type ProfileTab = "overview" | "vacancies" | "history"
 export type EditFocus = "name" | "contactPerson"
@@ -308,14 +308,7 @@ export function EmployerProfile({
             {lead.archived ? (
               <p className="text-muted-foreground">Restore this employer to see its vacancies.</p>
             ) : (
-              <EmployerVacancies
-                employerId={id}
-                canEdit={editable}
-                canDelete={editable && canArchive}
-                onVacancy={(v) => onVacancy(row, v)}
-                onConnect={(v) => onConnect(row, v)}
-                onChanged={onChanged}
-              />
+              <EmployerJobs employer={lead} canEdit={editable} canDelete={editable && canArchive} onChanged={onChanged} />
             )}
           </TabsContent>
           <TabsContent value="history">

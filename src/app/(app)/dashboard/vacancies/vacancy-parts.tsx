@@ -1,12 +1,10 @@
 import { Badge } from "@/components/ui/badge"
-import { VACANCY_STATE_LABEL, type VacancyCandidate, type VacancyState, type VacancySuggestion } from "@/lib/recruitment/vacancy-view"
+import { VACANCY_STATE_LABEL, type VacancyCandidate, type VacancyState } from "@/lib/recruitment/vacancy-view"
 import type { VacancySummary } from "./vacancy-live-state"
 
 export type VacancyRow = VacancySummary & {
   employerArchived: boolean
   candidates: VacancyCandidate[]
-  /** Undefined for a vacancy just added: the page has not looked for them yet. */
-  suggestions?: VacancySuggestion[]
 }
 
 const LOOK: Record<VacancyState, { variant: "warning" | "secondary" | "success" | "muted"; dot: string }> = {
