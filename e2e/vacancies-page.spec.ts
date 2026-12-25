@@ -138,7 +138,8 @@ test("search, filter, edit, close and delete", async ({ page }) => {
   await expect(page.getByText("No vacancies here")).toBeVisible()
   await page.getByRole("link", { name: "Show all vacancies" }).click()
   await expect(row(page, NURSE)).toBeVisible()
-  await page.getByLabel("Filter by employer").selectOption({ label: EMPLOYER })
+  await page.getByLabel("Filter by employer").click()
+  await page.getByRole("option", { name: EMPLOYER }).click()
   await expect(page).toHaveURL(/employer=/)
   await expect(row(page, DRIVER)).toBeVisible()
 
