@@ -3,24 +3,13 @@
 import { useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import {
-  ArrowRightIcon,
-  Building2Icon,
-  CheckIcon,
-  ClockIcon,
-  EyeIcon,
-  LockIcon,
-  LockOpenIcon,
-  PencilIcon,
-  PlusIcon,
-  SearchIcon,
-  UserPlusIcon,
-} from "lucide-react"
+import { Building2Icon, EyeIcon, LockIcon, LockOpenIcon, PencilIcon, PlusIcon, SearchIcon } from "lucide-react"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { EmptyState } from "@/components/empty-state"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
 import { FilterButton } from "@/components/records/filter-button"
 import { JobDialog } from "@/components/recruitment/job-dialog"
+import { NextStepButton } from "@/components/records/next-step-button"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { controlClass } from "@/components/ui/control"
@@ -375,7 +364,6 @@ export function VacancyItem({
   const next = nextStep(row, row.candidates, today)
   const isOpen = row.status === "open"
   const active = inProgress(counts)
-  const Icon = next.waiting ? ClockIcon : next.kind === "share" ? UserPlusIcon : next.kind === "close" ? CheckIcon : ArrowRightIcon
   return (
     <li
       className={cn(
@@ -413,21 +401,14 @@ export function VacancyItem({
             {row.employerArchived ? "Employer archived" : row.closedDate ? `Closed on ${formatDate(row.closedDate)}` : next.text}
           </span>
         ) : canEdit ? (
-          <button
-            type="button"
+          <NextStepButton
+            text={pending ? "Saving…" : next.text}
+            name={row.title}
+            waiting={next.waiting}
             disabled={pending}
             onClick={() => (next.kind === "close" ? void change() : onOpen(row))}
-            className={cn(
-              ABOVE,
-              LINK,
-              "inline-flex max-w-full cursor-pointer items-center gap-2 text-left font-medium underline-offset-4 hover:underline disabled:opacity-60",
-              "max-lg:min-h-11 max-lg:w-full max-lg:rounded-lg max-lg:border max-lg:border-border max-lg:bg-card max-lg:px-3.5 max-lg:py-2",
-              next.waiting ? "text-muted-foreground" : "text-primary",
-            )}
-          >
-            <Icon aria-hidden className="size-4 shrink-0" />
-            <span className="line-clamp-2 [overflow-wrap:anywhere]">{pending ? "Saving…" : next.text}</span>
-          </button>
+            className={cn("max-lg:min-h-11 max-lg:w-full", next.waiting && "lg:-ms-2.5")}
+          />
         ) : (
           <span className="line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">{next.text}</span>
         )}

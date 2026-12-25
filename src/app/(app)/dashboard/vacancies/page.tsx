@@ -98,7 +98,8 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           title="Vacancies"
           subtitle="Jobs your employers want to fill, and what to do next for each one."
           chips={<VacancyCounts />}
-          action={canEdit && !data.schemaMissing && <AddVacancyButton />}
+          tools={canEdit && !data.schemaMissing && <AddVacancyButton />}
+          className="py-4 sm:py-4 lg:py-4"
         />
         {data.schemaMissing ? (
           <SetupPendingCard

@@ -3,7 +3,6 @@
 import Link from "next/link"
 import { Button } from "@ui-sdk/react/button"
 import {
-  ArrowRightIcon,
   CalendarClockIcon,
   CalendarPlusIcon,
   EyeIcon,
@@ -20,6 +19,7 @@ import { LiveSearchInput } from "@/components/business-development/live-search-i
 import { EmptyState } from "@/components/empty-state"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
 import { FilterButton } from "@/components/records/filter-button"
+import { NextStepButton } from "@/components/records/next-step-button"
 import { RecordAvatar } from "@/components/records/record-parts"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { StageBadge, stagePill } from "@/components/sdk/stage-badge"
@@ -291,20 +291,14 @@ function NextCell({ row, due, step, run }: { row: LeadRow; due: boolean; step: R
   if (step.kind === "none" || !run) return <span className="text-muted-foreground">{step.text}</span>
   return (
     <>
-      <Button
-        aria-label={`${step.text}: ${row.name}`}
+      <NextStepButton
+        text={step.text}
+        name={row.name}
+        waiting={step.waiting}
+        late={due}
         onClick={run}
-        className={cn(
-          ABOVE,
-          buttonVariants({ size: "sm", variant: step.waiting ? "ghost" : "outline" }),
-          "max-w-full justify-between @max-4xl:h-10 @max-4xl:w-full",
-          step.waiting && "text-muted-foreground @4xl:-ms-2.5",
-          due && "text-destructive",
-        )}
-      >
-        <span className="truncate">{step.text}</span>
-        {!step.waiting && <ArrowRightIcon />}
-      </Button>
+        className={cn("@max-4xl:min-h-10 @max-4xl:w-full", step.waiting && "@4xl:-ms-2.5")}
+      />
       {step.kind !== "follow-up" && row.nextFollowUp && (
         <p className="mt-0.5 text-caption text-muted-foreground">Follow-up {formatDate(row.nextFollowUp)}</p>
       )}
