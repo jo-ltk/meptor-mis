@@ -452,7 +452,7 @@ test("UI lifecycle: C01 full walk to Joined, C02 to Interview, C03 to Rejected, 
       timings.push(Date.now() - t0)
     }
     await page.goto(`/dashboard/candidates?scope=all&lead=${ids[code]}`)
-    await expect(page.getByRole("dialog").getByText("Stage history")).toBeVisible()
+    await expect(page.getByRole("dialog").getByRole("tab", { name: "History" })).toBeVisible()
     await shot(page, `30-ui-lifecycle-${code}`)
     const [l] =
       await db`select s.label stage, l.non_conversion_reason reason from leads l join stage_definitions s on s.id = l.stage_id where l.id = ${ids[code]}`

@@ -15,7 +15,7 @@ test.describe("3. Popups & 4. Forms", () => {
 
     for (const item of popupPages) {
       await page.goto(item.path, { waitUntil: "networkidle" })
-      const firstRow = page.locator("tbody tr").first()
+      const firstRow = page.getByRole("list", { name: / list$/ }).getByRole("listitem").first().getByRole("button").first()
       const rowCount = await firstRow.count()
       if (rowCount === 0) {
         console.log(`[POPUP_SKIP] No rows found on ${item.path}`)

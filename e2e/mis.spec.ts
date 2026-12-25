@@ -287,24 +287,20 @@ test("Recruitment CRUD persists and records edits for candidates, employers, HR 
     await waitForHydration(page, 'input[name="name"]')
     const record = `${name} ${stamp}`
     await page.locator('input[name="name"]').fill(record)
-    // The employer form starts at the first stage; the HR service form asks for it.
-    for (const label of type === "employer" ? ["Lead source"] : ["Source", "Stage"]) {
-      await page.getByRole("combobox", { name: label }).click()
-      await page.keyboard.press("ArrowDown")
-      await page.keyboard.press("Enter")
-    }
+    await page.getByRole("combobox", { name: "Lead source" }).click()
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("Enter")
     if (type === "employer") await page.getByLabel("Positions required").fill("3")
-    else await page.getByLabel("Service type").fill("Payroll advisory")
-    await page.getByRole("button", { name: type === "employer" ? "Save employer" : "Save record" }).click()
+    else await page.getByLabel("What do they need?").fill("Payroll advisory")
+    await page.getByRole("button", { name: type === "employer" ? "Save employer" : "Save enquiry" }).click()
     const path = type === "employer" ? "employers" : "hr-services"
     await page.waitForURL(new RegExp(`/${path}\\?scope=all&lead=`), { waitUntil: "commit" })
     await expect(page.getByRole("heading", { name: record })).toBeVisible()
-    if (type === "employer") await page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }).click()
-    else await page.getByText("Edit this record").click()
+    await page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }).click()
     await page.getByRole("dialog").locator('input[name="name"]').fill(`${record} Updated`)
     await page.getByRole("button", { name: "Save changes" }).click()
-    await expect(page.getByText(type === "employer" ? "Changes saved." : "Record updated.")).toBeVisible()
-    if (type === "employer") await page.keyboard.press("Escape")
+    await expect(page.getByText("Changes saved.")).toBeVisible()
+    await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog")).toBeHidden()
     await expect(page.getByRole("button", { name: `${record} Updated`, exact: true })).toBeVisible()
   }
@@ -431,7 +427,7 @@ test("AI assistant: floating button, database answers, record and report links",
   await card.getByRole("link", { name: /View complete candidate record/ }).click()
   await expect(page).toHaveURL(/\/candidates\?lead=[0-9a-f-]{36}$/)
   await expect(page.getByRole("heading", { name: "Asha (E2E)" })).toBeVisible()
-  await expect(page.getByRole("dialog").getByText("Stage history")).toBeVisible()
+  await expect(page.getByRole("dialog").getByRole("tab", { name: "History" })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(page).toHaveURL(/\/candidates$/)
 
