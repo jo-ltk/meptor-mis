@@ -38,8 +38,8 @@ The production site is [meptor-mis.vercel.app](https://meptor-mis.vercel.app).
 | Overview             | Dashboard           | A quick summary of recruitment enquiries, conversions, income and targets. |
 | Overview             | Weekly MIS          | The weekly report for recruitment and Business Development.                |
 | Overview             | Monthly MIS         | The monthly, quarter-to-date and financial-year-to-date report.            |
-| Recruitment          | Candidate leads     | Find candidates, move their stage, plan follow-ups and share CVs.          |
-| Recruitment          | Employer leads      | See who is hiring, whom to call, open roles and the next follow-up.        |
+| Recruitment          | Candidates          | Find candidates, move their stage, plan follow-ups and share CVs.          |
+| Recruitment          | Employers           | See who is hiring, whom to call, open roles and the next follow-up.        |
 | HR Services          | Other HR services   | Enquiries for payroll, HR consultancy, compliance and other services.      |
 | Business Development | BD dashboard        | Current BD pipeline and financial summary.                                 |
 | Business Development | Companies           | Company directory and company records.                                     |
@@ -99,7 +99,7 @@ Ask your administrator which training environment to use. Then:
 2. Choose the sample `.xlsx` file.
 3. Look at the result: three new candidates. Nothing is saved yet.
 4. Press **Add 3 candidates**.
-5. Open **Candidate leads**. You should find the three sample records in the list.
+5. Open **Candidates**. You should find the three sample records in the list.
 
 If you upload the same sample again, the app recognises the three people and adds nobody twice.
 
@@ -160,42 +160,42 @@ original file or rows that need fixing, and resume an interrupted import.
 
 ## 6. Recruitment pages
 
-### Candidate leads
+### Candidates
 
 The page lists every candidate with phone number, applied position, current stage, assigned person and
-next follow-up.
+**next step**: the one thing to do now. Select it to do it.
 
 - **Find someone:** type a name, part of a phone number, a position or a place. Use **Follow-up due**,
-  **Active**, **Joined** and **Closed**, or filter by stage and assigned person.
+  **Active**, **Joined** and **Closed**, or **Filter** for stage, assigned person and order.
 - **Move the stage:** choose the new stage in the list, check the date and save.
-- **Follow up:** select the date to complete or move it. A dash (—) means nothing is planned; select it to plan one.
-- **See everything:** select the name. **Overview** has the details, **CVs & vacancies** the matching
-  vacancies and CVs shared, and **History** every stage change.
+- **Follow up:** when a follow-up is due it is the next step. To plan or move one, use the **...** menu.
+- **See everything:** select the name. **Overview** has the details, **Jobs** the CVs shared and
+  the vacancies that suit them, and **History** every stage change.
 - **Change details:** open the candidate and select **Edit**. An administrator can archive from the
   **...** menu there.
 
 **Add candidate** needs only a name, source and stage. The rest is under **More details** and
-**Important dates**. A CV can fill in the form; the CV file itself is not kept. If a possible match is
+**Important dates**. A CV can fill in the form: choose it there, or drop
+it anywhere on the Candidates page. The CV file itself is not kept. If a possible match is
 found by phone or email, check it before confirming a separate record.
 
 **More -> Statistics** has the enquiry totals, source comparison, charts and stage table for a period.
 **More** also has the Excel import and export.
 
-### Employer leads
+### Employers
 
 The page lists every employer with its contact person, what it is hiring for, current stage, assigned
-person and next follow-up.
+person and **next step**.
 
 - **Find an employer:** type a company, contact, part of a phone number, a role or a place. Use
-  **Follow-up due**, **Hiring now**, **Active**, **Placed** and **Closed**, or filter by stage and person.
+  **Follow-up due**, **Hiring now**, **Active**, **Placed** and **Closed**, or **Filter**.
 - **Move the stage:** select the stage in the list, choose the new one and save.
-- **Follow up:** select **Plan follow-up**, or the date already planned. Write down what you talked
+- **Follow up:** select **Plan follow-up** in the **...** menu, or the next step when one is due. Write down what you talked
   about; it is kept in the employer's history with the date and your name.
 - **Add a role:** select **Add vacancy** in the list, or open the employer and use **Vacancies**.
-- **Connect a candidate:** open the employer and select **Connect candidate**. This records that the CV
-  was shared; nothing is sent automatically.
-- **See everything:** select the name. **Overview** has the details, **Vacancies** the roles and connected
-  candidates, and **History** conversations, stage changes, vacancies and shared CVs.
+- **Share a CV:** open the employer, choose **Vacancies** and select the job. Its hiring board opens (see below).
+- **See everything:** select the name. **Overview** has the details, **Vacancies** the roles and shared
+  CVs, and **History** conversations, stage changes, vacancies and shared CVs.
 - **Change details:** open the employer and select **Edit**. An administrator can archive from the
   **...** menu there.
 
@@ -217,20 +217,20 @@ a record by hand, or a name in the list to see its details and history.
 **Recruitment -> Vacancies** lists the jobs your employers want to fill. Each line shows the status, how
 many positions are filled and the **next step**; select the next step to do it.
 
-- **Add a vacancy:** select **Add vacancy**, choose the employer and type the job title. What the employer
-  is looking for (skills, experience, salary) is optional, but gives better candidate suggestions.
-- **Find a vacancy:** type a job, employer or place, or choose an employer. Use **Open**,
+- **Add a vacancy:** select **Add vacancy** and paste the employer's message. The employer, job title, positions
+  and location are filled in where the message names them; check them and save. Typing them works too.
+- **Find a vacancy:** type a job, employer or place, or use **Filter** for one employer. Use **Open**,
   **Needs candidates** (nobody in progress), **Closed** and **All**.
-- **Share a CV:** open the vacancy. **Suitable candidates** are matched on job role, skills and location;
-  select **Share CV** next to one, or **Share a CV** to choose anyone else. This only records it: nothing
-  is sent automatically.
-- **Follow a candidate:** select **Update** next to the name and record how far they are, the interview
-  date, the result (shortlisted, rejected, selected, joined, withdrawn) and a note.
+- **Share a CV:** open the vacancy. Its hiring board shows **Good matches**, found by job role, skills and
+  location. Select **Share CV** on a card or drag it to **CV shared**. Use **Find a candidate** for anyone else.
+  This only records it: nothing is sent automatically.
+- **Follow a candidate:** use the button on the card, or drag it: **CV shared -> Interview -> Selected -> Joined**.
+  The card's **...** menu has the interview date, a note, **Not selected** and **Candidate withdrew**.
 - **Close or reopen:** use the button in the vacancy or the **...** menu in the list. When every position is
   filled, closing is the next step. An administrator can delete a closed vacancy with **Delete vacancy**;
   one that CVs were shared for is kept.
 
-The same can be done from a candidate (**CVs & vacancies**) or an employer (**Vacancies**). The same
+The same can be done from a candidate (**Jobs**) or an employer (**Vacancies**). The same
 candidate can have a different result with each employer.
 
 ### Recruitment stage names

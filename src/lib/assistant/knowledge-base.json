@@ -135,10 +135,10 @@
         "How to create a new candidate lead?",
         "Add a job seeker"
       ],
-      "answer": "**To add one candidate (Administrator or MIS Manager):**\n\n1. Open **Recruitment → Candidate leads**.\n2. Click **Add candidate**.\n3. Fill in **Candidate name**, **Lead source** and **Current stage**. **Phone**, **Applied position** and **Assigned to** are optional but useful.\n4. Open **More details** for email, location, next follow-up, enquiry date and notes, or **Important dates** for interview and joining dates.\n5. Click **Save candidate**. The new candidate opens in the list.\n\n**Good to know:**\n- You can drop in a CV and let it fill the form. The CV file itself is not kept.\n- To add many candidates at once, use an Excel import instead.\n- Sources and stages come from **Administration → Settings**.",
+      "answer": "**To add one candidate (Administrator or MIS Manager):**\n\n1. Open **Recruitment → Candidates**.\n2. Click **Add candidate**.\n3. Fill in **Candidate name**, **Lead source** and **Current stage**. **Phone**, **Applied position** and **Assigned to** are optional but useful.\n4. Open **More details** for email, location, next follow-up, enquiry date and notes, or **Important dates** for interview and joining dates.\n5. Click **Save candidate**. The new candidate opens in the list.\n\n**Good to know:**\n- You can drop in a CV and let it fill the form. The CV file itself is not kept.\n- To add many candidates at once, use an Excel import instead.\n- Sources and stages come from **Administration → Settings**.",
       "links": [
         { "label": "Add a candidate", "href": "/dashboard/candidates/new" },
-        { "label": "Candidate leads", "href": "/dashboard/candidates" }
+        { "label": "Candidates", "href": "/dashboard/candidates" }
       ],
       "permission": "imports:manage"
     },
@@ -161,10 +161,10 @@
         "How can I add an HR service enquiry?",
         "Where do I enter a new employer?"
       ],
-      "answer": "**To add an employer (Administrator or MIS Manager):**\n\n1. Open **Recruitment → Employer leads** and click **Add employer**.\n2. Fill in **Company name** and **Lead source**. Contact person, phone, email, industry and location are optional but useful.\n3. Type the **Role needed** and it is saved as an open vacancy too.\n4. Open **More details** for the stage, next follow-up, fees and notes, or **Important dates** for proposal, agreement and joining.\n5. Click **Save employer**.\n\n**HR service:** open **Other HR services** and click **Add HR service**.\n\nTo add many at once, use **Data → Excel imports**. If you mean a Business Development client, use **Business Development → Companies → Add company** instead.",
+      "answer": "**To add an employer (Administrator or MIS Manager):**\n\n1. Open **Recruitment → Employers** and click **Add employer**.\n2. Fill in **Company name** and **Lead source**. Contact person, phone, email, industry and location are optional but useful.\n3. Type the **Role needed** and it is saved as an open vacancy too.\n4. Open **More details** for the stage, next follow-up, fees and notes, or **Important dates** for proposal, agreement and joining.\n5. Click **Save employer**.\n\n**HR service:** open **Other HR services** and click **Add HR service**.\n\nTo add many at once, use **Data → Excel imports**. If you mean a Business Development client, use **Business Development → Companies → Add company** instead.",
       "links": [
         { "label": "Excel imports", "href": "/dashboard/imports" },
-        { "label": "Employer leads", "href": "/dashboard/employers" }
+        { "label": "Employers", "href": "/dashboard/employers" }
       ],
       "permission": "imports:manage"
     },
@@ -193,6 +193,33 @@
       "links": [{ "label": "Excel imports", "href": "/dashboard/imports" }]
     },
     {
+      "id": "share-cv",
+      "title": "Share a CV and move a candidate to joining",
+      "category": "Recruitment",
+      "keywords": [
+        "share cv",
+        "assign candidate",
+        "connect candidate",
+        "vacancy",
+        "hiring board",
+        "interview",
+        "selected",
+        "joined",
+        "match candidate"
+      ],
+      "questions": [
+        "How do I share a CV with an employer?",
+        "How to assign a candidate to a vacancy?",
+        "How do I record an interview or joining?",
+        "How to add a vacancy?"
+      ],
+      "answer": "**From a vacancy (Administrator or MIS Manager):**\n\n1. Open **Recruitment → Vacancies** and click the job. To add one, click **Add vacancy** and paste the employer's message; the form fills itself in, then check it and save.\n2. **Good matches** are found for you. Click **Share CV** on a card, or drag the card to **CV shared**. For anyone else, type a name in **Find a candidate**.\n3. Use the button on the card to move them on: **Interview**, **Selected**, **Joined**. The **...** menu has the interview date, notes, not selected and withdrawn.\n\n**From a candidate:** open the candidate, choose **Jobs** and click **Share CV** next to a job.\n\nSharing is only recorded here. Nothing is sent to the employer automatically.",
+      "links": [
+        { "label": "Vacancies", "href": "/dashboard/vacancies" },
+        { "label": "Candidates", "href": "/dashboard/candidates" }
+      ]
+    },
+    {
       "id": "find-lead",
       "title": "Find and view a lead",
       "category": "Recruitment",
@@ -212,10 +239,10 @@
         "Where can I see stage history?",
         "How to filter leads by source?"
       ],
-      "answer": "**Candidates:** open **Recruitment → Candidate leads** and type a name, phone number (or part of one), position, place or person in the search box. Use the buttons above the list (**Follow-up due**, **Active**, **Joined**, **Closed**) or filter by stage and assigned person. Click a name to see the details, **CVs & vacancies** and **History**. Totals and charts are under **More → Statistics**.\n\n**Employers:** open **Recruitment → Employer leads** and search the same way, also by contact person or role. **Hiring now** shows employers with open vacancies. Click a name for the details, **Vacancies** and **History**.\n\n**HR services:** open **Other HR services**, choose **Enquired in period** or **All**, then search.\n\nTip: you can also ask me, e.g. \"Find John Mathew\".",
+      "answer": "**Candidates:** open **Recruitment → Candidates** and type a name, phone number (or part of one), position, place or person in the search box. Use the buttons above the list (**Follow-up due**, **Active**, **Joined**, **Closed**) or **Filter** for stage and assigned person. The button under **Next step** does the next thing for that person. Click a name to see the details, **Jobs** and **History**. Totals and charts are under **More → Statistics**.\n\n**Employers:** open **Recruitment → Employers** and search the same way, also by contact person or role. **Hiring now** shows employers with open vacancies. Click a name for the details, **Vacancies** and **History**.\n\n**HR services:** open **Other HR services**, choose **Enquired in period** or **All**, then search.\n\nTip: you can also ask me, e.g. \"Find John Mathew\".",
       "links": [
-        { "label": "Candidate leads", "href": "/dashboard/candidates" },
-        { "label": "Employer leads", "href": "/dashboard/employers" },
+        { "label": "Candidates", "href": "/dashboard/candidates" },
+        { "label": "Employers", "href": "/dashboard/employers" },
         { "label": "Other HR services", "href": "/dashboard/hr-services" }
       ]
     },
@@ -691,14 +718,33 @@
       ],
       "questions": ["What are lead stages?", "How is conversion calculated?", "What does observed between imports mean?"],
       "answer": "Every lead has a **current stage** (for candidates, e.g. Interview or Joined). Stages are typed as **In progress**, **Won** (final), **Lost / not converted** or **On hold**, and are set up in Administration → Settings → Stages.\n\nThe **Stage-wise counts and conversion** table counts how many leads reached each stage in the period.\n\n**Stage history** badges:\n- **Confirmed history** – the date came from the file.\n- **Observed between imports** – the stage changed between two uploads, so the exact day is estimated.\n- **Baseline snapshot** – the stage when the lead was first imported.",
-      "links": [{ "label": "Candidate leads", "href": "/dashboard/candidates" }]
+      "links": [{ "label": "Candidates", "href": "/dashboard/candidates" }]
     },
     {
       "id": "assistant",
       "title": "Using the Meptor AI Assistant",
       "category": "Using the app",
-      "keywords": ["assistant", "ai", "chatbot", "what can you do", "how to use assistant", "offline", "help guide", "turn on ai", "enable ai", "switch on ai", "ai not working", "ai switched off"],
-      "questions": ["What can the AI assistant do?", "How do I use the assistant?", "Does the assistant work offline?", "How do I turn on the AI assistant?", "Why is the AI assistant not switched on?"],
+      "keywords": [
+        "assistant",
+        "ai",
+        "chatbot",
+        "what can you do",
+        "how to use assistant",
+        "offline",
+        "help guide",
+        "turn on ai",
+        "enable ai",
+        "switch on ai",
+        "ai not working",
+        "ai switched off"
+      ],
+      "questions": [
+        "What can the AI assistant do?",
+        "How do I use the assistant?",
+        "Does the assistant work offline?",
+        "How do I turn on the AI assistant?",
+        "Why is the AI assistant not switched on?"
+      ],
       "answer": "Click the round chat button at the bottom-right of any page to open me.\n\n- **Look up data:** \"Find John Mathew\", \"Candidates in interview stage\", \"How many candidates joined this month?\", \"Show this month's collected income\", \"Show the weekly MIS\".\n- **How-to help:** \"How do I add a user?\", \"How do I import Excel?\" – these come from the built-in help guide and work even when the AI models are offline.\n- **General questions:** anything else is answered by the AI models when they are available.\n\nI only read data – I never change it. Use **New conversation** to start again; Enter sends, Shift+Enter adds a line.\n\n**Turning the AI on:** an organisation owner or administrator goes to **Settings → AI assistant** and flips the **AI assistant for this organisation** switch on. Until then I answer from the built-in guide and keyword search only, and no chat data leaves Meptor.",
       "links": [{ "label": "Settings", "href": "/dashboard/admin/settings" }]
     }
