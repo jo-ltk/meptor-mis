@@ -820,7 +820,6 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
         name: s.leads.name,
         contactPerson: s.leads.contactPerson,
         location: s.leads.location,
-        positionsRequired: s.leads.positionsRequired,
       })
       .from(s.leads)
       .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
@@ -836,7 +835,6 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
       name: s.leads.name,
       contactPerson: s.leads.contactPerson,
       location: s.leads.location,
-      positionsRequired: s.leads.positionsRequired,
     })
     .from(s.leads)
     .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
@@ -854,12 +852,13 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
       and(eq(s.candidateSubmissions.organisationId, organisationId), isNull(candidateLead.archivedAt), isNull(employerLead.archivedAt)),
     )
     .orderBy(desc(s.candidateSubmissions.sharedDate))
+  const byVacancy = Map.groupBy(submissions, (x) => x.vacancyId)
   return {
     employers,
     vacancies: vacancies.map((v) => ({
       ...v,
       updatedAt: v.updatedAt.toISOString(),
-      submissions: submissions.filter((x) => x.vacancyId === v.id).map((x) => ({ ...x, updatedAt: x.updatedAt.toISOString() })),
+      submissions: (byVacancy.get(v.id) ?? []).map((x) => ({ ...x, updatedAt: x.updatedAt.toISOString() })),
     })),
     schemaMissing: false,
     schemaStatus,

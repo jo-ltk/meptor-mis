@@ -5,6 +5,9 @@
 import { formatDate } from "@/lib/dates"
 import { SUBMISSION_OUTCOME_LABEL, SUBMISSION_STAGE_LABEL, type SubmissionOutcome, type SubmissionStage } from "@/lib/domain"
 
+/** Vacancies sent to the page at a time; "Show more" asks for the next ones (`?show=`). */
+export const VACANCY_PAGE = 30
+
 export const VACANCY_VIEWS = ["open", "needs", "closed", "all"] as const
 export type VacancyView = (typeof VACANCY_VIEWS)[number]
 export const VACANCY_VIEW_LABEL: Record<VacancyView, string> = {

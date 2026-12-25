@@ -10,7 +10,7 @@ import { organisationPageData } from "@/lib/organisation-context"
 import { can } from "@/lib/permissions"
 import { first, type SearchParams } from "@/lib/period"
 import { vacanciesPageData } from "@/lib/recruitment/service"
-import { inView, stepCounts, VACANCY_VIEWS, vacancyState, type VacancyView } from "@/lib/recruitment/vacancy-view"
+import { inView, stepCounts, VACANCY_PAGE, VACANCY_VIEWS, vacancyState, type VacancyView } from "@/lib/recruitment/vacancy-view"
 import { requireModulePage, requirePage } from "@/lib/session"
 import { AddVacancyButton, VacancyList } from "./vacancy-list"
 import { VacancyCounts, VacancyLive } from "./vacancy-live"
@@ -112,7 +112,8 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           />
         ) : (
           <VacancyList
-            rows={shown.map(row)}
+            rows={shown.slice(0, Math.max(VACANCY_PAGE, Number(first(sp.show)) || 0)).map(row)}
+            total={shown.length}
             focus={focus}
             focusRow={focused ? row(focused) : null}
             figures={Object.fromEntries(scoped.filter((v) => v.submissions.length).map((v) => [v.id, stepCounts(v.submissions)]))}

@@ -1,14 +1,14 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Building2Icon, EyeIcon, LockIcon, LockOpenIcon, PencilIcon, PlusIcon, SearchIcon } from "lucide-react"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { EmptyState } from "@/components/empty-state"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
+import { useNavigationPending } from "@/components/navigation-progress"
 import { FilterButton } from "@/components/records/filter-button"
-import { JobDialog } from "@/components/recruitment/job-dialog"
 import { NextStepButton } from "@/components/records/next-step-button"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -22,6 +22,7 @@ import {
   mergeCandidates,
   nextStep,
   stepCounts,
+  VACANCY_PAGE,
   VACANCY_VIEW_LABEL,
   VACANCY_VIEWS,
   vacancyState,
@@ -37,8 +38,10 @@ import { useVacancyStatus } from "./vacancy-forms"
 import { useVacancyLive } from "./vacancy-live"
 import { FilledBar, VacancyStatePill, type VacancyRow } from "./vacancy-parts"
 
+const loadJob = () => import("@/components/recruitment/job-dialog")
+const JobDialog = lazy(() => loadJob().then((m) => ({ default: m.JobDialog })))
+
 const PATH = "/dashboard/vacancies"
-const PAGE = 30
 const COLUMNS = "lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.5fr)_2.5rem] lg:items-center lg:gap-5"
 /** Controls on a row sit above the title's press area, which covers the whole row. */
 const ABOVE = "relative z-10"
@@ -49,6 +52,7 @@ type Editing = "add" | VacancyRow
 
 export function VacancyList({
   rows: served,
+  total = served.length,
   focus,
   focusRow,
   figures,
@@ -64,8 +68,10 @@ export function VacancyList({
   canEdit,
   canDelete,
 }: {
-  /** The vacancies of this view, search and employer. */
+  /** The first vacancies of this view, search and employer. */
   rows: VacancyRow[]
+  /** How many there are in all. */
+  total?: number
   /** From the address: "add", or the id of the vacancy to open. */
   focus?: string
   /** The vacancy to open, which this view may not list. */
@@ -95,7 +101,10 @@ export function VacancyList({
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
   const [typed, setTyped] = useState(search)
   const [seenSearch, setSeenSearch] = useState(search)
-  const [limit, setLimit] = useState(PAGE)
+  const [loadingMore, startMore] = useTransition()
+  useNavigationPending(loadingMore)
+  // After the page itself, so that the first vacancy opens at once.
+  useEffect(() => void loadJob(), [])
 
   // `?add=1` from "+ New", `?vacancy=<id>` from other pages.
   if (focus !== seenFocus) {
@@ -180,7 +189,12 @@ export function VacancyList({
   }
   const filtered = !!(search || employerId)
   const empty = emptyText !== null && !rows.length && !added.length
-  const more = rows.length - limit
+  const more = waiting ? 0 : total - served.length
+  function showMore() {
+    const url = new URL(window.location.href)
+    url.searchParams.set("show", String(served.length + VACANCY_PAGE))
+    startMore(() => router.replace(`${url.pathname}${url.search}`, { scroll: false }))
+  }
 
   return (
     <section aria-label="Vacancies" className="rounded-2xl border border-border bg-card shadow-card">
@@ -253,15 +267,15 @@ export function VacancyList({
               <span>Next step</span>
             </div>
             <ul aria-label="Vacancy list" className={cn("divide-y divide-border transition-opacity", waiting && "opacity-60")}>
-              {rows.slice(0, limit).map((r) => (
+              {rows.map((r) => (
                 <VacancyItem key={r.id} row={r} today={today} canEdit={canEdit && !r.employerArchived} onOpen={open} onEdit={setEditing} />
               ))}
             </ul>
             {more > 0 && (
               <div className="flex flex-wrap items-center justify-center gap-3 border-t border-border p-4 text-body-sm text-muted-foreground">
-                Showing {formatInt(limit)} of {formatInt(rows.length)}
-                <Button size="sm" variant="outline" onClick={() => setLimit((n) => n + PAGE)}>
-                  Show {formatInt(Math.min(PAGE, more))} more
+                Showing {formatInt(rows.length)} of {formatInt(rows.length + more)}
+                <Button size="sm" variant="outline" aria-busy={loadingMore || undefined} onClick={showMore}>
+                  Show {formatInt(Math.min(VACANCY_PAGE, more))} more
                 </Button>
               </div>
             )}
@@ -298,22 +312,24 @@ export function VacancyList({
       </div>
 
       {opened && (
-        <JobDialog
-          key={opened.id}
-          row={find(opened.id, opened.row)}
-          open={!editing}
-          today={today}
-          canEdit={canEdit}
-          canDelete={canDelete}
-          onClose={closeProfile}
-          onEdit={() => setEditing(find(opened.id, opened.row))}
-          onSaved={(share) => shareSaved(opened.id, share)}
-          onDeleted={() => {
-            closeProfile()
-            // The row that focus would return to is gone.
-            requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }))
-          }}
-        />
+        <Suspense fallback={null}>
+          <JobDialog
+            key={opened.id}
+            row={find(opened.id, opened.row)}
+            open={!editing}
+            today={today}
+            canEdit={canEdit}
+            canDelete={canDelete}
+            onClose={closeProfile}
+            onEdit={() => setEditing(find(opened.id, opened.row))}
+            onSaved={(share) => shareSaved(opened.id, share)}
+            onDeleted={() => {
+              closeProfile()
+              // The row that focus would return to is gone.
+              requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }))
+            }}
+          />
+        </Suspense>
       )}
       {editing && (
         <VacancyEditor
