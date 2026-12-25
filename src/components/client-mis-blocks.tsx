@@ -49,7 +49,7 @@ export function ComparisonBlock({
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <Table>
+        <Table stack>
           <TableHeader>
             <TableRow>
               <TableHead>Measure</TableHead>
@@ -99,7 +99,7 @@ function PlatformSection({ p, previousLabel }: { p: PaidPlatform; previousLabel:
           {p.types.map((t) => (
             <div key={t.type}>
               <h3 className="mb-1 text-label font-semibold">{t.label}</h3>
-              <Table>
+              <Table stack>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Stage</TableHead>
@@ -171,7 +171,7 @@ export function PaidAdsBlock({
           )}
         </CardHeader>
         <CardContent>
-          <Table>
+          <Table stack>
             <TableHeader>
               <TableRow>
                 <TableHead>Platform</TableHead>
@@ -258,7 +258,7 @@ export function EmployerHrBlock({ employers, hr }: { employers: ClientBlocks["em
             <Counts rows={hr.followUpStatus} />
           </div>
           {hr.followUps.length > 0 && (
-            <Table>
+            <Table stack>
               <TableHeader>
                 <TableRow>
                   <TableHead>Employer</TableHead>
@@ -303,7 +303,7 @@ export function ShortfallBlock({ targets }: { targets: ClientBlocks["targets"] }
       </CardHeader>
       <CardContent>
         {rows.length ? (
-          <Table>
+          <Table stack>
             <TableHeader>
               <TableRow>
                 <TableHead>Period</TableHead>
@@ -353,7 +353,7 @@ export function ConsultantBlock({ consultants }: { consultants: ClientBlocks["co
       </CardHeader>
       <CardContent className="space-y-4">
         {consultants.length ? (
-          <Table>
+          <Table stack>
             <TableHeader>
               <TableRow>
                 <TableHead>Consultant</TableHead>

@@ -118,6 +118,8 @@ const ICON_BUTTON = buttonVariants({
   size: "icon-sm",
   className: "size-9 shrink-0 text-muted-foreground hover:text-foreground",
 })
+/** The round buttons look 36px and take a 44px thumb on phones. */
+const THUMB = "relative max-sm:after:absolute max-sm:after:-inset-1 max-sm:after:content-['']"
 
 function iconFor(name: string): LucideIcon {
   return ICONS[name] ?? LayoutDashboardIcon
@@ -314,7 +316,12 @@ export function AppNavbar({
       {/* Solid, in the theme's card colour: the page scrolls under this bar and showed through the glass it used to be. */}
       <FrostedCard blur={0} rim={{ alpha: 0 }} className="bg-card bg-linear-to-b from-white/50 to-transparent dark:bg-card dark:from-white/10 flex h-14 min-w-0 items-center gap-1 rounded-none px-2 min-[22.5rem]:gap-1.5 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5">
         <div className="flex min-w-0 items-center gap-1 min-[22.5rem]:gap-1.5 sm:shrink-0 sm:gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
-          <HeroMenuButton className="size-9 border-0 bg-transparent text-muted-foreground hover:text-foreground max-sm:bg-muted max-sm:text-foreground" />
+          <HeroMenuButton
+            className={cn(
+              THUMB,
+              "size-9 border-0 bg-transparent text-muted-foreground hover:text-foreground max-sm:bg-muted max-sm:text-foreground",
+            )}
+          />
           {brand ? <div className="flex min-w-0 items-center sm:shrink-0 lg:hidden">{brand}</div> : <Logo />}
           <Breadcrumb />
         </div>
@@ -501,6 +508,7 @@ function SearchPalette({
         aria-label="Search and quick actions"
         className={cn(
           "inline-flex h-9 shrink-0 items-center gap-2 rounded-full text-sm text-muted-foreground transition-colors",
+          THUMB,
           "size-9 justify-center hover:bg-accent hover:text-foreground max-sm:bg-muted max-sm:text-foreground sm:w-full",
           "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-input sm:bg-card sm:px-3.5 sm:hover:border-primary/40 sm:hover:bg-card",
           FOCUS,
@@ -706,7 +714,7 @@ function CreateMenu({ actions }: { actions: NavAction[] }) {
     <Menu>
       <MenuTrigger
         aria-label="Create new"
-        className={cn(buttonVariants({ size: "sm" }), "size-9 shrink-0 px-0 max-sm:border-0 sm:h-9 sm:w-auto sm:px-3")}
+        className={cn(buttonVariants({ size: "sm" }), THUMB, "size-9 shrink-0 px-0 max-sm:border-0 sm:h-9 sm:w-auto sm:px-3")}
       >
         <PlusIcon aria-hidden />
         <span className="hidden sm:inline">New</span>

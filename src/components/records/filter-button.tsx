@@ -19,9 +19,15 @@ export function FilterButton({ filters }: { filters: Filter[] }) {
   const used = filters.filter((x) => x.value).length
   return (
     <Popover {...useOpen()}>
-      <PopoverTrigger className={cn(buttonVariants({ variant: "outline", size: "lg" }), used > 0 && "border-primary text-primary")}>
+      <PopoverTrigger
+        className={cn(
+          buttonVariants({ variant: "outline", size: "lg" }),
+          "max-sm:min-w-11 max-sm:px-3",
+          used > 0 && "border-primary text-primary",
+        )}
+      >
         <SlidersHorizontalIcon />
-        Filter
+        <span className="max-sm:sr-only">Filter</span>
         {used > 0 && (
           <span className="grid size-5 place-items-center rounded-full bg-primary text-xs text-primary-foreground tabular-nums">
             {used}

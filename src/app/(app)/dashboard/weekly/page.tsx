@@ -12,6 +12,7 @@ import { ExportButtons, PeriodStepper } from "@/components/report-actions"
 import { BdMISBlock } from "@/components/business-development/mis-block"
 import { ComparisonBlock, EmployerHrBlock, PaidAdsBlock, parseAdsFilter } from "@/components/client-mis-blocks"
 import { Badge } from "@/components/ui/badge"
+import { RecordAvatar } from "@/components/records/record-parts"
 import { StageBadge } from "@/components/sdk/stage-badge"
 import { TypeBadge } from "@/components/sdk/type-badge"
 import { Disclosure } from "@/components/sdk/disclosure"
@@ -63,7 +64,7 @@ const OTHER_SHARE_WARNING = 20
 
 export default function WeeklyPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton cards={3} charts={2} />}>
+    <Suspense fallback={<PageSkeleton variant="pulse" />}>
       <Content {...props} />
     </Suspense>
   )
@@ -101,6 +102,7 @@ async function Content({ searchParams }: Props) {
   return (
     <PageContainer>
       <PageHero
+        phoneBar
         eyebrow={`Week ${isoWeekNumber(addDays(w.range.from, 3))} · ${formatRangeShort(w.range)}`}
         title="Weekly MIS"
         tabs={overviewTabs("/dashboard/weekly")}
@@ -225,65 +227,49 @@ async function Content({ searchParams }: Props) {
                   <Panel title="HR service enquiries received" code="C2" description="Employer, location, service and current status">
                     {rep.hrDetails.length ? (
                       <>
-                        <ul className="-my-1 divide-y divide-border sm:hidden" aria-label="HR service enquiries received">
-                          {rep.hrDetails.map((h, i) => (
-                            <li key={i} className="py-3">
-                              <div className="flex items-start justify-between gap-3">
-                                <div className="min-w-0">
-                                  <p className="text-label font-medium text-foreground">{h.name}</p>
-                                  {h.location && <p className="text-caption text-muted-foreground">{h.location}</p>}
-                                </div>
-                                <StageBadge label={h.stage} className="shrink-0" />
-                              </div>
-                              <p className="mt-1 text-caption text-muted-foreground">
-                                {formatDate(h.date)} · {h.service ?? "—"} · {h.platform}
-                              </p>
-                              {h.reason && <p className="mt-1 text-caption text-muted-foreground">{h.reason}</p>}
-                            </li>
-                          ))}
-                        </ul>
-                        <div className="hidden sm:block">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead scope="col" className="px-2 sm:px-4">
-                                  Employer
-                                </TableHead>
-                                <TableHead scope="col" className="px-2 sm:px-4">
-                                  Date
-                                </TableHead>
-                                <TableHead scope="col" className="px-2 sm:px-4">
-                                  Service
-                                </TableHead>
-                                <TableHead scope="col" className="px-2 sm:px-4">
-                                  Source
-                                </TableHead>
-                                <TableHead scope="col" className="px-2 sm:px-4">
-                                  Stage
-                                </TableHead>
+                        <Table stack>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead scope="col" className="px-2 sm:px-4">
+                                Employer
+                              </TableHead>
+                              <TableHead scope="col" className="px-2 sm:px-4">
+                                Date
+                              </TableHead>
+                              <TableHead scope="col" className="px-2 sm:px-4">
+                                Service
+                              </TableHead>
+                              <TableHead scope="col" className="px-2 sm:px-4">
+                                Source
+                              </TableHead>
+                              <TableHead scope="col" className="px-2 sm:px-4">
+                                Stage
+                              </TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {rep.hrDetails.map((h, i) => (
+                              <TableRow key={i}>
+                                <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 min-w-44 whitespace-normal">
+                                  <span className="flex items-center gap-2 font-medium">
+                                    <RecordAvatar name={h.name} size="sm" />
+                                    {h.name}
+                                  </span>
+                                  {h.location && <div className="text-caption text-muted-foreground">{h.location}</div>}
+                                </TableCell>
+                                <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">{formatDate(h.date)}</TableCell>
+                                <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">{h.service ?? "—"}</TableCell>
+                                <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">
+                                  <Badge variant={h.platform === "Other" ? "muted" : "outline"}>{h.platform}</Badge>
+                                </TableCell>
+                                <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 whitespace-normal">
+                                  <StageBadge label={h.stage} />
+                                  {h.reason && <div className="mt-1 text-caption text-muted-foreground">{h.reason}</div>}
+                                </TableCell>
                               </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {rep.hrDetails.map((h, i) => (
-                                <TableRow key={i}>
-                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 min-w-44 whitespace-normal">
-                                    <span className="font-medium">{h.name}</span>
-                                    {h.location && <div className="text-caption text-muted-foreground">{h.location}</div>}
-                                  </TableCell>
-                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">{formatDate(h.date)}</TableCell>
-                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">{h.service ?? "—"}</TableCell>
-                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">
-                                    <Badge variant={h.platform === "Other" ? "muted" : "outline"}>{h.platform}</Badge>
-                                  </TableCell>
-                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 whitespace-normal">
-                                    <StageBadge label={h.stage} />
-                                    {h.reason && <div className="mt-1 text-caption text-muted-foreground">{h.reason}</div>}
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </div>
+                            ))}
+                          </TableBody>
+                        </Table>
                       </>
                     ) : (
                       <EmptyState
@@ -296,7 +282,7 @@ async function Content({ searchParams }: Props) {
                   </Panel>
                   <Panel title="Non-conversion reasons" code="C3" description="Leads that became lost / not converted this week">
                     {rep.nonConversion.length ? (
-                      <Table>
+                      <Table stack>
                         <TableHeader>
                           <TableRow>
                             <TableHead scope="col" className="px-2 sm:px-4">
@@ -336,80 +322,58 @@ async function Content({ searchParams }: Props) {
                   >
                     {rep.people.length ? (
                       <>
-                        <ul className="-my-1 divide-y divide-border sm:hidden" aria-label="Team performance">
-                          {rep.people.map((p, i) => (
-                            <li key={i} className="py-3">
-                              <div className="flex items-baseline justify-between gap-3">
-                                <span className="min-w-0 truncate text-label font-medium text-foreground">{p.person}</span>
-                                <span className="shrink-0 text-caption text-muted-foreground">{p.team}</span>
-                              </div>
-                              <dl className="mt-2 grid grid-cols-4 gap-2">
-                                {[
-                                  ["New", p.newLeads, false],
-                                  ["Conv.", p.conversions, false],
-                                  ["Open", p.open, false],
-                                  ["Overdue", p.overdue, p.overdue > 0],
-                                ].map(([label, value, bad]) => (
-                                  <div key={String(label)} className="min-w-0">
-                                    <dt className="truncate text-caption text-muted-foreground">{label}</dt>
-                                    <dd className={`text-sm font-semibold tabular-nums ${bad ? "text-destructive" : "text-foreground"}`}>
-                                      {formatInt(Number(value))}
-                                    </dd>
-                                  </div>
-                                ))}
-                              </dl>
-                            </li>
-                          ))}
-                        </ul>
-                        <div className="hidden sm:block">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead scope="col" className="px-2 sm:px-4">
-                                  Person
-                                </TableHead>
-                                <TableHead scope="col" className="px-2 sm:px-4">
-                                  Team
-                                </TableHead>
-                                <TableHead scope="col" className="px-2 sm:px-4 text-right">
-                                  New leads
-                                </TableHead>
-                                <TableHead scope="col" className="px-2 sm:px-4 text-right">
-                                  Conversions
-                                </TableHead>
-                                <TableHead scope="col" className="px-2 sm:px-4 text-right">
-                                  Open workload
-                                </TableHead>
-                                <TableHead scope="col" className="px-2 sm:px-4 text-right">
-                                  Overdue follow-ups
-                                </TableHead>
+                        <Table stack>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead scope="col" className="px-2 sm:px-4">
+                                Person
+                              </TableHead>
+                              <TableHead scope="col" className="px-2 sm:px-4">
+                                Team
+                              </TableHead>
+                              <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                                New leads
+                              </TableHead>
+                              <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                                Conversions
+                              </TableHead>
+                              <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                                Open workload
+                              </TableHead>
+                              <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                                Overdue follow-ups
+                              </TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {rep.people.map((p, i) => (
+                              <TableRow key={i}>
+                                <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 font-medium">
+                                  <span className="flex items-center gap-2">
+                                    <RecordAvatar name={p.person} size="sm" />
+                                    {p.person}
+                                  </span>
+                                </TableCell>
+                                <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-muted-foreground">{p.team}</TableCell>
+                                <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
+                                  {formatInt(p.newLeads)}
+                                </TableCell>
+                                <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
+                                  {formatInt(p.conversions)}
+                                </TableCell>
+                                <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">{formatInt(p.open)}</TableCell>
+                                <TableCell
+                                  className={cn(
+                                    "h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right",
+                                    p.overdue ? "font-medium text-destructive" : undefined,
+                                  )}
+                                >
+                                  {formatInt(p.overdue)}
+                                </TableCell>
                               </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {rep.people.map((p, i) => (
-                                <TableRow key={i}>
-                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 font-medium">{p.person}</TableCell>
-                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-muted-foreground">{p.team}</TableCell>
-                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
-                                    {formatInt(p.newLeads)}
-                                  </TableCell>
-                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
-                                    {formatInt(p.conversions)}
-                                  </TableCell>
-                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">{formatInt(p.open)}</TableCell>
-                                  <TableCell
-                                    className={cn(
-                                      "h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right",
-                                      p.overdue ? "font-medium text-destructive" : undefined,
-                                    )}
-                                  >
-                                    {formatInt(p.overdue)}
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </div>
+                            ))}
+                          </TableBody>
+                        </Table>
                       </>
                     ) : (
                       <EmptyState

@@ -47,6 +47,8 @@ const COLUMN: Record<BoardKey, { title: string; hint: string; empty: string; rec
 }
 const PAID = "paid"
 const DAY: Record<BoardKey, string> = { quote: "Call on", decide: "Valid until", work: "Finish by", collect: "Pay by" }
+/** A phone shows this many cards of a column, so the next column is one swipe away. */
+const PHONE_CARDS = 3
 /** A day that has passed is late, except the last day of a quotation nobody has sent yet. */
 const late = (column: BoardKey, c: BoardCard, today: string) => !!c.day && c.day < today && !(column === "decide" && c.status === "Draft")
 
@@ -140,7 +142,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                 </p>
               )}
               {cards.length ? (
-                <ul aria-label={c.title} className="grid gap-2">
+                <ul aria-label={c.title} className="grid gap-2 max-sm:[&>li:nth-child(n+4)]:hidden">
                   {cards.map((card) => {
                     const step = cardStep(key, card, can)
                     const dropped = dropStep(key, card, can)
@@ -180,7 +182,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                             </span>
                           )}
                         </div>
-                        {step && <StepButton step={step} stay size="sm" variant="secondary" className="relative z-10 w-full" />}
+                        {step && <StepButton step={step} stay size="sm" variant="secondary" className="relative z-10 w-full max-sm:h-11" />}
                       </li>
                     )
                   })}
@@ -188,10 +190,13 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
               ) : (
                 !canDrop && <p className="px-1.5 py-2 text-center text-body-sm lg:py-6 text-muted-foreground">{c.empty}</p>
               )}
-              {total > cards.length && (
+              {total > Math.min(cards.length, PHONE_CARDS) && (
                 <HoverLink
                   href={c.all}
-                  className="rounded-xl px-3 py-2 text-center text-body-sm font-medium text-primary outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
+                  className={cn(
+                    total <= cards.length && "sm:hidden",
+                    "rounded-xl px-3 py-2 max-sm:py-3.5 text-center text-body-sm font-medium text-primary outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring",
+                  )}
                 >
                   See all {formatInt(total)}
                 </HoverLink>

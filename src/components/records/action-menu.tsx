@@ -27,7 +27,11 @@ export function ActionMenu({
   if (!actions.length) return null
   return (
     <Menu {...menu}>
-      <MenuTrigger aria-label={label} disabled={disabled} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), className)}>
+      <MenuTrigger
+        aria-label={label}
+        disabled={disabled}
+        className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "max-sm:size-11", className)}
+      >
         <MoreHorizontalIcon />
       </MenuTrigger>
       <MenuContent align="end" sideOffset={6} className={cn(POPUP, "min-w-52 [&_[role=menuitem]]:min-h-10 sm:[&_[role=menuitem]]:min-h-8")}>

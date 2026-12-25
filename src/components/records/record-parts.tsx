@@ -10,13 +10,13 @@ const initials = (name: string) => {
   return ((p[0]?.[0] ?? "") + (p.length > 1 ? (p.at(-1)?.[0] ?? "") : "")).toUpperCase() || "?"
 }
 
-export function RecordAvatar({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
+export function RecordAvatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
   return (
     <span
       aria-hidden
       className={cn(
         "grid shrink-0 place-items-center rounded-full bg-accent font-semibold text-primary select-none",
-        size === "lg" ? "size-12 text-base" : "size-10 text-[0.8125rem]",
+        size === "lg" ? "size-12 text-base" : size === "sm" ? "size-8 text-xs" : "size-10 text-[0.8125rem]",
       )}
     >
       {initials(name)}

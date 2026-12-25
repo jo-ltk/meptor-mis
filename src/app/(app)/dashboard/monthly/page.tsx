@@ -40,7 +40,7 @@ type Props = { searchParams: Promise<SearchParams> }
 
 export default function MonthlyPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton cards={3} charts={2} />}>
+    <Suspense fallback={<PageSkeleton variant="pulse" />}>
       <Content {...props} />
     </Suspense>
   )
@@ -82,6 +82,7 @@ async function Content({ searchParams }: Props) {
   return (
     <PageContainer>
       <PageHero
+        phoneBar
         eyebrow={`${monthName} · ${formatRangeShort(currentMonth)}`}
         title="Monthly MIS"
         tabs={overviewTabs("/dashboard/monthly")}

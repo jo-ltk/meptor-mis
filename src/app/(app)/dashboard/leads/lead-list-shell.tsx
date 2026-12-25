@@ -40,6 +40,8 @@ const FollowUpDialog = lazy(() => import("./lead-dialogs").then((m) => ({ defaul
 
 /** Controls on a row sit above the name's press area, which covers the whole row. */
 export const ABOVE = "relative z-10"
+/** Looks 36px, takes a 44px thumb. */
+const THUMB = "after:absolute after:-inset-y-1 after:inset-x-0"
 export const LINK = "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1)
 
@@ -94,13 +96,7 @@ export function LeadListShell<R extends LeadRow, S>({
         {!empty && (
           <div className="grid gap-3 border-b border-border p-4 sm:p-5">
             <div className="flex flex-wrap gap-2">
-              <ListSearch
-                aria-label={`Search ${many}`}
-                placeholder={placeholder}
-                defaultValue={query.search}
-                onTyping={list.onTyping}
-                className="max-sm:basis-full"
-              />
+              <ListSearch aria-label={`Search ${many}`} placeholder={placeholder} defaultValue={query.search} onTyping={list.onTyping} />
               <FilterButton
                 filters={[
                   {
@@ -279,7 +275,7 @@ export function ReachLink({ row, className }: { row: { phone: string | null; ema
       className={cn(
         ABOVE,
         LINK,
-        "inline-flex max-w-full items-center gap-2 tabular-nums underline-offset-4 hover:text-primary hover:underline @max-4xl:min-h-9",
+        "inline-flex max-w-full items-center gap-2 tabular-nums underline-offset-4 hover:text-primary hover:underline @max-4xl:min-h-11",
         className,
       )}
     >
@@ -299,7 +295,7 @@ function NextCell({ row, due, step, run }: { row: LeadRow; due: boolean; step: R
         waiting={step.waiting}
         late={due}
         onClick={run}
-        className="@max-4xl:min-h-10 @max-4xl:w-full"
+        className="@max-4xl:min-h-11 @max-4xl:w-full"
       />
       {step.note && <p className="mt-0.5 text-caption text-destructive">{step.note}</p>}
       {step.kind !== "follow-up" && row.nextFollowUp && (
@@ -395,6 +391,7 @@ export function LeadItem<R extends LeadRow, S>({
             options={list.stages.filter((x) => x.isActive || x.id === row.stageId).map((x) => ({ value: String(x.id), label: x.label }))}
             className={cn(
               ABOVE,
+              THUMB,
               "h-9 w-auto max-w-full gap-1 rounded-full border-transparent px-2.5 text-xs font-medium shadow-none sm:h-7 sm:text-xs",
               stagePill(row.stage, row.stageCategory),
             )}

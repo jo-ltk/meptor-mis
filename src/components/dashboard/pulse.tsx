@@ -19,7 +19,10 @@ import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import type { BdIncome, MoneyByCurrency, PlatformSummary, Unpaid } from "@/lib/reporting/reports"
 import { cn } from "@/lib/utils"
 
-const CARD = "flex min-w-0 flex-col rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6"
+const CARD = "flex min-w-0 flex-col rounded-2xl border border-border bg-card p-6 shadow-card"
+/** Below a laptop a card dissolves into its parts: the first keeps the frame, the small print moves under the figures. */
+const SPLIT = "max-lg:contents"
+const FIRST = "min-w-0 max-lg:rounded-2xl max-lg:border max-lg:border-border max-lg:bg-card max-lg:p-4 max-lg:shadow-card sm:max-lg:p-6"
 
 const LOOK: Record<GoalState, { icon: LucideIcon; tone: string }> = {
   done: { icon: PartyPopperIcon, tone: "bg-success-soft text-success" },
@@ -37,6 +40,7 @@ type Noun = "week" | "month" | "period"
  * three figures. Everything else on those pages is closed below it.
  */
 export function Pulse({
+  period,
   goal,
   money,
   bd,
@@ -46,6 +50,8 @@ export function Pulse({
   goalHref,
   actions,
 }: {
+  /** The dates shown, in words. Phones say it on the money card, where the page title is not shown. */
+  period: string
   goal: Goal
   money: readonly MoneyByCurrency[]
   /** Business Development payments of the period; left out when this user has none to see. */
@@ -63,12 +69,12 @@ export function Pulse({
   const top = best?.enquiries.value ? best : null
   const before = (n: number) => `${formatInt(n)} in the ${noun} before`
   return (
-    <section aria-label="This period at a glance" className="fx-rise grid gap-4 lg:grid-cols-5">
-      <GoalCard goal={goal} money={money} bd={bd} unpaid={unpaid} href={goalHref} />
-      <Suspense fallback={<Skeleton className="h-56 rounded-2xl lg:col-span-2 lg:h-auto" />}>
+    <section aria-label="This period at a glance" className="fx-rise grid gap-3 lg:grid-cols-5 lg:gap-4">
+      <GoalCard period={period} goal={goal} money={money} bd={bd} unpaid={unpaid} href={goalHref} />
+      <Suspense fallback={<Skeleton className="h-44 rounded-2xl lg:col-span-2 lg:h-auto" />}>
         <NextUp actions={actions} />
       </Suspense>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:col-span-5">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4 lg:col-span-5">
         <KpiCard
           label="New enquiries"
           value={formatInt(enquiries.value)}
@@ -82,7 +88,6 @@ export function Pulse({
           comparison={before(converted.previous)}
         />
         <KpiCard
-          className="col-span-2 sm:col-span-1"
           label="Best ad source"
           value={top?.label ?? null}
           emptyText="No Google or Meta enquiries"
@@ -94,12 +99,14 @@ export function Pulse({
 }
 
 function GoalCard({
+  period,
   goal,
   money,
   bd,
   unpaid,
   href,
 }: {
+  period: string
   goal: Goal
   money: readonly MoneyByCurrency[]
   bd?: Promise<BdIncome>
@@ -110,74 +117,82 @@ function GoalCard({
   const amount = (n: number) => formatMoney(n, goal.currency)
   const others = money.filter((m) => m.currency !== goal.currency && m.collected)
   return (
-    <div className={cn(CARD, "lg:col-span-3")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-card-title">
-          Money goal
-          <MetricInfo label="the money goal">
-            Payments received on recruitment and HR services income, against the income target for the same dates. Currencies are never
-            added together.
-          </MetricInfo>
-        </h2>
-        <span className={cn("inline-flex h-9 items-center gap-2 rounded-full px-4 text-base font-semibold", tone)}>
-          <Icon aria-hidden className="size-4" />
-          {GOAL_WORDS[goal.state]}
-        </span>
-      </div>
-      <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="max-w-full min-w-0 text-4xl font-semibold tracking-tight [overflow-wrap:anywhere] tabular-nums sm:text-5xl">{amount(goal.got)}</span>
-        <span className="text-lg text-muted-foreground">
-          {goal.goal > 0 ? (
+    <div className={cn(CARD, SPLIT, "lg:col-span-3")}>
+      <div className={FIRST}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-card-title">
+            Money goal
+            <MetricInfo label="the money goal">
+              Payments received on recruitment and HR services income, against the income target for the same dates. Currencies are never
+              added together.
+            </MetricInfo>
+          </h2>
+          <span className={cn("inline-flex h-9 items-center gap-2 rounded-full px-4 text-base font-semibold", tone)}>
+            <Icon aria-hidden className="size-4" />
+            {GOAL_WORDS[goal.state]}
+          </span>
+        </div>
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 max-md:mt-1">
+          <span className="max-w-full min-w-0 text-4xl font-semibold tracking-tight [overflow-wrap:anywhere] tabular-nums sm:text-5xl">
+            {amount(goal.got)}
+          </span>
+          <span className="text-lg text-muted-foreground">
+            {goal.goal > 0 ? (
+              <>
+                got of <b className="font-semibold text-foreground tabular-nums">{amount(goal.goal)}</b>
+              </>
+            ) : (
+              "got so far"
+            )}
+            <span className="text-base md:hidden"> · {period}</span>
+          </span>
+        </p>
+        {goal.goal > 0 && (
+          <TargetBar
+            actual={goal.got}
+            target={goal.goal}
+            pace={goal.daysLeft ? goal.pace : undefined}
+            phoneBarOnly
+            format={(n) => formatMoney(n, goal.currency, { compact: true })}
+          />
+        )}
+        <p className="mt-4 text-base max-md:mt-2">
+          {goal.state === "none" ? (
+            href ? (
+              <Link href={href} className="font-medium text-primary underline underline-offset-4">
+                Set a money goal
+              </Link>
+            ) : (
+              "No money goal is set for these dates."
+            )
+          ) : goal.state === "done" ? (
             <>
-              got of <b className="font-semibold text-foreground tabular-nums">{amount(goal.goal)}</b>
+              <b className="font-semibold tabular-nums">{amount(goal.got - goal.goal)}</b> more than the goal. Well done!
             </>
           ) : (
-            "got so far"
+            <>
+              <b className="font-semibold tabular-nums">{amount(goal.left)}</b>{" "}
+              {goal.daysLeft
+                ? `to go, ${goal.daysLeft === 1 ? "today is the last day" : `${formatInt(goal.daysLeft)} days left`}`
+                : "short of the goal"}
+            </>
           )}
-        </span>
-      </p>
-      {goal.goal > 0 && (
-        <TargetBar
-          actual={goal.got}
-          target={goal.goal}
-          pace={goal.daysLeft ? goal.pace : undefined}
-          format={(n) => formatMoney(n, goal.currency, { compact: true })}
-        />
-      )}
-      <p className="mt-4 text-base">
-        {goal.state === "none" ? (
-          href ? (
-            <Link href={href} className="font-medium text-primary underline underline-offset-4">
-              Set a money goal
-            </Link>
-          ) : (
-            "No money goal is set for these dates."
-          )
-        ) : goal.state === "done" ? (
-          <>
-            <b className="font-semibold tabular-nums">{amount(goal.got - goal.goal)}</b> more than the goal. Well done!
-          </>
-        ) : (
-          <>
-            <b className="font-semibold tabular-nums">{amount(goal.left)}</b>{" "}
-            {goal.daysLeft
-              ? `to go, ${goal.daysLeft === 1 ? "today is the last day" : `${formatInt(goal.daysLeft)} days left`}`
-              : "short of the goal"}
-          </>
-        )}
-      </p>
-      <p className="mt-auto pt-3 text-caption text-muted-foreground">
-        Recruitment and HR services.
-        {others.length > 0 && ` Also ${others.map((m) => formatMoney(m.collected, m.currency)).join(" and ")}.`}
-        {bd && (
-          <Suspense fallback={null}>
-            <PlusBd bd={bd} goal={goal} />
-          </Suspense>
-        )}
-      </p>
-      <Suspense fallback={null}>
-        <UnpaidLine unpaid={unpaid} />
-      </Suspense>
+        </p>
+      </div>
+      <div className="mt-auto pt-3 text-caption text-muted-foreground max-lg:order-2 max-lg:px-1 max-lg:pt-0 max-lg:text-sm">
+        <p>
+          Recruitment and HR services.
+          {others.length > 0 && ` Also ${others.map((m) => formatMoney(m.collected, m.currency)).join(" and ")}.`}
+          {bd && (
+            <Suspense fallback={null}>
+              <PlusBd bd={bd} goal={goal} />
+            </Suspense>
+          )}
+        </p>
+        <Suspense fallback={null}>
+          <UnpaidLine unpaid={unpaid} />
+        </Suspense>
+      </div>
     </div>
   )
 }
@@ -188,7 +203,7 @@ export async function UnpaidLine({ unpaid }: { unpaid: UnpaidNow }) {
   const open = rows.filter((x) => x.all > 0)
   if (!open.length && !missing) return null
   return (
-    <p className="pt-1 text-caption text-muted-foreground">
+    <p className="pt-1">
       {open.map((x) => (
         <span key={x.currency} className="block">
           Not paid yet, right now: <b className="font-semibold text-foreground tabular-nums">{formatMoney(x.all, x.currency)}</b>
@@ -222,36 +237,49 @@ async function NextUp({ actions }: { actions: Promise<{ list: NextAction[]; miss
   const { list, missing } = await actions
   const [first, ...rest] = list
   return (
-    <div className={cn(CARD, "gap-4 lg:col-span-2")}>
-      <h2 className="text-card-title">Do this next</h2>
-      {first ? (
-        <div className="grid gap-4">
-          <div>
-            <p className={cn("text-2xl leading-8 font-semibold tracking-tight text-balance", first.late && "text-destructive")}>
-              {first.title}
-            </p>
-            <p className="mt-1 text-body-sm text-muted-foreground">{first.why}</p>
+    <div className={cn(CARD, SPLIT, "gap-4 lg:col-span-2")}>
+      <div className={cn(FIRST, "flex flex-1 flex-col gap-4 max-lg:gap-2")}>
+        <h2 className="text-card-title">Do this next</h2>
+        {first ? (
+          <div className="grid gap-4 max-md:gap-3">
+            <div>
+              <p className={cn("text-2xl leading-8 font-semibold tracking-tight text-balance", first.late && "text-destructive")}>
+                {first.title}
+              </p>
+              <p className="mt-1 text-body-sm text-muted-foreground max-lg:text-sm">{first.why}</p>
+            </div>
+            <Link href={first.href} className={buttonVariants({ size: "lg", className: "w-full max-md:h-14 max-md:text-lg" })}>
+              {first.button}
+              <ArrowRightIcon />
+            </Link>
           </div>
-          <Link href={first.href} className={buttonVariants({ size: "lg", className: "w-full" })}>
-            {first.button}
-            <ArrowRightIcon />
-          </Link>
-        </div>
-      ) : (
-        <div className="grid flex-1 place-content-center justify-items-center gap-2 py-4 text-center">
-          <CircleCheckIcon aria-hidden className="size-10 text-success" />
-          <p className="text-xl font-semibold">Nothing due today</p>
-          <p className="text-body-sm text-muted-foreground">No calls to make and no payments to ask for. A person shows up here on the day you planned to call them.</p>
-        </div>
-      )}
+        ) : (
+          <div className="grid flex-1 place-content-center justify-items-center gap-2 py-4 text-center">
+            <CircleCheckIcon aria-hidden className="size-10 text-success" />
+            <p className="text-xl font-semibold">Nothing due today</p>
+            <p className="text-body-sm text-muted-foreground">
+              No calls to make and no payments to ask for. A person shows up here on the day you planned to call them.
+            </p>
+          </div>
+        )}
+        {missing && (
+          <p className="text-caption text-muted-foreground">Business Development work could not be loaded. Reload the page to see it.</p>
+        )}
+      </div>
       {rest.length > 0 && (
-        <ul aria-label="After that" className="-mx-2 mt-auto border-t border-border pt-2">
+        <ul
+          aria-label="After that"
+          className="-mx-2 border-t border-border pt-2 max-lg:order-1 max-lg:mx-0 max-lg:rounded-2xl max-lg:border max-lg:bg-card max-lg:p-2 max-lg:shadow-card"
+        >
+          <li aria-hidden className="px-2 pt-1 text-card-title lg:hidden">
+            After that
+          </li>
           {rest.map((a) => (
             <li key={a.id}>
               <Link
                 href={a.href}
                 title={a.why}
-                className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 text-label transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
+                className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 text-label transition-colors max-md:text-base outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
               >
                 <span className="min-w-0">{a.title}</span>
                 <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -259,9 +287,6 @@ async function NextUp({ actions }: { actions: Promise<{ list: NextAction[]; miss
             </li>
           ))}
         </ul>
-      )}
-      {missing && (
-        <p className="text-caption text-muted-foreground">Business Development work could not be loaded. Reload the page to see it.</p>
       )}
     </div>
   )

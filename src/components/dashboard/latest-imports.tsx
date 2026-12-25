@@ -42,52 +42,31 @@ export function LatestImports({
       </CardHeader>
       <CardContent>
         {rows.length ? (
-          <>
-            {/* Phones: one compact row per data type (type + date left, status right) instead of a clipped table. */}
-            <ul className="-my-1 divide-y divide-border sm:hidden" aria-label="Latest imports">
+          <Table stack>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Data type</TableHead>
+                <TableHead>Data as of</TableHead>
+                <TableHead>Saved</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((r) => {
                 const stale = daysBetween(r.reportingDate, today) > 8
                 return (
-                  <li key={r.dataType} className="flex items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-label font-medium text-foreground">
-                        {DATA_TYPE_LABEL[r.dataType as DataType] ?? r.dataType}
-                      </p>
-                      <p className="mt-0.5 text-caption text-muted-foreground tabular-nums">Data as of {formatDate(r.reportingDate)}</p>
-                    </div>
-                    {stale ? <StatusBadge tone="warning">Out of date</StatusBadge> : <StatusBadge tone="success">Imported</StatusBadge>}
-                  </li>
+                  <TableRow key={r.dataType}>
+                    <TableCell className="font-medium">{DATA_TYPE_LABEL[r.dataType as DataType] ?? r.dataType}</TableCell>
+                    <TableCell>{formatDate(r.reportingDate)}</TableCell>
+                    <TableCell className="text-muted-foreground">{formatDateTime(r.committedAt, timeZone)}</TableCell>
+                    <TableCell>
+                      {stale ? <StatusBadge tone="warning">Out of date</StatusBadge> : <StatusBadge tone="success">Imported</StatusBadge>}
+                    </TableCell>
+                  </TableRow>
                 )
               })}
-            </ul>
-            <Table className="hidden sm:table">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Data type</TableHead>
-                  <TableHead>Data as of</TableHead>
-                  <TableHead className="hidden sm:table-cell">Saved</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((r) => {
-                  const stale = daysBetween(r.reportingDate, today) > 8
-                  return (
-                    <TableRow key={r.dataType}>
-                      <TableCell className="font-medium">{DATA_TYPE_LABEL[r.dataType as DataType] ?? r.dataType}</TableCell>
-                      <TableCell>{formatDate(r.reportingDate)}</TableCell>
-                      <TableCell className="hidden text-muted-foreground sm:table-cell">
-                        {formatDateTime(r.committedAt, timeZone)}
-                      </TableCell>
-                      <TableCell>
-                        {stale ? <StatusBadge tone="warning">Out of date</StatusBadge> : <StatusBadge tone="success">Imported</StatusBadge>}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
-          </>
+            </TableBody>
+          </Table>
         ) : (
           <EmptyState
             bordered={false}

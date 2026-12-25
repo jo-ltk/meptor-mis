@@ -124,17 +124,18 @@ export async function LeadDesk({
     menu: can(user.role, "reports:view") && (
       <>
         {shared.links.import && (
-          <Link href={shared.links.import} className={buttonVariants({ variant: "outline", size: "lg" })}>
+          <Link href={shared.links.import} className={buttonVariants({ variant: "outline", size: "lg", className: "max-sm:hidden" })}>
             <UploadIcon />
             Import
           </Link>
         )}
-      <LeadsMenu
-        links={{
-          statistics: `${page}/statistics${platform ? `?tab=${type}` : ""}`,
-          export: can(user.role, "reports:export") ? `/api/exports/leads?type=${type}${only && `&${only}`}&format=xlsx` : null,
-        }}
-      />
+        <LeadsMenu
+          links={{
+            import: shared.links.import,
+            statistics: `${page}/statistics${platform ? `?tab=${type}` : ""}`,
+            export: can(user.role, "reports:export") ? `/api/exports/leads?type=${type}${only && `&${only}`}&format=xlsx` : null,
+          }}
+        />
       </>
     ),
     pager: (
@@ -212,6 +213,7 @@ export async function LeadPage({ type, searchParams }: { type: LeadType; searchP
   return (
     <PageContainer>
       <PageHero
+        phoneBar
         {...HERO[type]}
         tools={
           can(user.role, leadPermission(type, "edit")) && (

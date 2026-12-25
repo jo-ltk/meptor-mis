@@ -37,7 +37,7 @@ export function MetricInfo({ label, children }: { label: string; children: React
       <TooltipTrigger
         aria-label={`About ${label}`}
         className={cn(
-          "-m-1 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          "relative -m-1 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground after:absolute after:-inset-x-1 after:-inset-y-2.5 transition-colors hover:bg-accent hover:text-foreground",
           FOCUS,
         )}
       >
@@ -173,7 +173,7 @@ export function MethodologyDialog({
     <Dialog>
       <DialogTrigger
         className={cn(
-          "inline-flex items-center gap-1 rounded-md text-caption font-medium text-primary underline-offset-4 hover:underline",
+          "inline-flex w-fit items-center gap-1 rounded-md text-caption font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11 max-sm:text-body-sm",
           FOCUS,
         )}
       >

@@ -86,6 +86,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     <VacancyLive vacancies={data.vacancies.map(summary)} rest={data.rest}>
       <PageContainer>
         <PageHero
+          phoneBar
           title="Vacancies"
           subtitle="Jobs your employers want to fill, and what to do next for each one."
           chips={<VacancyCounts />}

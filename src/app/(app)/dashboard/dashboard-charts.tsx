@@ -58,7 +58,7 @@ export function DashboardCharts({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList
             aria-label="Dashboard sections"
-            className="grid w-full grid-cols-4 gap-1 rounded-full border border-border bg-card p-1 shadow-card sm:inline-flex sm:w-auto"
+            className="grid w-full grid-cols-4 gap-1 rounded-full border border-border bg-card p-1 shadow-card max-sm:[&>*]:h-11 sm:inline-flex sm:w-auto"
           >
             {TABS.map((t) => (
               <TabsTab
@@ -364,7 +364,7 @@ function MoneySummaryCard({
       </CardHeader>
       <CardContent>
         {rows.length ? (
-          <Table>
+          <Table stack>
             <TableHeader>
               <TableRow>
                 <TableHead>Currency</TableHead>

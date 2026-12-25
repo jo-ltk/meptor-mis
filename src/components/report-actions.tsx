@@ -86,7 +86,7 @@ export function ExportButtons({ base, canExport }: { base: string; canExport: bo
         Export
         <ChevronDownIcon aria-hidden />
       </MenuTrigger>
-      <MenuContent align="end" sideOffset={6} className={cn(POPUP, "min-w-52")}>
+      <MenuContent align="end" sideOffset={6} className={cn(POPUP, "max-w-[calc(100vw-1rem)] min-w-52")}>
         <MenuGroup>
           <MenuGroupLabel className={MENU_LABEL}>Download this report</MenuGroupLabel>
           <MenuItem className={MENU_ITEM} render={<a href={`${base}&format=xlsx`} />}>

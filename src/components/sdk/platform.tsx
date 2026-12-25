@@ -142,17 +142,7 @@ export function PlatformSectionTable({
       description={description ?? section.note}
       className={cn("break-inside-avoid", className)}
     >
-      {platform && (
-        <ul aria-hidden className="-mt-1 mb-3 flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground sm:hidden">
-          {PLATFORM_ORDER.map((p) => (
-            <li key={p} className="inline-flex items-center gap-1.5">
-              <PlatformDot platform={p} className="size-2" />
-              {p === "google" ? "Google" : p === "meta" ? "Meta" : "Other"}
-            </li>
-          ))}
-        </ul>
-      )}
-      <Table>
+      <Table stack className={platform ? "max-sm:[&_tr]:grid-cols-4" : undefined}>
         <TableHeader>
           <TableRow>
             <TableHead scope="col" className="px-2 sm:px-4">
@@ -162,8 +152,8 @@ export function PlatformSectionTable({
               PLATFORM_ORDER.map((p) => (
                 <TableHead scope="col" key={p} className="px-2 sm:px-4 text-right">
                   <span className="inline-flex items-center gap-1.5">
-                    <PlatformDot platform={p} className="size-2.5 sm:size-2" />
-                    <span className="sr-only sm:not-sr-only">{p === "google" ? "Google" : p === "meta" ? "Meta" : "Other"}</span>
+                    <PlatformDot platform={p} className="size-2" />
+                    {p === "google" ? "Google" : p === "meta" ? "Meta" : "Other"}
                   </span>
                 </TableHead>
               ))}

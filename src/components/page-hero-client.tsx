@@ -25,13 +25,23 @@ export function HeroMenuButton({ className }: { className?: string }) {
 }
 
 /** Under 768px the hero's filters move into a bottom Sheet opened by an outline "Filters" button. */
-export function HeroFiltersSheet({ children, count, className }: { children: React.ReactNode; count?: number; className?: string }) {
+export function HeroFiltersSheet({
+  children,
+  count,
+  label = "Filters",
+  className,
+}: {
+  children: React.ReactNode
+  count?: number
+  label?: string
+  className?: string
+}) {
   const [open, setOpen] = useState(false)
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger render={<Button variant="outline" size="sm" className={cn("justify-center", className)} />}>
         <SlidersHorizontalIcon />
-        Filters
+        {label}
         {!!count && (
           <Badge variant="neutral" className="ml-0.5 h-5 min-w-5 px-1.5">
             {count}
@@ -40,7 +50,7 @@ export function HeroFiltersSheet({ children, count, className }: { children: Rea
       </SheetTrigger>
       <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-2xl pb-[env(safe-area-inset-bottom)]">
         <SheetHeader>
-          <SheetTitle>Filters</SheetTitle>
+          <SheetTitle>{label}</SheetTitle>
           <SheetDescription>Choose the reporting period and filters for this page.</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col items-stretch gap-3 px-4 pb-6 *:w-full [&_[data-slot=select-trigger]]:w-full">{children}</div>

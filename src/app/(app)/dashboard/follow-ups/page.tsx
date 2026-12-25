@@ -256,6 +256,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   return (
     <PageContainer>
       <PageHero
+        phoneBar
         title="Follow-ups"
         subtitle={
           !ctx
@@ -389,13 +390,13 @@ function MoneyToCollect({ rows, total, today }: Awaited<ReturnType<typeof moneyT
                       <a
                         href={`tel:${x.phone.replace(/[^\d+]/g, "")}`}
                         aria-label={`Call ${x.company}, ${x.phone}`}
-                        className={buttonVariants({ size: "sm", className: "tabular-nums" })}
+                        className={buttonVariants({ size: "sm", className: "tabular-nums max-sm:h-11" })}
                       >
                         <PhoneIcon />
                         {x.phone}
                       </a>
                     )}
-                    {step && <StepButton step={step} size="sm" variant="secondary" />}
+                    {step && <StepButton step={step} size="sm" variant="secondary" className="max-sm:h-11" />}
                   </div>
                 </li>
               )
@@ -462,13 +463,16 @@ function DayList({ items, today }: { items: Item[]; today: string }) {
                         </div>
                       </div>
                       <div className="min-w-0 max-lg:order-3">{x.state}</div>
-                      <p className="min-w-0 truncate text-muted-foreground max-lg:order-4 max-lg:text-right">{x.owner || "Not assigned"}</p>
+                      <p className="min-w-0 truncate text-muted-foreground max-lg:order-4 max-lg:col-span-2">
+                        <span className="lg:hidden">For </span>
+                        {x.owner || "Not assigned"}
+                      </p>
                       <div className="relative z-10 flex items-center justify-end gap-2 max-lg:order-5 max-lg:col-span-2 max-lg:justify-start">
                         {x.phone ? (
                           <a
                             href={`tel:${x.phone.replace(/[^\d+]/g, "")}`}
                             aria-label={`Call ${x.name}, ${x.phone}`}
-                            className={buttonVariants({ size: "sm", className: "tabular-nums max-lg:flex-1" })}
+                            className={buttonVariants({ size: "sm", className: "tabular-nums max-lg:h-11 max-lg:flex-1 max-lg:text-base" })}
                           >
                             <PhoneIcon />
                             {x.phone}

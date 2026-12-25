@@ -8,8 +8,19 @@ import { cn } from "@/lib/utils"
  * Table in its own horizontal scroll box (the page itself never scrolls sideways).
  * When columns overflow and more are hidden to the right, a fade + "Scroll" pill hint at it;
  * both disappear at the end of the scroll (and never show when everything fits).
+ * `stack`: on phones every row is a card instead, the first cell on top and the others under their column name.
  */
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+const STACK = cn(
+  "max-sm:block max-sm:[&_tbody]:block max-sm:[&_thead]:hidden",
+  "max-sm:[&_tr]:grid max-sm:[&_tr]:grid-cols-2 max-sm:[&_tr]:gap-x-3 max-sm:[&_tr]:gap-y-2 max-sm:[&_tr]:py-3",
+  "max-sm:[&_th]:col-span-full max-sm:[&_th]:p-0",
+  "max-sm:[&_td]:block max-sm:[&_td]:h-auto max-sm:[&_td]:min-w-0 max-sm:[&_td]:p-0 max-sm:[&_td]:text-start max-sm:[&_td]:whitespace-normal max-sm:[&_td]:[overflow-wrap:anywhere]",
+  "max-sm:[&_td:first-child]:col-span-full max-sm:[&_td:first-child]:text-base max-sm:[&_td:empty]:hidden",
+  "max-sm:[&_[data-slot=badge]]:h-auto max-sm:[&_[data-slot=badge]]:max-w-full max-sm:[&_[data-slot=badge]]:whitespace-normal",
+  "max-sm:[&_td:not(:first-child)]:before:block max-sm:[&_td:not(:first-child)]:before:text-caption max-sm:[&_td:not(:first-child)]:before:font-normal max-sm:[&_td:not(:first-child)]:before:text-muted-foreground max-sm:[&_td:not(:first-child)]:before:content-[attr(data-label)]",
+)
+
+function Table({ className, stack = false, ...props }: React.ComponentProps<"table"> & { stack?: boolean }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const [moreRight, setMoreRight] = React.useState(false)
   React.useEffect(() => {
@@ -26,6 +37,13 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
       ro?.disconnect()
     }
   }, [])
+  // Every render: the rows are server content and may have changed.
+  React.useEffect(() => {
+    if (!stack || !ref.current) return
+    const heads = [...ref.current.querySelectorAll("thead th")].map((h) => h.textContent ?? "")
+    for (const row of ref.current.querySelectorAll("tbody tr"))
+      for (const [i, cell] of [...row.children].entries()) if (i) cell.setAttribute("data-label", heads[i] ?? "")
+  })
   return (
     <div className="relative w-full max-w-full min-w-0">
       <div
@@ -36,7 +54,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
         aria-label={moreRight ? "Table, scroll sideways for more columns" : undefined}
         className="relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <table data-slot="table" className={cn("w-full caption-bottom text-sm", className)} {...props} />
+        <table data-slot="table" className={cn("w-full caption-bottom text-sm", stack && STACK, className)} {...props} />
       </div>
       {moreRight && (
         <>

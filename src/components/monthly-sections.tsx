@@ -57,7 +57,7 @@ function GroupTable({
 }) {
   return (
     <div className="rounded-xl border bg-card px-2 py-2 shadow-card">
-      <Table>
+      <Table stack>
         <TableHeader>
           <TableRow>
             <TableHead scope="col" className="px-2 sm:px-4 min-w-56">
@@ -140,7 +140,10 @@ export function MonthlySections({ rows, labels }: { rows: PeriodRow[]; labels: {
   return (
     <Tabs defaultValue={tabs[0]?.value} className="flex min-w-0 flex-col gap-4">
       <div className="overflow-x-auto">
-        <TabsList aria-label="Monthly MIS sections" className="inline-flex gap-1 rounded-full border border-border bg-card p-1 shadow-card">
+        <TabsList
+          aria-label="Monthly MIS sections"
+          className="inline-flex gap-1 rounded-full border border-border bg-card p-1 shadow-card max-sm:grid max-sm:grid-cols-2 max-sm:rounded-3xl max-sm:[&>*]:h-11 max-sm:[&>:first-child]:col-span-full"
+        >
           {tabs.map((t) => (
             <TabsTab
               key={t.value}

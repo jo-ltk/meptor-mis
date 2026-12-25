@@ -106,7 +106,7 @@ export function BdMISBlock({ report }: { report: Report }) {
           title="Finance by currency"
           description="Quoted is non-draft quotations by quote date; payments received is gross cash in (net of reversals); collected is the part allocated to invoices; outstanding is everything billed and not paid, whenever it was billed."
         >
-          <Table>
+          <Table stack>
             <TableHeader>
               <TableRow>
                 <TableHead scope="col" className="px-2 sm:px-4">
@@ -164,7 +164,7 @@ export function BdMISBlock({ report }: { report: Report }) {
           <Tabs defaultValue={dimensions[0].value} className="flex min-w-0 flex-col gap-3">
             <TabsList
               aria-label="Enquiry breakdown"
-              className="inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-card p-1"
+              className="inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-card p-1 max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:[&>*]:h-11 max-sm:[&>*]:px-1"
             >
               {dimensions.map((d) => (
                 <TabsTab
@@ -179,7 +179,7 @@ export function BdMISBlock({ report }: { report: Report }) {
             </TabsList>
             {dimensions.map((d) => (
               <TabsPanel key={d.value} value={d.value} className="min-w-0">
-                <Table>
+                <Table stack>
                   <TableHeader>
                     <TableRow>
                       <TableHead scope="col" className="px-2 sm:px-4">

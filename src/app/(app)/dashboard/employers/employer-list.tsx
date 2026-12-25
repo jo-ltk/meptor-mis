@@ -88,7 +88,9 @@ export function EmployerList({
           subtitle={[row.industry, row.location].filter(Boolean).join(" · ") || "No location added"}
           contact={
             <div className="@max-4xl:flex @max-4xl:flex-wrap @max-4xl:items-center @max-4xl:gap-x-3">
-              <p className={cn("truncate", !row.contactPerson && "text-muted-foreground")}>{row.contactPerson || "No contact person"}</p>
+              <p className={cn("truncate", !row.contactPerson && "text-muted-foreground @max-4xl:hidden")}>
+                {row.contactPerson || "No contact person"}
+              </p>
               {(row.phone || row.email) && <ReachLink row={row} className="text-muted-foreground" />}
             </div>
           }
@@ -118,7 +120,7 @@ export function EmployerList({
 
 function HiringCell({ row }: { row: EmployerRow }) {
   const hiring = hiringSummary(row)
-  if (!hiring) return <span className="text-muted-foreground">No vacancies</span>
+  if (!hiring) return <span className="text-muted-foreground @max-4xl:hidden">No vacancies</span>
   return (
     <span className="flex items-start gap-2">
       <BriefcaseIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />

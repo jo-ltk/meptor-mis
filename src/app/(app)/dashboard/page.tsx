@@ -64,7 +64,7 @@ type Props = { searchParams: Promise<SearchParams> }
 
 export default function DashboardPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton cards={3} charts={2} />}>
+    <Suspense fallback={<PageSkeleton variant="pulse" />}>
       <Dashboard {...props} />
     </Suspense>
   )
@@ -449,6 +449,7 @@ async function Dashboard({ searchParams }: Props) {
         }
       >
         <PageHero
+          phoneBar
           eyebrow={formatLongDate(ctx.today)}
           title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} now={new Date()} />}
           subtitle={

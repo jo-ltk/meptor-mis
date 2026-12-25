@@ -21,6 +21,7 @@ export function PageHero({
   filterCount,
   action,
   tools,
+  phoneBar = false,
   className,
 }: {
   eyebrow?: React.ReactNode
@@ -38,17 +39,22 @@ export function PageHero({
   action?: React.ReactNode
   /** Icon buttons, top-right (help, notifications). Each needs an aria-label. */
   tools?: React.ReactNode
+  /** Phones: a low band, so the page itself starts at the top. With filters only the tabs and a "More" button stay; the rest opens from it. */
+  phoneBar?: boolean
   className?: string
 }) {
   // A lone button sits beside the title, which keeps the band low.
   const beside = tabs?.length || filters ? null : action
   const hasBottom = !!(tabs?.length || filters)
+  const inMore = phoneBar && !!filters
+  const manyTabs = !!tabs && tabs.length > 4
   return (
     <section
       aria-labelledby="page-hero-title"
       className={cn(
         "hero-surface hero-scope relative isolate min-w-0 overflow-hidden rounded-2xl px-4 pt-4 sm:px-6",
         tabs?.length ? "pb-0" : "pb-4",
+        phoneBar && (hasBottom ? "max-md:p-1.5" : "max-md:py-2"),
         className,
       )}
     >
@@ -66,8 +72,10 @@ export function PageHero({
 
       {/* The title keeps at least ~14rem: with several tools beside it on a phone it used to shrink to a sliver and
           break into scattered letters. Tools now wrap below the title instead. */}
-      <div className="relative z-10 flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-[1_1_14rem]">
+      <div
+        className={cn("relative z-10 flex flex-wrap items-start gap-3", phoneBar && (hasBottom ? "max-md:sr-only" : "max-md:items-center"))}
+      >
+        <div className={cn("min-w-0 flex-[1_1_14rem]", phoneBar && "max-md:flex-1")}>
           {eyebrow && (
             <p className="flex items-center gap-2 text-overline text-hero-muted uppercase md:text-body-sm md:font-normal md:tracking-normal md:normal-case">
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-aqua shadow-[0_0_8px_var(--aqua)] md:hidden" />
@@ -76,11 +84,18 @@ export function PageHero({
           )}
           <h1
             id="page-hero-title"
-            className="mt-2 text-[1.625rem] leading-8 font-semibold tracking-tight break-words hyphens-auto text-hero-foreground text-balance sm:mt-2.5 sm:text-[1.75rem] sm:leading-9 md:mt-1.5 md:text-hero-title"
+            className={cn(
+              "mt-2 text-[1.625rem] leading-8 font-semibold tracking-tight break-words hyphens-auto text-hero-foreground text-balance sm:mt-2.5 sm:text-[1.75rem] sm:leading-9 md:mt-1.5 md:text-hero-title",
+              phoneBar && "max-md:mt-0 max-md:text-xl",
+            )}
           >
             {title}
           </h1>
-          {subtitle && <p className="mt-1 text-base leading-6 font-normal break-words text-hero-muted">{subtitle}</p>}
+          {subtitle && (
+            <p className={cn("mt-1 text-base leading-6 font-normal break-words text-hero-muted", phoneBar && "max-md:hidden")}>
+              {subtitle}
+            </p>
+          )}
         </div>
         {(tools || beside) && (
           <div data-print="hide" className="flex max-w-full min-w-0 flex-wrap items-center gap-2 [&>*]:shrink-0">
@@ -90,16 +105,35 @@ export function PageHero({
         )}
       </div>
 
-      {chips && <div className="relative z-10 mt-3 flex min-w-0 flex-wrap items-center gap-2 sm:mt-4">{chips}</div>}
+      {chips && (
+        <div
+          className={cn(
+            "relative z-10 mt-3 flex min-w-0 flex-wrap items-center gap-2 sm:mt-4",
+            phoneBar && (hasBottom || tools || beside ? "max-md:hidden" : "max-md:mt-1"),
+          )}
+        >
+          {chips}
+        </div>
+      )}
 
       {hasBottom && (
         <div
           className={cn(
             "relative z-10 mt-4 flex flex-col-reverse gap-3 sm:gap-4 md:flex-row md:items-end md:justify-between",
+            phoneBar && "max-md:mt-0 max-md:gap-1.5",
+            inMore && "max-md:flex-row max-md:items-center",
           )}
         >
           {tabs?.length ? (
-            <nav aria-label={tabsLabel} data-print="hide" className="-mx-1 flex min-w-0 overflow-x-auto px-1 [scrollbar-width:none]">
+            <nav
+              aria-label={tabsLabel}
+              data-print="hide"
+              className={cn(
+                "-mx-1 flex min-w-0 overflow-x-auto px-1 [scrollbar-width:none]",
+                phoneBar && "max-md:mx-0 max-md:flex-1 max-md:px-0",
+                manyTabs && "max-md:grid max-md:grid-cols-4",
+              )}
+            >
               {tabs.map((t) => (
                 <Link
                   key={t.href}
@@ -111,6 +145,10 @@ export function PageHero({
                     t.active
                       ? "bg-hero-chip text-hero-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-hero-foreground"
                       : "text-hero-muted hover:text-hero-foreground",
+                    (phoneBar || manyTabs) &&
+                      "max-md:h-11 max-md:flex-1 max-md:justify-center max-md:rounded-xl max-md:px-0 max-md:after:hidden",
+                    !manyTabs && phoneBar && "max-md:text-base",
+                    (phoneBar || manyTabs) && t.active && "max-md:bg-hero-foreground max-md:text-hero",
                   )}
                 >
                   {t.label}
@@ -127,17 +165,25 @@ export function PageHero({
                 // Phone: controls share the row (one control fills it); md+: natural width, right-aligned.
                 "flex min-w-0 flex-wrap items-center gap-2 max-md:[&>*]:min-w-fit max-md:[&>*]:flex-1 max-md:[&>a]:h-11 max-md:[&>button]:h-11 max-md:[&_button]:min-h-11 md:justify-end",
                 tabs?.length ? "md:pb-3" : "border-t border-hero-line pt-3 sm:pt-4 md:border-0 md:pt-0",
+                inMore && "max-md:shrink-0",
               )}
             >
               {filters && (
                 <>
                   <div className="hidden min-w-0 flex-wrap items-center gap-2 md:flex">{filters}</div>
-                  <HeroFiltersSheet count={filterCount} className="md:hidden">
+                  <HeroFiltersSheet count={filterCount} className="md:hidden" label={inMore ? "More" : undefined}>
+                    {inMore && (
+                      <div className="hero-surface hero-scope grid gap-2 rounded-xl p-4 text-base">
+                        {subtitle}
+                        <div className="flex flex-wrap gap-2">{chips}</div>
+                      </div>
+                    )}
                     {filters}
+                    {inMore && action}
                   </HeroFiltersSheet>
                 </>
               )}
-              {action}
+              {inMore ? <div className="max-md:hidden">{action}</div> : action}
             </div>
           )}
         </div>

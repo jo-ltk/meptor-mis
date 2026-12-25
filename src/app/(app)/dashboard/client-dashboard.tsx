@@ -17,6 +17,7 @@ import { PageHero } from "@/components/page-hero"
 import { PeriodFilter } from "@/components/period-filter"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { RecordAvatar } from "@/components/records/record-parts"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -98,6 +99,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
   return (
     <PageContainer>
       <PageHero
+        phoneBar
         eyebrow={formatLongDate(ctx.today)}
         title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} now={new Date()} />}
         subtitle={periodName}
@@ -299,7 +301,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             />
             <Card>
               <CardContent className="pt-4">
-                <Table>
+                <Table stack>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Platform</TableHead>
@@ -349,7 +351,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                       <CardDescription>Candidate and employer income</CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <Table>
+                      <Table stack>
                         <TableHeader>
                           <TableRow>
                             <TableHead>Income type</TableHead>
@@ -414,7 +416,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             <Card>
               <CardContent className="pt-4">
                 {d.recent.length ? (
-                  <Table>
+                  <Table stack>
                     <TableHeader>
                       <TableRow>
                         <TableHead>Name</TableHead>
@@ -428,7 +430,8 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                       {d.recent.map((l) => (
                         <TableRow key={l.id}>
                           <TableCell className="max-w-56 truncate font-medium">
-                            <Link href={`${LEAD_PATH[l.type]}?scope=all&lead=${l.id}`} className="hover:underline">
+                            <Link href={`${LEAD_PATH[l.type]}?scope=all&lead=${l.id}`} className="flex items-center gap-2 hover:underline">
+                              <RecordAvatar name={l.name} size="sm" />
                               {l.name}
                             </Link>
                           </TableCell>

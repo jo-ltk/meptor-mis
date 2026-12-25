@@ -15,6 +15,8 @@ export type KpiTarget = {
   pace?: number
   /** The word beside the target amount (default "Target"). */
   name?: string
+  /** Phones: only the bar, for a card that already says the amounts. */
+  phoneBarOnly?: boolean
 }
 
 export type KpiStat = { label: string; value: React.ReactNode }
@@ -64,8 +66,9 @@ export function KpiCard({
     // Narrow cards (< 200px, i.e. the two-up grid on phones) render as a compact stat tile via the @kpi container query:
     // label + small icon chip (or the actions) on top, a large value, the context line, and any footer stats in an inset
     // panel pinned to the bottom so the tiles in one row end together. Wider cards (tablet / desktop) are unchanged.
+    // Under 132px (three across on a phone) only the label and the number are left.
     <Card className={cn("@container/kpi h-full gap-0 px-0 max-sm:[--card-spacing:--spacing(3.5)]", className)}>
-      <div className="relative flex flex-1 flex-col px-3.5 @[200px]/kpi:px-5">
+      <div className="relative flex flex-1 flex-col px-3.5 @max-[132px]/kpi:px-2.5 @[200px]/kpi:px-5">
         {/* The label keeps a readable width: a long `meta` moves to its own line instead of squeezing the label letter by letter. */}
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
           <div className="flex min-w-[min(100%,9rem)] flex-1 items-center gap-2">
@@ -77,7 +80,7 @@ export function KpiCard({
             <h3
               className={cn(
                 // Never cut: "Candidate en…" said nothing. A long label wraps.
-                "min-w-0 text-caption font-medium wrap-break-word text-muted-foreground @[200px]/kpi:text-label @[200px]/kpi:font-normal",
+                "min-w-0 text-caption font-medium wrap-break-word text-muted-foreground @max-[132px]/kpi:text-body-sm @[200px]/kpi:text-label @[200px]/kpi:font-normal",
                 meta || href ? "pr-12 @[200px]/kpi:pr-0" : Icon && "pr-8 @[200px]/kpi:pr-0",
               )}
             >
@@ -107,19 +110,19 @@ export function KpiCard({
           </div>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 @[200px]/kpi:mt-4">
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 @max-[132px]/kpi:mt-auto @max-[132px]/kpi:pt-1.5 @[200px]/kpi:mt-4">
           <p
             className={cn(
-              "text-[1.75rem] leading-none font-semibold tracking-tight tabular-nums text-foreground @[200px]/kpi:text-kpi-sm @[260px]/kpi:text-kpi",
+              "text-[1.75rem] leading-none font-semibold tracking-tight tabular-nums text-foreground @max-[132px]/kpi:text-[1.375rem] @[200px]/kpi:text-kpi-sm @[260px]/kpi:text-kpi",
               // Lakhs with paise do not fit half a phone at full size.
               typeof value === "string" && value.length > 9 && "text-[1.375rem]",
             )}
           >
             {empty ? "—" : typeof value === "string" ? <CountUp text={value} /> : value}
           </p>
-          {!empty && <DeltaPill value={delta} invert={invert} label={`${label} change`} />}
+          {!empty && <DeltaPill value={delta} invert={invert} label={`${label} change`} className="@max-[132px]/kpi:hidden" />}
         </div>
-        <p className="mt-1 text-caption text-muted-foreground @[200px]/kpi:mt-1.5 @[200px]/kpi:text-body-sm [&_b]:font-semibold [&_b]:text-foreground [&_strong]:font-semibold [&_strong]:text-foreground">
+        <p className="mt-1 text-caption text-muted-foreground @max-[132px]/kpi:hidden @[200px]/kpi:mt-1.5 @[200px]/kpi:text-body-sm [&_b]:font-semibold [&_b]:text-foreground [&_strong]:font-semibold [&_strong]:text-foreground">
           {empty ? emptyText : comparison}
         </p>
 
@@ -155,13 +158,13 @@ export function KpiCard({
 }
 
 /** Filled part chart-1 · remainder hatched chart-4 · gold mark at the target. Labelled in text. */
-export function TargetBar({ actual, target, format, pace, name = "Target" }: KpiTarget) {
+export function TargetBar({ actual, target, format, pace, name = "Target", phoneBarOnly = false }: KpiTarget) {
   const scale = Math.max(actual, target)
   const fill = scale > 0 ? Math.max(0, Math.min(1, actual / scale)) : 0
   const mark = scale > 0 ? target / scale : 1
   const pct = target > 0 ? (actual / target) * 100 : 0
   return (
-    <div className="mt-5">
+    <div className={cn("mt-5", phoneBarOnly && "max-md:mt-3")}>
       <div
         role="meter"
         aria-label="Progress to target"
@@ -169,7 +172,7 @@ export function TargetBar({ actual, target, format, pace, name = "Target" }: Kpi
         aria-valuemax={target}
         aria-valuenow={Math.min(actual, target)}
         aria-valuetext={`${format(actual)} of ${format(target)} target (${pct.toFixed(1)}%)`}
-        className="relative h-7 overflow-visible"
+        className={cn("relative h-7 overflow-visible", phoneBarOnly && "max-md:h-5 max-md:[&>[aria-hidden]]:hidden")}
       >
         <div className="absolute inset-0 overflow-hidden rounded-full bg-muted">
           <div className="absolute inset-y-0 left-0 bg-hatch [--hatch-color:var(--chart-4)]" style={{ width: `${mark * 100}%` }} />
@@ -184,7 +187,12 @@ export function TargetBar({ actual, target, format, pace, name = "Target" }: Kpi
           />
         )}
       </div>
-      <div className="mt-2 flex items-center justify-between gap-2 text-caption text-muted-foreground tabular-nums">
+      <div
+        className={cn(
+          "mt-2 flex items-center justify-between gap-2 text-caption text-muted-foreground tabular-nums",
+          phoneBarOnly && "max-md:hidden",
+        )}
+      >
         <span>{pace === undefined ? format(0) : `Today's mark ${format(target * pace)}`}</span>
         <span>
           {name} <span className="font-medium text-foreground">{format(target)}</span> · {pct.toFixed(1)}%

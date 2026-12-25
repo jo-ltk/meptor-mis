@@ -47,7 +47,7 @@ export function CompleteFollowUp({ target, name, today }: { target: Target; name
   const recordsChanged = useRecordsChanged()
   return (
     <>
-      <Button type="button" size="sm" variant="outline" aria-label={`Complete follow-up for ${name}`} onClick={() => setOpen(true)}>
+      <Button type="button" size="sm" variant="outline" className="max-sm:min-h-11" aria-label={`Complete follow-up for ${name}`} onClick={() => setOpen(true)}>
         Complete
       </Button>
       <SdkDialog open={open} onOpenChange={setOpen}>

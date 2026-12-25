@@ -64,7 +64,7 @@ async function Content() {
               key={x.queue}
               href={`/dashboard/enquiries?queue=${x.queue}`}
               className={cn(
-                "inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-label outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-label max-sm:min-h-11 max-sm:flex-1 max-sm:justify-center outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
                 x.tone,
               )}
             >

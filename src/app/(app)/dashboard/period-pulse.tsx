@@ -4,11 +4,12 @@ import { LEAD_PATH } from "@/lib/assistant/links"
 import { bdOpenWork, bdOutstanding, bdWaiting } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { goalOf, nextActions } from "@/lib/dashboard/pulse"
-import { formatDate, type Range } from "@/lib/dates"
+import { formatDate, formatRangeShort, type Range } from "@/lib/dates"
 import { LEAD_TYPES } from "@/lib/domain"
 import { formatMoney } from "@/lib/format"
 import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 import type { reportContext } from "@/lib/page-context"
+import { PRESETS } from "@/lib/period"
 import { can } from "@/lib/permissions"
 import { moneyByCurrency, unpaidByCurrency, type BdIncome, type PlatformSummary } from "@/lib/reporting/reports"
 
@@ -95,6 +96,9 @@ export function PeriodPulse({
   }
   return (
     <Pulse
+      period={
+        (noun === "period" && ctx.preset !== "custom" && PRESETS.find((p) => p.value === ctx.preset)?.label) || formatRangeShort(range)
+      }
       unpaid={unpaid()}
       goal={goalOf(money, ctx.engine.settings.baseCurrency, range, ctx.today, toDate)}
       money={money}
