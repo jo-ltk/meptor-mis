@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { newCompany } from "../bd-steps"
 
 const BASE = process.env.E2E_BASE_URL || "http://localhost:3002"
 const PASS = process.env.E2E_AUDIT_PASSWORD ?? ""
@@ -31,14 +32,12 @@ test.describe("API Actions via UI", () => {
   test("BD Money: Admin creates company; Viewer cannot", async ({ page }) => {
     await login(page, VIEWER)
     await page.goto(`${BASE}/companies`)
-    await expect(page.locator("#add-company")).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "New company" })).toHaveCount(0)
     await page.context().clearCookies()
 
     await login(page, ADMIN)
-    await page.goto(`${BASE}/companies`)
     const coName = `E2E_Audit_Co_${Date.now()}`
-    await page.locator("#add-company input[name=name]").fill(coName)
-    await page.locator("#add-company button[type=submit]").click()
+    await newCompany(page, coName)
     await expect(page.getByText(coName).first()).toBeVisible({ timeout: 10000 })
   })
 

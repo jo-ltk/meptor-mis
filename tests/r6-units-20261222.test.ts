@@ -131,7 +131,7 @@ describe("R6-10 closing a quotation", () => {
   it.each(["Draft", "Sent"])("a %s quotation can be rejected or expired, with a required reason", (status) => {
     expect(quotationClosings(status)).toEqual(["Rejected", "Expired"])
     const form = markup(QuotationDecisionForm, { id: "q", status })
-    expect(form).toContain("Reject or expire")
+    expect(form).toContain("Close quotation")
     expect(form).toMatch(/<(input|textarea)[^>]*(name="reason"[^>]*required|required[^>]*name="reason")/)
   })
   it.each(["Accepted", "Rejected", "Expired"])("a %s quotation offers nothing", (status) => {

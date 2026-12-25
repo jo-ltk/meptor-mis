@@ -66,11 +66,11 @@ vi.mock("@/lib/modules/access", async (original) => ({
 import { createCandidateAction, createRecruitmentLeadAction } from "@/app/(app)/dashboard/candidate-actions"
 import {
   createCompanyAction,
-  createEnquiryAction,
   createInvoiceAction,
   createPaymentAction,
   createQuotationAction,
 } from "@/app/(app)/dashboard/business-development/actions"
+import { createEnquiryForCompanyAction } from "@/app/(app)/dashboard/business-development/flow-actions"
 import { saveIncomeRecord } from "@/app/(app)/dashboard/income/actions"
 import { saveVacancyAction } from "@/app/(app)/dashboard/recruitment-actions"
 import { PageSkeleton } from "@/components/page-skeleton"
@@ -167,7 +167,7 @@ const CASES: Case[] = [
     form: "enquiry",
     prepare: async (tag) => {
       const f = fd({ companyId: await company(tag), enquiryDate: today(), description: tag, priority: "normal" })
-      return { ...resend(f), send: () => createEnquiryAction(copy(f)), stored: () => count(s.bdEnquiries, eq(s.bdEnquiries.description, tag)) }
+      return { ...resend(f), send: () => createEnquiryForCompanyAction(copy(f)), stored: () => count(s.bdEnquiries, eq(s.bdEnquiries.description, tag)) }
     },
   },
   {

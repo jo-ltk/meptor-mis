@@ -139,10 +139,13 @@ describe("BD performance: list totals and page bundles", () => {
   it("one-context bundles return list/detail data", async () => {
     const { company, enquiry } = await makeQuote("BundleCo")
     actAs("admin")
-    const list = await enquiriesPageData({ search: "BundleCo", queue: "due" })
-    expect(list.result.rows).toHaveLength(1)
+    const list = await enquiriesPageData({ search: "BundleCo" })
+    expect(list.result?.rows).toHaveLength(1)
     expect(Array.isArray(list.employees)).toBe(true)
-    expect(list.tasks).toBeTruthy()
+    // A queue is shown instead of the list, so the list is not read then.
+    const queue = await enquiriesPageData({ queue: "due" })
+    expect(queue.tasks).toBeTruthy()
+    expect(queue.result).toBeNull()
     const companyData = await companyDetailPageData(company.id)
     expect(companyData?.detail.company.id).toBe(company.id)
     expect(companyData?.services).toBeDefined()

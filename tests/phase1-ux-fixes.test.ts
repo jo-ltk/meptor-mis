@@ -225,15 +225,15 @@ describe("Follow-ups: who may open it, and the badge", () => {
   })
 })
 
-describe("Work order: Assignment and schedule", () => {
-  it("is one section: the page's disclosure holds the form directly", () => {
+describe("Work order: who does it, and when", () => {
+  it("is one popup that holds the form directly", () => {
     const html = renderToStaticMarkup(
       h(WorkOrderEditForm, { work: { id: "w1", assigneeId: null, startDate: null, expectedEndDate: null, description: "Scope" }, employees: [{ id: "e1", name: "Asha" }] }),
     )
     expect(html).not.toMatch(/<details|<summary/)
     for (const label of ["Assign to employee", "Start date", "Expected end", "Description", "Save work order"]) expect(html).toContain(label)
     const page = readFileSync("src/app/(app)/dashboard/work/[id]/page.tsx", "utf8")
-    expect(page.match(/Assignment and schedule<\/summary>\s*<WorkOrderEditForm/g)).toHaveLength(1)
+    expect(page.match(/title="Who does it, and when"[^>]*>\s*<WorkOrderEditForm/g)).toHaveLength(1)
   })
 })
 

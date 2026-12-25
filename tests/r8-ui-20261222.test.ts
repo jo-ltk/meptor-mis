@@ -9,8 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }))
 
 import { LeadKpis } from "@/app/(app)/dashboard/lead-figures"
-import { InvoiceStep, invoiceStepText, WorkStatusProvider } from "@/app/(app)/dashboard/work/[id]/live-status"
 import { NotificationBell } from "@/components/notifications/notification-bell"
+import { workStep } from "@/lib/business-development/next-step"
 import { adjustFigures, applyLeadEdits, factAfterEdit, type LeadFact, type LeadFigureNumbers } from "@/lib/lead-figures"
 import { bellCookieCount, bellCookieValue } from "@/lib/notifications/badge-cookie"
 import { makeQueryClient } from "@/lib/query/api"
@@ -71,18 +71,12 @@ describe("R8-04 the bell", () => {
 
 describe("R8-07 texts and counts", () => {
   it("the work page never asks for a status the work order already has", () => {
-    const all = { finance: true, canStart: true, fullyInvoiced: false }
-    expect(invoiceStepText("Not Started", all)).toMatch(/Set its status to In Progress/)
-    for (const status of ["In Progress", "On Hold", "Completed"]) {
-      expect(invoiceStepText(status, all)).toBeNull()
-      expect(invoiceStepText(status, { ...all, finance: false })).toMatch(/finance role/)
-    }
-    expect(invoiceStepText("Cancelled", all)).toMatch(/cancelled/)
-    expect(invoiceStepText("Not Started", { ...all, canStart: false })).not.toMatch(/above/)
-    const page = (status: string) =>
-      renderToStaticMarkup(h(WorkStatusProvider, { status, children: h(InvoiceStep, { ...all, children: "FORM" }) }))
-    expect(page("In Progress")).toBe("FORM")
-    expect(page("Not Started")).not.toContain("FORM")
+    const all = { manage: true, finance: true, write: true }
+    const step = (status: string, can = all) => workStep({ id: "w", status, number: "WO-1", remainingMinor: 100 }, can)?.kind ?? null
+    expect(["Not Started", "On Hold", "In Progress", "Completed", "Cancelled"].map((s) => step(s))).toEqual(["start", "start", "finish", "invoice", null])
+    // Without the finance role nobody is sent to an invoice they cannot make.
+    expect(step("Completed", { ...all, finance: false })).toBeNull()
+    expect(step("Not Started", { ...all, write: false })).toBeNull()
   })
 
   const numbers: LeadFigureNumbers = { total: 5, google: 5, meta: 0, won: 1, lost: 0, open: 4, overdue: 0, standing: { open: 4, on_hold: 0, won: 1, lost: 0 } }
