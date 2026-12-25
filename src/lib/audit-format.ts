@@ -2,6 +2,7 @@
  * Readable audit log: turns stored action codes, entity types and JSON details into plain language for the Audit logs page.
  * Pure (no database, no React) so it is shared by the page and tests. The raw values stay in the database untouched.
  */
+import { formatMinorAmount } from "@/lib/business-development/rules"
 import { formatDate, formatDateTime, isISODate } from "@/lib/dates"
 
 const ACTION_LABEL: Record<string, string> = {
@@ -148,9 +149,24 @@ const WORDS: Record<string, string> = {
   workOrder: "work order",
 }
 
+/** Field names of the code that say something else to a reader. */
+const AUDIT_WORDS: Record<string, string> = {
+  unappliedMinor: "Kept as advance",
+  allocations: "Put on invoices",
+  subtotalMinor: "Total before discount",
+  taxMinor: "Tax",
+}
+
+/** Amounts are stored in paise or cents under a key ending in "Minor": written as money, in the record's own currency when it is known. */
+function minorAmount(key: string, v: unknown, currency?: string): string | null {
+  if (!key.endsWith("Minor") || v === null || v === "" || !["number", "string"].includes(typeof v) || !Number.isFinite(Number(v))) return null
+  if (currency && /^[A-Z]{3}$/.test(currency)) return formatMinorAmount(Number(v), currency)
+  return (Number(v) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
 /** "previousRole" / "invoice_number" / "bd.work.status" -> "Previous role" / "Invoice number" / "BD work status". */
 export function humanizeKey(key: string): string {
-  const words = key
+  const words = (AUDIT_WORDS[key] ?? key.replace(/Minor$/, ""))
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .split(/[\s._-]+/)
     .filter(Boolean)
@@ -189,7 +205,7 @@ export function auditTimestampLabel(at: Date, timeZone = "Asia/Kolkata"): string
 }
 
 /** One value as short readable text (dates, booleans, lists, ids; nested objects flattened as "key: value"). */
-export function formatAuditValue(v: unknown, depth = 0, timeZone = "Asia/Kolkata"): string {
+export function formatAuditValue(v: unknown, depth = 0, timeZone = "Asia/Kolkata", currency?: string): string {
   if (v === null || v === undefined || v === "") return "(empty)"
   if (typeof v === "boolean") return v ? "Yes" : "No"
   if (typeof v === "number") return v.toLocaleString("en-IN")
@@ -202,12 +218,13 @@ export function formatAuditValue(v: unknown, depth = 0, timeZone = "Asia/Kolkata
     if (UUID.test(v)) return `#${v.slice(0, 8)}`
     return v.length > 160 ? `${v.slice(0, 157)}…` : v
   }
-  if (Array.isArray(v)) return v.length ? v.map((x) => formatAuditValue(x, depth + 1, timeZone)).join(", ") : "(none)"
+  if (Array.isArray(v)) return v.length ? v.map((x) => formatAuditValue(x, depth + 1, timeZone, currency)).join(", ") : "(none)"
   if (typeof v === "object") {
     if (depth > 1) return "…"
     const entries = Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined)
     if (!entries.length) return "(none)"
-    return entries.map(([k, x]) => `${humanizeKey(k)}: ${formatAuditValue(x, depth + 1, timeZone)}`).join("; ")
+    const own = typeof (v as { currency?: unknown }).currency === "string" ? (v as { currency: string }).currency : currency
+    return entries.map(([k, x]) => `${humanizeKey(k)}: ${minorAmount(k, x, own) ?? formatAuditValue(x, depth + 1, timeZone, own)}`).join("; ")
   }
   return String(v)
 }
@@ -219,7 +236,7 @@ export type AuditDetailLine =
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v)
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 /** Internal keys that mean nothing to a reader. */
-const HIDDEN = new Set(["version", "organisationId", "updatedAt", "createdAt", "createdBy", "updatedBy"])
+const HIDDEN = new Set(["version", "organisationId", "updatedAt", "createdAt", "createdBy", "updatedBy", "submissionKey", "historyId"])
 
 /**
  * Details JSON -> readable lines. Recognises the shapes the app writes:
@@ -229,6 +246,8 @@ const HIDDEN = new Set(["version", "organisationId", "updatedAt", "createdAt", "
 export function auditDetailLines(details: unknown, names: Record<string, string> = {}, timeZone = "Asia/Kolkata"): AuditDetailLine[] {
   if (!isRecord(details)) return details == null ? [] : [{ kind: "value", label: "Details", value: formatAuditValue(details, 0, timeZone) }]
   const out: AuditDetailLine[] = []
+  const currency = [details, details.after, details.before].flatMap((x) => (isRecord(x) && typeof x.currency === "string" ? [x.currency] : []))[0]
+  const say = (k: string, v: unknown) => minorAmount(k, v, currency) ?? formatAuditValue(v, 0, timeZone, currency)
   const rest: Record<string, unknown> = { ...details }
 
   if ("before" in rest || "after" in rest) {
@@ -241,7 +260,7 @@ export function auditDetailLines(details: unknown, names: Record<string, string>
       const a = isRecord(after) ? after : {}
       for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
         if (HIDDEN.has(k) || a[k] === undefined || same(b[k], a[k])) continue
-        out.push({ kind: "change", label: humanizeKey(k), from: formatAuditValue(b[k], 0, timeZone), to: formatAuditValue(a[k], 0, timeZone) })
+        out.push({ kind: "change", label: humanizeKey(k), from: say(k, b[k]), to: say(k, a[k]) })
       }
     } else if (!same(before, after)) out.push({ kind: "change", label: "Value", from: formatAuditValue(before, 0, timeZone), to: formatAuditValue(after, 0, timeZone) })
   }
@@ -249,8 +268,8 @@ export function auditDetailLines(details: unknown, names: Record<string, string>
   if (isRecord(rest.changes)) {
     for (const [k, c] of Object.entries(rest.changes)) {
       if (HIDDEN.has(k)) continue
-      if (isRecord(c) && ("from" in c || "to" in c)) out.push({ kind: "change", label: humanizeKey(k), from: formatAuditValue(c.from, 0, timeZone), to: formatAuditValue(c.to, 0, timeZone) })
-      else out.push({ kind: "value", label: humanizeKey(k), value: formatAuditValue(c, 0, timeZone) })
+      if (isRecord(c) && ("from" in c || "to" in c)) out.push({ kind: "change", label: humanizeKey(k), from: say(k, c.from), to: say(k, c.to) })
+      else out.push({ kind: "value", label: humanizeKey(k), value: say(k, c) })
     }
     delete rest.changes
   }
@@ -277,7 +296,7 @@ export function auditDetailLines(details: unknown, names: Record<string, string>
       out.push({ kind: "value", label: humanizeKey(k.replace(/Id$/, "")), value: names[v], fullId: v })
       continue
     }
-    out.push({ kind: "value", label: humanizeKey(k), value: formatAuditValue(k === "role" ? roleWord(v) : v, 0, timeZone) })
+    out.push({ kind: "value", label: humanizeKey(k), value: say(k, k === "role" ? roleWord(v) : v) })
   }
   if (!out.length) out.push({ kind: "value", label: "Changes", value: "No field changes were recorded for this action." })
   return out

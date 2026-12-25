@@ -56,6 +56,19 @@ describe("audit log formatting", () => {
     expect(line).toMatchObject({ value: expect.stringMatching(/11:30/) })
   })
 
+  it("writes stored minor amounts as money, never as 'Amount minor'", () => {
+    const value = (label: string, details: unknown) => {
+      const line = auditDetailLines(details).find((l) => l.label === label)
+      return line && ("value" in line ? line.value : `${line.from} > ${line.to}`)
+    }
+    const paid = { amountMinor: 1250050, currency: "INR", unappliedMinor: 50, submissionKey: "x", allocations: [{ amountMinor: 1250000 }] }
+    expect(value("Amount", paid)).toBe("₹12,500.50")
+    expect(value("Kept as advance", paid)).toBe("₹0.50")
+    expect(value("Put on invoices", paid)).toBe("Amount: ₹12,500.00")
+    expect(value("Amount", { changes: { amountMinor: { from: 100, to: 250 } } })).toBe("1.00 > 2.50")
+    expect(JSON.stringify(auditDetailLines(paid))).not.toMatch(/minor|submission/i)
+  })
+
   it("finds a record name in the details", () => {
     expect(auditNameFromDetails({ invoiceNumber: "INV-7" })).toBe("INV-7")
     expect(auditNameFromDetails({ amount: 1 })).toBeNull()
