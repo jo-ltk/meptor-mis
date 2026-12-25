@@ -582,7 +582,7 @@
       "category": "Reports",
       "keywords": ["weekly mis", "weekly report", "change week", "previous week", "week report"],
       "questions": ["How do I see last week's report?", "How to change the week in Weekly MIS?", "What is in the Weekly MIS?"],
-      "answer": "Open **Overview → Weekly MIS**. It shows the last complete week by default.\n\n**Change week:** use the **Previous week** / **Next week** arrows, or pick **Any date in the week** in the date box.\n\n**Contents:** A. Candidate Leads, B. Employer Leads, C. Other HR Services (with enquiries and non-conversion reasons), D. Follow-up Monitoring, E. Income, F. Source Performance, G. Team performance, plus Business Development.\n\n**Export:** **Export** → Excel (.xlsx), CSV or Print / PDF. Employees only have Print / PDF.",
+      "answer": "Open the **Dashboard** and click the **Week** tab. It opens on the current week.\n\n**Change week:** use the **Previous week** / **Next week** arrows, or pick **Any date in the week** in the date box.\n\n**Contents:** A. Candidate Leads, B. Employer Leads, C. Other HR Services (with enquiries and non-conversion reasons), D. Follow-up Monitoring, E. Income, F. Source Performance, G. Team performance, plus Business Development.\n\n**Export:** **Export** → Excel (.xlsx), CSV or Print / PDF. Employees only have Print / PDF.",
       "links": [{ "label": "Weekly MIS", "href": "/dashboard/weekly" }]
     },
     {
@@ -591,7 +591,7 @@
       "category": "Reports",
       "keywords": ["monthly mis", "monthly report", "change month", "previous month", "month report", "quarter to date", "fy to date"],
       "questions": ["How do I see the monthly report?", "How to change the month?", "What is in the Monthly MIS?"],
-      "answer": "Open **Overview → Monthly MIS**. It shows the previous complete month by default.\n\n**Change month:** use the **Previous month** / **Next month** arrows or the month picker.\n\n**Contents:** this month versus the previous month, **Quarter to date** and **FY to date**, plus Business Development.\n\n**Export:** **Export** → Excel (.xlsx), CSV or Print / PDF.",
+      "answer": "Open the **Dashboard** and click the **Month** tab. It opens on the current month.\n\n**Change month:** use the **Previous month** / **Next month** arrows or the month picker.\n\n**Contents:** this month versus the previous month, **Quarter to date** and **FY to date**, plus Business Development.\n\n**Export:** **Export** → Excel (.xlsx), CSV or Print / PDF.",
       "links": [{ "label": "Monthly MIS", "href": "/dashboard/monthly" }]
     },
     {
@@ -619,7 +619,7 @@
       "category": "Reports",
       "keywords": ["dashboard", "change period", "date range", "custom dates", "filter by date", "financial year", "this quarter"],
       "questions": ["How do I change the date range?", "How to see this month on the dashboard?", "How can I pick custom dates?"],
-      "answer": "Use the **period picker** at the top of the Dashboard and module pages. Choose **This week**, **Last week**, **This month**, **Last month**, **This quarter (FY)**, **Financial year to date** (the default) or **Last 12 months**.\n\nFor other dates choose **Custom dates**, select the start and end in the calendar and click **Apply**.\n\nThe Dashboard's cards link to each module, and **Latest imports** shows recent uploads.",
+      "answer": "Use the **period picker** at the top of the Dashboard and module pages. Choose **This week**, **Last week**, **This month**, **Last month**, **This quarter (FY)**, **Financial year to date** or **Last 12 months**. The Dashboard opens on **This month**; the module pages open on **Financial year to date**.\n\nFor other dates choose **Custom dates**, select the start and end in the calendar and click **Apply**.\n\nThe top of the Dashboard shows the money goal and what to do next. Click a line under **More figures** to open the rest, including **Latest imports**.",
       "links": [{ "label": "Dashboard", "href": "/dashboard" }]
     },
     {

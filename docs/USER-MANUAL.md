@@ -35,9 +35,9 @@ The production site is [meptor-mis.vercel.app](https://meptor-mis.vercel.app).
 
 | Menu section         | Page                | What it is for                                                             |
 | -------------------- | ------------------- | -------------------------------------------------------------------------- |
-| Overview             | Dashboard           | A quick summary of recruitment enquiries, conversions, income and targets. |
-| Overview             | Weekly MIS          | The weekly report for recruitment and Business Development.                |
-| Overview             | Monthly MIS         | The monthly, quarter-to-date and financial-year-to-date report.            |
+| Overview             | Dashboard           | The money goal, what to do next, and the figures behind them.              |
+| Dashboard, Week tab  | Weekly MIS          | The weekly report for recruitment and Business Development.                |
+| Dashboard, Month tab | Monthly MIS         | The monthly, quarter-to-date and financial-year-to-date report.            |
 | Recruitment          | Candidates          | Find candidates, move their stage, plan follow-ups and share CVs.          |
 | Recruitment          | Employers           | See who is hiring, whom to call, open roles and the next follow-up.        |
 | HR Services          | Other HR services   | Enquiries for payroll, HR consultancy, compliance and other services.      |
@@ -285,7 +285,16 @@ accurate reports. Regular, consistently dated exports improve the history over t
 
 ### Dashboard
 
-The dashboard follows the selected date range. It includes:
+The dashboard has three tabs: **Now**, **Week** (Weekly MIS) and **Month** (Monthly MIS). All three start with the same two cards:
+
+- **Money goal**: how much recruitment and HR income came in, out of the goal for the period, and whether that is on
+  track. The small mark on the bar shows where the money should be today. Business Development payments are shown beside
+  it and do not count towards the goal.
+- **Do this next**: the most urgent work first, such as late follow-up calls, today's calls, overdue invoices and unpaid
+  money. Click the button to open that list. It always shows what is waiting today, whichever period you look at.
+
+The Now tab opens on **This month**. Use the period picker for another period. Everything else is under **More figures**:
+click a line to open it. It includes:
 
 - candidate, employer and HR-service enquiries;
 - overall conversion rate;
