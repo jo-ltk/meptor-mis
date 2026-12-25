@@ -41,7 +41,6 @@ import {
   type AssistantLink,
   type RecordCard,
 } from "@/lib/assistant/schema"
-import { cn } from "@/lib/utils"
 import { ChatMarkdown } from "./chat-markdown"
 
 type UiMessage = {
