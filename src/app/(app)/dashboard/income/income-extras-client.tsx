@@ -35,6 +35,7 @@ import { useIncomeLive, WhileIncomePending } from "./income-live"
 import { deleteConsultantBudget, findOpenIncome, recordIncomePayment, saveConsultantBudget, saveTargetReasons } from "./actions"
 import { applyTargetChanges } from "@/lib/target-changes"
 import { useTargetLive } from "./target-live"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 // ───────────────────────────── record a payment received
 export type OpenIncome = LiveIncome & {
@@ -75,6 +76,7 @@ export function PaymentsCard({
     return stillDue(r.data).map(openOption)
   }
   const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const [open, setOpen] = useState(false)
   // Same key for every Save press in this popup, new one after a payment is recorded (see recordIncomePayment).
   const [submissionKey, setSubmissionKey] = useState(() => crypto.randomUUID())
@@ -94,7 +96,7 @@ export function PaymentsCard({
     })
     if (!res.ok) return { error: res.error, fields: "fields" in res ? res.fields : undefined }
     toast.success("Payment recorded.", { description: "The amount still due is updated." })
-    router.refresh()
+    redraw()
     if (picked) {
       // The figures and the row take the payment in the same moment, not when the refreshed page arrives.
       if (live.basis) live.publish(picked.id, incomeAfterPayment(picked, payment, live.basis))
@@ -204,6 +206,7 @@ export type TargetProgressRow = {
 export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: TargetProgressRow[]; canManage: boolean }) {
   const { pending } = useTargetLive()
   const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const texts = useConfirmedChanges<{ reason: string | null; suggestion: string | null }>(router, (id, saved) => {
     const fresh = serverRows.find((r) => r.id === id)
     return !fresh || (fresh.reason === saved.reason && fresh.suggestion === saved.suggestion)
@@ -218,7 +221,7 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
     if (!res.ok) return { error: res.error }
     texts.publish(edit.id, { reason: reason.trim() || null, suggestion: suggestion.trim() || null })
     toast.success("Saved.", { description: "The shortfall reason and suggestion are updated." })
-    router.refresh()
+    redraw()
   }
   return (
     <Card>
@@ -355,6 +358,7 @@ export function ConsultantsCard({
   canManage: boolean
 }) {
   const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const range = useIncomeLive().basis?.range ?? null
   const saved = useConfirmedChanges<ConsultantBudgetRow | null>(router, (key, change) => {
     const fresh = serverBudgets.find((b) => budgetKey(b) === key)
@@ -398,7 +402,7 @@ export function ConsultantsCard({
     if (!res.ok) return { error: res.error, fields: "fields" in res ? res.fields : undefined }
     saved.publish(budgetKey(row), { ...row, id: budgetKey(row) })
     toast.success("Consultant details saved.", { description: "The budget, feedback and suggestions for that month are updated." })
-    router.refresh()
+    redraw()
   }
   return (
     <Card>
@@ -493,7 +497,7 @@ export function ConsultantsCard({
                               toast.success("Entry deleted.", {
                                 description: "Its budget, feedback and suggestions for that month are removed.",
                               })
-                              router.refresh()
+                              redraw()
                             } else toast.error(r.error)
                           }}
                         >

@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useTransition } from "react"
 import type { useRouter } from "next/navigation"
+import { REDRAW_GRACE_MS } from "@/lib/page-drawn"
 
 /**
  * A mutation's optimistic UI is only confirmed when refreshed server data matches it. The refresh
- * that follows a save can be slow on the single pooled connection, or land with the pre-mutation
- * payload, which left stale lists/counts/totals on screen until a manual reload (TEST17). While
- * `unconfirmed`, re-refresh every 3 s for up to `maxMs`; callers keep their optimistic state
+ * that follows a save can be slow on the single pooled connection (TEST17). While `unconfirmed`, the
+ * save's own answer first gets REDRAW_GRACE_MS to arrive (a refresh would replace it, see page-drawn.ts);
+ * after that the page is asked for again every 3 s for up to `maxMs`. Callers keep their optimistic state
  * until fresh data confirms it (never clear it just because a new payload arrived).
  *
  * The next refresh waits until the previous one has finished. A new refresh replaces one still in flight, so on a
@@ -20,15 +21,23 @@ export function useRefreshUntilConfirmed(
   maxMs = 30_000,
 ) {
   const startedAt = useRef<number | null>(null)
+  const asked = useRef(false)
   const [refreshing, startRefresh] = useTransition()
   useEffect(() => {
     if (!unconfirmed) {
       startedAt.current = null
+      asked.current = false
       return
     }
     startedAt.current ??= Date.now()
     if (refreshing || Date.now() - startedAt.current > maxMs) return
-    const timer = setTimeout(() => startRefresh(() => router.refresh()), 3_000)
+    const timer = setTimeout(
+      () => {
+        asked.current = true
+        startRefresh(() => router.refresh())
+      },
+      asked.current ? 3_000 : REDRAW_GRACE_MS,
+    )
     return () => clearTimeout(timer)
   }, [router, unconfirmed, maxMs, refreshing])
 }

@@ -1,7 +1,6 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { FormHostContext, confirmDiscard, type FormHost } from "@/components/form/form-kit"
 import { RecordDialog } from "@/components/records/record-dialog"
@@ -10,17 +9,16 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import { SAVED } from "@/lib/saved-message"
 import { answerOf } from "@/lib/use-action"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
-/** Draws this page again after a save. Twice: the first answer can still carry the records as they were (pooled connection). */
+/** After a save: the bell, and this page if the save's own answer does not draw it (page-drawn.ts). */
 export function useRedraw() {
-  const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const recordsChanged = useRecordsChanged(["notifications"])
   return useCallback(() => {
-    const here = window.location.pathname
     recordsChanged()
-    router.refresh()
-    setTimeout(() => window.location.pathname === here && router.refresh(), 2_500)
-  }, [router, recordsChanged])
+    redraw()
+  }, [redraw, recordsChanged])
 }
 
 /** A form in the app's centred popup. It asks before unsaved typing is lost and closes itself once the form has saved. */

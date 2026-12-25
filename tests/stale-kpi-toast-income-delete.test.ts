@@ -37,11 +37,12 @@ describe("stale KPIs/counts after mutations", () => {
 
   it("users client refreshes after every mutation and shows status/revoke changes at once", () => {
     const client = read("src/app/(app)/dashboard/admin/users/users-client.tsx")
-    expect(client).not.toContain("if (opts.viaRoute) router.refresh()")
+    // Route handlers send no page back; a server action's answer already is the page (page-drawn.ts).
+    expect(client).toMatch(/if \(opts\.viaRoute\) router\.refresh\(\)\s+else redraw\(\)/)
     expect(client).toContain("statusOverride")
     expect(client).toContain("onSuccess: () => hide(target)")
     // Add-user dialog refreshes the Members chip behind it.
-    expect(client.match(/router\.refresh\(\)/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(client).toMatch(/redraw\(\)\s+setPendingAdd\(true\)/)
   })
 
   it("BD archive/restore revalidate audit and dashboard with the BD lists", () => {

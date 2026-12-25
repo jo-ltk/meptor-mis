@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import {
   AlertDialog,
@@ -17,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { answerOf } from "@/lib/use-action"
 import { previewUndoImport, undoImport } from "./actions"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 type Preview = { filename: string; archived: number; kept: number }
 
@@ -30,7 +30,7 @@ export function UndoImportButton({
   variant?: "outline" | "ghost"
   onUndone?: () => void
 }) {
-  const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const [preview, setPreview] = useState<Preview | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -57,7 +57,7 @@ export function UndoImportButton({
           : `${res.data.archived} archived.`,
     })
     onUndone?.()
-    router.refresh()
+    redraw()
   }
 
   return (

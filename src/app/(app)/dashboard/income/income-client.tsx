@@ -47,6 +47,7 @@ import {
   MONEY_TYPING,
   moneyNumber,
 } from "@/components/form/form-kit"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 export type IncomeRow = {
   id: string
@@ -157,7 +158,7 @@ const STATUS_TONE: Record<string, StatusTone> = {
 
 /**
  * KPI headers/totals are server-rendered in the same payload as the table rows, but a single
- * router.refresh() after a save/delete can serve the pre-edit payload (slow pool / router
+ * redraw() after a save/delete can serve the pre-edit payload (slow pool / router
  * cache), leaving the KPI stale while the row already shows its new values. While the server
  * data has not yet confirmed the optimistic change, refresh again every few seconds (bounded
  * by SAVED_ROW_MS) until it does — the KPI then updates with the confirming payload.
@@ -205,6 +206,7 @@ export function IncomeTable({
   allowedTypes?: readonly IncomeType[]
 }) {
   const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const typeOptions = (["candidate", "employer", "hr_service"] as const).filter((t) => !allowedTypes || allowedTypes.includes(t))
   const live = useIncomeLive()
   const [record, setRecord] = useState<IncomeRow | null>(null)
@@ -269,7 +271,7 @@ export function IncomeTable({
       // Leave the list and the figures above it at once; the refresh then confirms both.
       setHiddenIds((prev) => new Set(prev).add(row.id))
       live.publish(row.id, { row: null, created: false })
-      router.refresh()
+      redraw()
     } catch {
       toast.error("The income record was not deleted. Check your connection and try again.", { id: "income-record" })
     } finally {
@@ -351,7 +353,7 @@ export function IncomeTable({
           })
         }
       }
-      router.refresh()
+      redraw()
       return
     }
     toast.error("Income record not saved.", { id: "income-record", description: res.error })
@@ -584,6 +586,7 @@ export function TargetsCard({
   today?: string
 }) {
   const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const targetTypes = (["candidate", "employer", "hr_service", "all"] as const).filter(
     (t) => t === "all" || !allowedTypes || allowedTypes.includes(t),
   )
@@ -651,23 +654,62 @@ export function TargetsCard({
     if (!r.ok) return { error: r.error, fields: r.fields }
     toast.success(editing ? "Goal updated." : "Goal created.", { id: "target", description: "Progress is now measured against it." })
     if (r.data.id) rememberTarget({ ...entry, id: r.data.id, periodStart: r.data.periodStart, amount })
-    router.refresh()
+    redraw()
   }
   const currentMonth = (today ?? "").slice(0, 7)
+  const periodOf = (row: TargetRow) => (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <span className="whitespace-nowrap">
+        {row.periodType === "month"
+          ? formatMonth(row.periodStart)
+          : `${row.periodType === "quarter" ? "Quarter" : "Financial year"} from ${formatDate(row.periodStart)}`}
+      </span>
+      {currentMonth && row.periodStart.slice(0, 7) > currentMonth && <StatusBadge tone="neutral">Upcoming</StatusBadge>}
+    </span>
+  )
+  const rowButtons = (row: TargetRow) => (
+    <div className="flex justify-end gap-1">
+      <Button variant="ghost" size="icon-sm" aria-label="Edit goal" onClick={() => setEditing(row)}>
+        <PencilIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Delete goal"
+        disabled={deleting === row.id}
+        onClick={async () => {
+          const ok = await confirmDialog({
+            title: "Delete this goal?",
+            description: `${INCOME_TYPE_LABEL[row.incomeType as IncomeType | "all"]} · ${formatMoney(row.amount, row.currency)}. Reports for this period will show no goal until you set a new one.`,
+            confirmLabel: "Delete goal",
+            destructive: true,
+          })
+          if (!ok) return
+          setDeleting(row.id)
+          try {
+            const r = await answerOf(() => deleteTarget(row.id))
+            if (r.ok) {
+              toast.success("Goal deleted.", { id: "target", description: "Progress is no longer measured against it." })
+              setDeletedIds((prev) => new Set(prev).add(row.id))
+              publish(row.id, null)
+              redraw()
+            } else toast.error(r.error, { id: "target" })
+          } catch {
+            toast.error("The goal was not deleted. Check your connection and try again.", { id: "target" })
+          } finally {
+            setDeleting(null)
+          }
+        }}
+      >
+        {deleting === row.id ? <Spinner /> : <Trash2Icon />}
+      </Button>
+    </div>
+  )
   const columns: ColumnDef<TargetRow, unknown>[] = [
     {
       accessorKey: "periodStart",
       header: ({ column }) => <SortHeader column={column} title="Period" />,
-      cell: ({ row }) => (
-        <span className="inline-flex flex-wrap items-center gap-2">
-          <span className="whitespace-nowrap">
-            {row.original.periodType === "month"
-              ? formatMonth(row.original.periodStart)
-              : `${row.original.periodType === "quarter" ? "Quarter" : "Financial year"} from ${formatDate(row.original.periodStart)}`}
-          </span>
-          {currentMonth && row.original.periodStart.slice(0, 7) > currentMonth && <StatusBadge tone="neutral">Upcoming</StatusBadge>}
-        </span>
-      ),
+      cell: ({ row }) => periodOf(row.original),
       meta: { label: "Period" },
     },
     {
@@ -685,7 +727,10 @@ export function TargetsCard({
     {
       accessorKey: "notes",
       header: "Notes",
-      cell: ({ row }) => <span className="text-muted-foreground">{row.original.notes ?? ""}</span>,
+      // A long note wraps: on one line it pushed the goal itself out of the card, under the row buttons.
+      cell: ({ row }) => (
+        <span className="block max-w-72 min-w-32 whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">{row.original.notes ?? ""}</span>
+      ),
       meta: { label: "Notes" },
     },
     ...(canManage
@@ -695,44 +740,7 @@ export function TargetsCard({
             header: "",
             enableHiding: false,
             meta: { label: "Actions", pinned: true },
-            cell: ({ row }: { row: { original: TargetRow } }) => (
-              <div className="flex justify-end gap-1">
-                <Button variant="ghost" size="icon-sm" aria-label="Edit goal" onClick={() => setEditing(row.original)}>
-                  <PencilIcon />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Delete goal"
-                  disabled={deleting === row.original.id}
-                  onClick={async () => {
-                    const ok = await confirmDialog({
-                      title: "Delete this goal?",
-                      description: `${INCOME_TYPE_LABEL[row.original.incomeType as IncomeType | "all"]} · ${formatMoney(row.original.amount, row.original.currency)}. Reports for this period will show no goal until you set a new one.`,
-                      confirmLabel: "Delete goal",
-                      destructive: true,
-                    })
-                    if (!ok) return
-                    setDeleting(row.original.id)
-                    try {
-                      const r = await answerOf(() => deleteTarget(row.original.id))
-                      if (r.ok) {
-                        toast.success("Goal deleted.", { id: "target", description: "Progress is no longer measured against it." })
-                        setDeletedIds((prev) => new Set(prev).add(row.original.id))
-                        publish(row.original.id, null)
-                        router.refresh()
-                      } else toast.error(r.error, { id: "target" })
-                    } catch {
-                      toast.error("The goal was not deleted. Check your connection and try again.", { id: "target" })
-                    } finally {
-                      setDeleting(null)
-                    }
-                  }}
-                >
-                  {deleting === row.original.id ? <Spinner /> : <Trash2Icon />}
-                </Button>
-              </div>
-            ),
+            cell: ({ row }: { row: { original: TargetRow } }) => rowButtons(row.original),
           } as ColumnDef<TargetRow, unknown>,
         ]
       : []),
@@ -771,7 +779,7 @@ export function TargetsCard({
               required
               inputMode="decimal"
               allow={MONEY_TYPING}
-              validate={(v) => (moneyNumber(v) >= 0 ? null : "Enter a goal amount (0 or more).")}
+              validate={(v) => (moneyNumber(v) > 0 ? null : "Enter a goal amount above 0. To remove a goal, delete it.")}
               defaultValue={editing ? String(editing.amount) : ""}
             />
             <SelectField
@@ -797,6 +805,17 @@ export function TargetsCard({
         <DataTable
           columns={columns}
           data={shownTargets}
+          mobileRow={(row) => (
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-semibold tabular-nums">{formatMoney(row.amount, row.currency)}</p>
+                <div className="text-body-sm">{periodOf(row)}</div>
+                <p className="text-caption text-muted-foreground">{INCOME_TYPE_LABEL[row.incomeType as IncomeType | "all"]}</p>
+                {row.notes && <p className="mt-1 text-caption text-muted-foreground [overflow-wrap:anywhere]">{row.notes}</p>}
+              </div>
+              {canManage && <div className="shrink-0">{rowButtons(row)}</div>}
+            </div>
+          )}
           searchPlaceholder={null}
           pageSize={12}
           initialSorting={[{ id: "periodStart", desc: true }]}

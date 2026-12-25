@@ -81,7 +81,7 @@ describe("B8 saves do not queue duplicate refreshes", () => {
   it("invalidation is scoped and replace does not also refresh", () => {
     expect(read("src/lib/query/records-changed.ts")).toContain("RecordQueryName")
     expect(read("src/components/form/form-kit.tsx")).toContain('useRecordsChanged(["notifications"])')
-    expect(read("src/components/form/form-kit.tsx")).toContain("if (message) router.refresh()")
+    expect(read("src/components/form/form-kit.tsx")).not.toContain("router.refresh()")
     expect(read("src/components/recruitment/use-shares.ts")).toContain('useRecordsChanged(["employer-recruitment", "notifications"])')
   })
 })

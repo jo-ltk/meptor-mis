@@ -42,6 +42,7 @@ import {
 import { cn } from "@/lib/utils"
 import { TeamStepBody, TeamSummaryText, type AddedMember } from "@/components/onboarding/team-step"
 import { advanceOnboardingAction, completeOnboardingAction, saveCompanyAction } from "./actions"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 type Asset = { file: File | null; url: string | null; remove: boolean }
 const NO_ASSET: Asset = { file: null, url: null, remove: false }
@@ -112,6 +113,7 @@ export type WizardProps = {
 
 export function OnboardingWizard(props: WizardProps) {
   const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const [step, setStep] = useState(Math.min(props.initialStep, LAST_STEP))
   const [furthest, setFurthest] = useState(Math.min(props.initialStep, LAST_STEP))
   const [company, setCompany] = useState(props.company)
@@ -230,7 +232,7 @@ export function OnboardingWizard(props: WizardProps) {
       const r = await completeOnboardingAction()
       if (!r.ok) return void toast.error(r.error)
       setStep(DONE)
-      router.refresh()
+      redraw()
     })
   }
 

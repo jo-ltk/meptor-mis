@@ -13,6 +13,7 @@ import { answerOf } from "@/lib/use-action"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { deleteArchivedBdAction, restoreBdAction } from "../../business-development/actions"
 import type { ArchivedBdRow } from "@/lib/business-development/archive"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 const KIND_LABEL: Record<ArchivedBdRow["kind"], string> = {
   company: "Company",
@@ -47,7 +48,7 @@ const BUTTON =
   "inline-flex min-h-9 items-center justify-center rounded-md border border-input bg-card px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
 
 function RestoreButton({ row, onRemoved }: { row: ArchivedBdRow; onRemoved: (ids: string[]) => void }) {
-  const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const [busy, setBusy] = useState(false)
   const label = KIND_LABEL[row.kind].toLowerCase()
   return (
@@ -69,7 +70,7 @@ function RestoreButton({ row, onRemoved }: { row: ArchivedBdRow; onRemoved: (ids
         if (r.ok) {
           onRemoved(r.restoredIds.length ? r.restoredIds : [row.id]) // whole cascade leaves the list + count at once
           toast.success("Record restored.", { id: "bd-record", description: "It is back in its usual list, totals and reports." })
-          router.refresh()
+          redraw()
         } else toast.error(r.error, { id: "bd-record" })
       }}
     >
@@ -90,7 +91,7 @@ const DELETE_NOTE: Record<ArchivedBdRow["kind"], string> = {
 }
 
 function DeleteButton({ row, onRemoved }: { row: ArchivedBdRow; onRemoved: (ids: string[]) => void }) {
-  const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const [busy, setBusy] = useState(false)
   const label = KIND_LABEL[row.kind].toLowerCase()
   return (
@@ -116,7 +117,7 @@ function DeleteButton({ row, onRemoved }: { row: ArchivedBdRow; onRemoved: (ids:
             id: "bd-record",
             description: "It is gone for good; the audit log keeps the deletion record.",
           })
-          router.refresh()
+          redraw()
         } else toast.error(r.error, { id: "bd-record" })
       }}
     >

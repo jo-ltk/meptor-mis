@@ -12,6 +12,7 @@ import { formatDate } from "@/lib/dates"
 import { answerOf } from "@/lib/use-action"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { deleteArchivedLead, restoreLead } from "../../leads-actions"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 export type ArchivedRow = {
   id: string
@@ -26,7 +27,7 @@ export type ArchivedRow = {
 }
 
 function RestoreButton({ row, onRestored }: { row: ArchivedRow; onRestored: (ids: string[]) => void }) {
-  const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const [busy, setBusy] = useState(false)
   return (
     <Button
@@ -48,7 +49,7 @@ function RestoreButton({ row, onRestored }: { row: ArchivedRow; onRestored: (ids
         if (r.ok) {
           onRestored([row.id]) // leave the list (and the page count) at once; the refresh confirms it
           toast.success("Record restored.", { id: "lead-record", description: "It is back in its usual list." })
-          router.refresh()
+          redraw()
         } else toast.error(r.error, { id: "lead-record" })
       }}
     >
@@ -65,7 +66,7 @@ const DELETE_NOTE: Record<string, string> = {
 }
 
 function DeleteButton({ row, onDeleted }: { row: ArchivedRow; onDeleted: (ids: string[]) => void }) {
-  const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const [busy, setBusy] = useState(false)
   return (
     <Button
@@ -88,7 +89,7 @@ function DeleteButton({ row, onDeleted }: { row: ArchivedRow; onDeleted: (ids: s
         if (r.ok) {
           onDeleted([row.id])
           toast.success("Record permanently deleted.", { id: "lead-record" })
-          router.refresh()
+          redraw()
         } else toast.error(r.error, { id: "lead-record" })
       }}
     >

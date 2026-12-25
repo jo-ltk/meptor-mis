@@ -1,14 +1,14 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { useRouter } from "next/navigation"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { createSubmissionAction, updateSubmissionAction } from "@/app/(app)/dashboard/recruitment-actions"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { useRecordsChanged } from "@/lib/query/records-changed"
-import { CANDIDATE_STEP_LABEL, progressAt, type CandidateStep, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
+import { CANDIDATE_STEP_LABEL, joinedQuestion, progressAt, type CandidateStep, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
 import { answerOf } from "@/lib/use-action"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 type Answer = Awaited<ReturnType<typeof createSubmissionAction>>
 type Panel = Extract<Answer, { ok: true }>["data"]["panel"]
@@ -42,7 +42,7 @@ function patchLeadDetail(client: QueryClient, candidateId: string, lead: Panel["
  */
 export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => void) {
   const client = useQueryClient()
-  const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const recordsChanged = useRecordsChanged(["employer-recruitment", "notifications"])
   const sending = useRef(new Set<string>())
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
@@ -68,13 +68,22 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
     const saved = panel.submissions.find((x) => x.id === r.data.id)
     if (saved) onSaved({ ...saved, candidateName: candidate.name }, panel)
     recordsChanged()
-    router.refresh()
+    redraw()
     toast.success(done, { id: "share-saved" })
     return null
   }
-  const save = (c: VacancyCandidate, values: ShareValues, done = `${c.candidateName} updated.`) =>
-    send(c.id, { id: c.candidateLeadId, name: c.candidateName }, () => updateSubmissionAction({ id: c.id, ...values }), done)
-  const orToast = async (problem: Promise<string | null>) => {
+  /** The problem, null once saved, or false when the person said no. */
+  async function save(
+    c: VacancyCandidate,
+    values: ShareValues,
+    done = `${c.candidateName} updated.`,
+    question = joinedQuestion(c.candidateName, c, values),
+  ): Promise<string | null | false> {
+    if (question && !(await confirmDialog(question))) return false
+    const input = { id: c.id, ...values, confirmed: !!question }
+    return send(c.id, { id: c.candidateLeadId, name: c.candidateName }, () => updateSubmissionAction(input), done)
+  }
+  const orToast = async (problem: Promise<string | null | false>) => {
     const text = await problem
     if (text) toast.error(text, { id: "share-saved" })
   }
@@ -93,23 +102,17 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
     async move(c: VacancyCandidate, to: CandidateStep | "withdrawn") {
       const name = c.candidateName
       const question =
-        to === "joined"
+        to === "out" || to === "withdrawn"
           ? {
-              title: `Did ${name} join?`,
-              description: "They count as joined from today in the weekly and monthly reports.",
-              confirmLabel: "Yes, joined",
+              title: to === "out" ? `${name} was not selected?` : `${name} does not want this job?`,
+              description:
+                "They stay in your candidate list for other jobs. If no other job is in progress, their planned follow-up is removed.",
+              confirmLabel: to === "out" ? "Not selected" : "Withdrew",
             }
-          : to === "out" || to === "withdrawn"
-            ? {
-                title: to === "out" ? `${name} was not selected?` : `${name} does not want this job?`,
-                description:
-                  "They stay in your candidate list for other jobs. If no other job is in progress, their planned follow-up is removed.",
-                confirmLabel: to === "out" ? "Not selected" : "Withdrew",
-              }
-            : null
-      if (question && !(await confirmDialog(question))) return
+          : undefined
       const done = to === "out" ? "marked not selected" : to === "withdrawn" ? "marked withdrawn" : `moved to ${CANDIDATE_STEP_LABEL[to]}`
-      await orToast(save(c, { ...progressAt(c, to), interviewDate: c.interviewDate ?? "", notes: c.notes ?? "" }, `${name} ${done}.`))
+      const values = { ...progressAt(c, to), interviewDate: c.interviewDate ?? "", notes: c.notes ?? "" }
+      await orToast(save(c, values, `${name} ${done}.`, question))
     },
   }
 }

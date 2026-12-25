@@ -67,6 +67,7 @@ import { MONEY_TYPING, moneyTypingProblem, withMoneyCheck } from "@/lib/money-in
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
 import { isStaleServerAction, reloadForStaleAction, clearFormDraft, peekFormDraft, storeFormDraft } from "@/lib/stale-action"
 import { FAST_SAVE_TIMEOUT_MESSAGE, FAST_SAVE_TIMEOUT_MS, hasIdempotentSaveKey, isUnconfirmedSave, SAVE_UNCONFIRMED_TITLE, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 export type FormValues = Record<string, string>
 export type Validator = (value: string, values: FormValues) => string | null | undefined
@@ -259,6 +260,7 @@ export function ValidatedForm({
   onDirtyChange?: (dirty: boolean) => void
 }) {
   const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const host = useContext(FormHostContext)
   const recordsChanged = useRecordsChanged(["notifications"])
   const formRef = useRef<HTMLFormElement>(null)
@@ -517,23 +519,12 @@ export function ValidatedForm({
         const message = savedOnThisPage(result.redirectTo, window.location)
         const samePage = new URL(result.redirectTo, window.location.href).pathname === startPath
         if (message || samePage) {
-          // Already on that page. The save's answer does NOT carry this page freshly drawn (server
-          // components keep the pre-save render), so refresh in place: header, history and actions
-          // must show the new status without a manual reload (quotation Reject/Expire stayed "Sent").
+          // Already on that page, and the save's own answer carries it freshly drawn: no refresh here, it would only
+          // replace that answer and start over (page-drawn.ts). An address with filters or a cursor is still opened.
           if (message) toast.success(message)
-          // Carry the ?saved=… (or drop a stale cursor) without a second full navigation, then redraw now:
-          // a reversed payment row kept its pre-reversal actions until a manual reload.
-          if (!message) router.replace(result.redirectTo)
+          else router.replace(result.redirectTo)
           recordsChanged()
-          // router.replace already re-reads this page; refreshing again queued a second full
-          // render behind it and made every same-page save feel twice as slow.
-          if (message) router.refresh()
-          // That refresh can still land with the pre-save payload on the pooled connection (Expire and
-          // Mark-as-sent stayed stale in-page while Reject refreshed in time). One more redraw a moment
-          // later, if staff are still on this page, settles header/history/actions without a reload.
-          setTimeout(() => {
-            if (mounted.current && window.location.pathname === startPath) router.refresh()
-          }, 2_500)
+          redraw()
         } else router.push(result.redirectTo)
       } else if (resetOnSuccess) {
         startFresh()
@@ -616,6 +607,9 @@ type FieldRules = {
   extra?: string | null
 }
 
+/** A label that is a question cannot start the sentence: "What went wrong? is required." */
+export const requiredText = (label: string) => (label.trim().endsWith("?") ? "Please answer this question." : `${label} is required.`)
+
 function useValidatedField(
   name: string,
   initial: string,
@@ -631,7 +625,7 @@ function useValidatedField(
   const { store, setValue, register, clearServerError } = form
 
   const problem = (v: string, all: FormValues) =>
-    (!v.trim() ? (required ? (requiredMessage ?? `${label} is required.`) : null) : (validate?.(v, all) ?? null)) ?? extra ?? null
+    (!v.trim() ? (required ? (requiredMessage ?? requiredText(label)) : null) : (validate?.(v, all) ?? null)) ?? extra ?? null
 
   const [syncSeen, setSyncSeen] = useState(sync)
   if (sync !== undefined && sync !== syncSeen) {

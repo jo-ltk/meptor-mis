@@ -8,6 +8,7 @@ import { useRecordsChanged } from "@/lib/query/records-changed"
 import type { LeadQuery, LeadRow, LeadStage } from "@/lib/recruitment/lead-view"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { leadDetailQuery, type LeadDetail } from "./lead-detail"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 /** What the server gives every record list (lead-desk.tsx). */
 export type LeadListData<R extends LeadRow, S> = {
@@ -49,6 +50,7 @@ export function useLeadList<R extends LeadRow, S>(
 ) {
   const { rows: served, query, focusId, today } = data
   const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const pathname = usePathname()
   const queryClient = useQueryClient()
   const recordsChanged = useRecordsChanged()
@@ -142,7 +144,7 @@ export function useLeadList<R extends LeadRow, S>(
     /** What did not change the record itself (vacancies, shared CVs): read it, and the list behind, again. */
     refresh: () => {
       recordsChanged()
-      router.refresh()
+      redraw()
     },
     /** How the open record (lead-profile.tsx) talks to the list. */
     profile: {
@@ -160,7 +162,7 @@ export function useLeadList<R extends LeadRow, S>(
       onArchived: (id: string) => {
         setHidden((h) => new Set(h).add(id))
         close()
-        router.refresh()
+        redraw()
       },
     },
   }

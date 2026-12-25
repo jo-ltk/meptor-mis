@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { formatInt } from "@/lib/format"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { mergeVacancies, NO_REST, openFigures, unconfirmedChanges, type VacancyRest, type VacancySummary } from "./vacancy-live-state"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 type Live = {
   list: VacancySummary[]
@@ -41,6 +42,7 @@ export function VacancyLive({
   children: React.ReactNode
 }) {
   const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const [changes, setChanges] = useState<VacancySummary[]>([])
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set())
   const [adding, setAdding] = useState(false)
@@ -64,17 +66,17 @@ export function VacancyLive({
       // An open vacancy has no closing date; the server clears it too.
       const v = sent.status === "closed" ? sent : { ...sent, closedDate: "" }
       setChanges((c) => [v, ...c.filter((x) => x.id !== v.id)])
-      router.refresh()
+      redraw()
     },
-    [router],
+    [redraw],
   )
   const deleted = useCallback(
     (id: string) => {
       setChanges((c) => c.filter((x) => x.id !== id))
       setDeletedIds((ids) => new Set([...ids, id]))
-      router.refresh()
+      redraw()
     },
-    [router],
+    [redraw],
   )
   const live = useMemo<Live>(() => {
     const list = mergeVacancies(vacancies, changes).filter((v) => !deletedIds.has(v.id))

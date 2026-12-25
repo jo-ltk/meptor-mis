@@ -38,6 +38,7 @@ import { teamCountChange } from "@/lib/team/counts"
 import { useReportTeamCounts } from "./team-counts"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { SelectField, SubmitButton, TextField, ValidatedForm, useFormValue, validators } from "@/components/form/form-kit"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 function randomPassword() {
   const a = new Uint8Array(12)
@@ -47,6 +48,7 @@ function randomPassword() {
 
 export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
   const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const [open, setOpen] = useState(false)
   const [added, setAdded] = useState<{ email: string; password: string } | null>(null)
   const [name, setName] = useState("")
@@ -118,7 +120,7 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
                 if (!r.ok) return { error: r.error }
                 toast.success(`${input.email} was added.`, { description: "Share the temporary password shown here with them." })
                 // Members count + team list behind this dialog must include the new user at once.
-                router.refresh()
+                redraw()
                 setPendingAdd(true)
                 setTimeout(() => setPendingAdd(false), 12_000)
                 setAdded({ email: input.email, password: input.password })
@@ -389,6 +391,7 @@ function Confirm({
 
 export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer }) {
   const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const [dialog, setDialog] = useState<Dialog_>(null)
   const [busy, setBusy] = useState(false)
   // Starts at the member's CURRENT role: the admin must pick a different one explicitly (never pre-selects a higher role).
@@ -453,10 +456,10 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     if (!r.ok) return toast.error(r.error)
     toast.success(success)
     opts.onSuccess?.()
-    // Always refresh: the Members/Invited/Deactivated chips above the table are server-rendered, and
-    // relying on the action's revalidatePath alone left them stale until a manual reload (route
-    // handlers never send fresh content back at all). The optimistic state shows the row change at once.
-    router.refresh()
+    // A route handler sends no page back, so it is asked for here. A server action's answer already carries it, with the
+    // Members/Invited/Deactivated chips above the table; refreshing on top replaced that answer (page-drawn.ts).
+    if (opts.viaRoute) router.refresh()
+    else redraw()
     if (keepOpen && r.data) keepOpen(r.data)
     else close()
   }

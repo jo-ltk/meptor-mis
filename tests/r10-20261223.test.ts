@@ -20,8 +20,9 @@ describe("R10 majors", () => {
 
   it("same-page saves refresh server components instead of leaving stale status", () => {
     const kit = read("src/components/form/form-kit.tsx")
-    // R14: router.replace already re-reads the page; refresh only when no navigation happened.
-    expect(kit).toContain("if (message) router.refresh()")
+    // The save own answer draws the page; a refresh on top replaced it (page-drawn.ts).
+    expect(kit).toContain("redraw()")
+    expect(kit).not.toContain("router.refresh()")
   })
 
   it("both not-found pages offer Try again", () => {

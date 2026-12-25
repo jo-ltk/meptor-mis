@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import {
   Dialog as SdkDialog,
   DialogBackdrop as SdkDialogBackdrop,
@@ -21,6 +20,7 @@ import { bdFollowUpKey, leadFollowUpKey } from "@/lib/follow-up-figures"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import { completeBdFollowUpAction, completeLeadFollowUpAction } from "./actions"
 import { useFollowUpCompleted } from "./follow-ups-live"
+import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 type Target = { kind: "lead"; id: string; date: string } | { kind: "bd"; enquiryId: string; taskId: string; date: string }
 
@@ -37,7 +37,7 @@ function nextDateOf(target: Target, form: FormData): string | null {
  * refreshed page, which is asked for until it arrives, confirms them.
  */
 export function CompleteFollowUp({ target, name, today }: { target: Target; name: string; today: string }) {
-  const router = useRouter()
+  const redraw = useRedrawAfterSave()
   const [open, setOpen] = useState(false)
   // The date and outcome pickers open inside the dialog; in a Base UI dialog a pick counted as a press outside it.
   const [dialogEl, setDialogEl] = useState<HTMLElement | null>(null)
@@ -77,7 +77,7 @@ export function CompleteFollowUp({ target, name, today }: { target: Target; name
                   })
                   recordsChanged()
                   toast.success("Follow-up completed.", { id: "follow-up-complete" })
-                  router.refresh()
+                  redraw()
                 }}
               >
                 <FormDropToFill
