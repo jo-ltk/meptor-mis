@@ -1,10 +1,13 @@
 /** Business Development: quotations. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, desc, eq, inArray, lt, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, ilike, inArray, lt, ne, or, sql } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { PermissionError } from "@/lib/session"
+import { getSettings } from "@/lib/settings"
+import { builtInInvoiceLogo } from "./brand-logo"
+import { buildQuotationDocument } from "./quotation-document"
 import {
   clampPageSize,
   decodeCursor,
@@ -48,6 +51,7 @@ import {
   archiveSchemaReady,
   BD_ARCHIVE_LABEL,
   insertBdRow,
+  likePat,
   recordEnquiryStatus,
   withoutKey,
 } from "./shared"
@@ -454,14 +458,24 @@ async function _quotationDetail(quotationId: string) {
   return { ...row, items, history, work: work ?? null, archive }
 }
 
-async function _quotePage(opts: { status?: string; page?: number; cursor?: string | null } = {}) {
+/** Printable quotation (PDF): quotationDetail's permission checks, plus the sender details from the invoice settings. */
+async function _quotationDocument(quotationId: string) {
+  const detail = await _quotationDetail(quotationId)
+  if (!detail) return null
+  const { invoiceIssuer } = await getSettings(getUserDb())
+  return buildQuotationDocument({ ...detail, issuer: { ...invoiceIssuer, logo: invoiceIssuer.logo || builtInInvoiceLogo() } })
+}
+
+async function _quotePage(opts: { search?: string; status?: string; page?: number; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
   const { dir, cursor: cur } = parseDirCursor(opts.cursor)
+  const pattern = opts.search?.trim() ? likePat(opts.search) : null
   const db = getUserDb()
   const where = and(
     notArchived(s.bdQuotations.archivedAt),
     notArchived(s.bdEnquiries.archivedAt),
     opts.status ? eq(s.bdQuotations.status, opts.status) : undefined,
+    pattern ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdQuotations.quoteNumber, pattern)) : undefined,
     me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
   )
   const size = PAGE_SIZE
@@ -566,4 +580,5 @@ export const createQuotation = bd(_createQuotation)
 export const decideQuotation = bd(_decideQuotation)
 export const listQuotes = bdRead("listQuotes", _listQuotes)
 export const quotationDetail = bdRead("quotationDetail", _quotationDetail)
+export const quotationDocument = bd(_quotationDocument)
 export const quotePage = bdRead("quotePage", _quotePage)

@@ -24,7 +24,8 @@ const PATH = "/dashboard/quotations"
 async function Content({ searchParams }: Props) {
   const [sp, user] = await Promise.all([searchParams, requireAreaPage("bd-quotations", "bd:view")])
   const status = (QUOTATION_STATUSES as readonly string[]).includes(str(sp.status)) ? str(sp.status) : ""
-  const [access, result] = await Promise.all([bdAccess(user), quotePage({ status: status || undefined, cursor: str(sp.cursor) || undefined })])
+  const q = str(sp.q).trim()
+  const [access, result] = await Promise.all([bdAccess(user), quotePage({ search: q || undefined, status: status || undefined, cursor: str(sp.cursor) || undefined })])
   const canAdd = access.can.manage && access.tabs.some((t) => t.href === "/dashboard/enquiries")
   return (
     <BdPage
@@ -42,7 +43,8 @@ async function Content({ searchParams }: Props) {
       <BdSaved saved={sp.saved} />
       <BdList
         label="Quotations"
-        tabs={{ value: status, items: statusTabs(PATH, QUOTATION_STATUSES) }}
+        tabs={{ value: status, items: statusTabs(PATH, QUOTATION_STATUSES, q) }}
+        search={{ label: "Search quotations", placeholder: "Search company or quotation number", value: q }}
         rows={result.rows.map(({ quote: q, company }) => ({
           id: q.id,
           href: `${PATH}/${q.id}`,
@@ -54,7 +56,9 @@ async function Content({ searchParams }: Props) {
           action: <QuotationStepButton id={q.id} number={q.quoteNumber} status={q.status} can={access.can} />,
         }))}
         empty={
-          status || str(sp.cursor)
+          q
+            ? { title: "No match", description: "No quotations match this search." }
+            : status || str(sp.cursor)
             ? { title: "No quotations here", description: "No quotations match this filter." }
             : { title: "No quotations yet", description: "Open an enquiry and press Make quotation." }
         }

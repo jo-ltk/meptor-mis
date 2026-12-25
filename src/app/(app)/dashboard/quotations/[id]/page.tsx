@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { notFound } from "next/navigation"
+import { DownloadIcon } from "lucide-react"
 import { DealTrack } from "@/components/business-development/deal-track"
 import {
   BdArchivedNotice,
@@ -14,6 +15,7 @@ import {
   money,
 } from "@/components/business-development/shared"
 import { Disclosure } from "@/components/sdk/disclosure"
+import { Button } from "@/components/ui/button"
 import { bdAccess } from "@/lib/business-development/access"
 import { dealTrack, quotationDetail } from "@/lib/business-development/service"
 import { formatDate, formatDateTime } from "@/lib/dates"
@@ -54,6 +56,15 @@ async function Content({ params, searchParams }: Props) {
       access={access}
       section="/dashboard/quotations"
       payFrom={active ? { id: d.company.id, name: d.company.name } : null}
+      action={
+        <Button
+          nativeButton={false}
+          render={<a href={`/api/business-development/quotations/${q.id}/pdf`} download data-testid="quotation-download-pdf" />}
+        >
+          <DownloadIcon />
+          Download PDF
+        </Button>
+      }
     >
       <BdSaved saved={sp.saved} />
       <BdArchivedNotice archivedAt={d.archive.archivedAt} label="quotation" />

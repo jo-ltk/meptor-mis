@@ -1,8 +1,12 @@
 "use client"
 
+import { DropToFill } from "@/components/drop-to-fill/drop-to-fill"
+import { FillTag, markOf, type FillMarks } from "@/components/form/fill-mark"
+import { useReportValue } from "@/components/form/form-kit"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { cn } from "@/lib/utils"
 import { useMemo, useState } from "react"
+import { itemsFromTable, MAX_ITEMS, readItems, type Item } from "@/lib/drop-to-fill/readers"
 import {
   computeQuoteLine,
   formatMinorAmount,
@@ -11,8 +15,10 @@ import {
   parseTaxRate,
 } from "@/lib/business-development/rules"
 
-type Row = { key: number; description: string; quantity: string; unitPrice: string; discount: string; taxRate: string }
+type Row = Item & { key: number }
 const blank = (key: number, description = ""): Row => ({ key, description, quantity: "1", unitPrice: "", discount: "", taxRate: "" })
+const textOf = (rows: Row[]) =>
+  JSON.stringify(rows.map(({ description, quantity, unitPrice, discount, taxRate }) => ({ description, quantity, unitPrice, discount, taxRate })))
 const cell =
   "h-9 w-full rounded-md border border-input bg-input-background px-2 text-sm outline-none hover:border-input-hover focus-visible:ring-2 focus-visible:ring-ring"
 
@@ -37,6 +43,22 @@ export function QuotationItemsEditor({
   const [rows, setRows] = useState<Row[]>([blank(1, defaultDescription ?? "")])
   const [cur, setCur] = useState(currency)
   const [extras, setExtras] = useState(false)
+  const [marks, setMarks] = useState<FillMarks>({})
+  // The first line with only the enquiry's words in it is what the form opens with.
+  const items = rows.some((r) => r.unitPrice.trim() || r.discount.trim() || r.taxRate.trim()) || rows.length > 1 ? textOf(rows) : ""
+  const mark = markOf(marks, "items", items)
+  useReportValue("items", items)
+  const found = (list: Item[], check: boolean) => ({
+    values: { items: list.length ? JSON.stringify(list) : undefined },
+    check: check ? ["items"] : [],
+    note: list.length ? undefined : "No items with a price were found. Please type them.",
+  })
+  function fill(values: Record<string, string>, check: string[]) {
+    const list = values.items ? (JSON.parse(values.items) as Item[]) : null
+    setRows(list ? list.map((x, i) => ({ ...x, key: i + 1 })) : [blank(1, defaultDescription ?? "")])
+    setMarks(list ? { items: { value: values.items, check: check.length > 0 } } : {})
+    if (list?.some((x) => x.discount || x.taxRate)) setExtras(true)
+  }
   const computed = useMemo(
     () =>
       rows.map((r) => {
@@ -71,7 +93,23 @@ export function QuotationItemsEditor({
 
   return (
     <div className="grid gap-3" data-testid="quotation-items">
-      <div className="grid gap-3">
+      <DropToFill
+        compact
+        section="quotation"
+        read={({ text, picture }) => {
+          const { items, sure } = readItems(text)
+          return found(items, picture || !sure)
+        }}
+        readSheet={(sheet) => found(itemsFromTable([sheet.headers, ...sheet.rows.map((r) => sheet.headers.map((h) => r[h]))]).slice(0, MAX_ITEMS), false)}
+        current={{ items }}
+        onFill={fill}
+      />
+      <div data-filled={mark} className="grid gap-3">
+        {mark && (
+          <p className="-mb-1 flex justify-end">
+            <FillTag mark={mark} />
+          </p>
+        )}
         {rows.map((r, i) => {
           const c = computed[i]
           return (
@@ -164,7 +202,7 @@ export function QuotationItemsEditor({
         })}
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        {rows.length < 50 && (
+        {rows.length < MAX_ITEMS && (
           <button type="button" className={link} onClick={() => setRows((rs) => [...rs, blank(Math.max(...rs.map((x) => x.key)) + 1)])}>
             + Add item
           </button>

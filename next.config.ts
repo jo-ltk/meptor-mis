@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/**": ["./drizzle/**/*"],
     "/api/business-development/invoices/*/pdf": ["./assets/fonts/inter/*.ttf", "./assets/brand/*"],
+    "/api/business-development/quotations/*/pdf": ["./assets/fonts/inter/*.ttf", "./assets/brand/*"],
     "/invoices/*": ["./assets/brand/*"],
   },
   // Function Storage: keep local-only/heavy files out of every Vercel function.

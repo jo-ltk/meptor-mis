@@ -12,6 +12,7 @@ import type { ComponentProps, CSSProperties, ReactNode } from "react"
 import { Document, Font, Image as PdfImage, Page, Text as PdfText, View as PdfView, renderToBuffer } from "@react-pdf/renderer"
 import { formatDate } from "@/lib/dates"
 import { formatMinorAmount } from "./rules"
+import type { InvoiceIssuer } from "@/lib/config/defaults"
 import type { InvoiceDocument } from "./invoice-document"
 
 // ───────────────────────────── dual-mode primitives (PDF or HTML)
@@ -23,7 +24,7 @@ const UNITLESS = new Set(["lineHeight", "fontWeight", "flexGrow", "flexShrink", 
 const flat = (s?: Styles): Style => (Array.isArray(s) ? Object.assign({}, ...s.filter(Boolean)) : (s ?? {}))
 /** The style objects above are plain CSS-like records; react-pdf's Style type is narrower (literal unions), so cast at the boundary. */
 type PdfStyle = NonNullable<ComponentProps<typeof PdfView>["style"]>
-const pdfStyle = (s?: Styles) => flat(s) as PdfStyle
+export const pdfStyle = (s?: Styles) => flat(s) as PdfStyle
 /** react-pdf styles use points; CSS understands `pt`, so the HTML preview is 1:1 with the A4 page. */
 function css(s?: Styles, base: CSSProperties = {}): CSSProperties {
   const out: Record<string, string | number> = { ...base }
@@ -34,7 +35,7 @@ function css(s?: Styles, base: CSSProperties = {}): CSSProperties {
   return out as CSSProperties
 }
 
-function V({ pdf, style, children, fixed, wrap }: Base & { fixed?: boolean; wrap?: boolean }) {
+export function V({ pdf, style, children, fixed, wrap }: Base & { fixed?: boolean; wrap?: boolean }) {
   // Pass fixed/wrap only when set: react-pdf checks `'fixed' in props`, so `fixed={undefined}` would make every block
   // count as fixed and never move to the next page (rows and totals would split across pages).
   if (pdf)
@@ -50,7 +51,7 @@ function V({ pdf, style, children, fixed, wrap }: Base & { fixed?: boolean; wrap
   )
 }
 
-function T({ pdf, style, children }: Base) {
+export function T({ pdf, style, children }: Base) {
   if (pdf) return <PdfText style={pdfStyle(style)}>{children}</PdfText>
   return <div style={css(style, { whiteSpace: "pre-wrap", overflowWrap: "anywhere" })}>{children}</div>
 }
@@ -63,7 +64,7 @@ function Img({ pdf, src, width }: { pdf: boolean; src: string; width: number }) 
 }
 
 // ───────────────────────────── styles
-const C = {
+export const C = {
   brand: "#26565D",
   brandSoft: "#EEF4F4",
   text: "#1F2A2E",
@@ -72,9 +73,9 @@ const C = {
   rule: "#E2E7E9",
   danger: "#9F2D2D",
 }
-const PAD_X = 44
+export const PAD_X = 44
 
-const st = {
+export const st = {
   page: {
     fontFamily: "Inter",
     fontSize: 9,
@@ -193,35 +194,98 @@ const STATUS_COLORS: Record<string, { bg: string; fg: string }> = {
   Overdue: { bg: "#FBE9E9", fg: C.danger },
 }
 
-const lines = (text: string | null | undefined) => (text?.trim() ? text.trim().split(/\r?\n/) : [])
+export const lines = (text: string | null | undefined) => (text?.trim() ? text.trim().split(/\r?\n/) : [])
 
-// ───────────────────────────── layout
-function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
-  const m = (minor: number) => formatMinorAmount(minor, doc.currency)
-  const iss = doc.issuer
-  const status = STATUS_COLORS[doc.status] ?? { bg: "#EEF0F1", fg: C.muted }
-  const hasBank = [iss.bankName, iss.accountName, iss.accountNumber, iss.ifsc, iss.branch, iss.upiId].some((v) => v?.trim())
+// ───────────────────────────── pieces shared with the quotation PDF (quotation-pdf.tsx)
+export type PdfIssuer = Pick<InvoiceIssuer, "logo" | "logoWidth" | "name" | "address" | "phone" | "email" | "website" | "gstin"> & { pan?: string }
+
+export function IssuerBlock({ iss, pdf }: { iss: PdfIssuer; pdf: boolean }) {
   const contact = [iss.phone, iss.email, iss.website].filter((v) => v?.trim()).join("  ·  ")
   const taxIds = [iss.gstin && `GSTIN ${iss.gstin}`, iss.pan && `PAN ${iss.pan}`].filter(Boolean).join("  ·  ")
-  const info = (k: string, v: string) =>
-    v?.trim() ? (
-      <V pdf={pdf} key={k} style={st.infoItem}>
-        <T pdf={pdf} style={st.infoKey}>
-          {k}
-        </T>
-        <T pdf={pdf} style={{ flexShrink: 1, fontWeight: 600 }}>
-          {v.trim()}
-        </T>
-      </V>
-    ) : null
-  const total = (label: string, value: string) => (
-    <V pdf={pdf} style={st.totalRow}>
-      <T pdf={pdf} style={{ color: C.muted }}>
-        {label}
+  return (
+    <V pdf={pdf} style={{ width: "55%" }}>
+      {iss.logo ? <Img pdf={pdf} src={iss.logo} width={iss.logoWidth || 120} /> : null}
+      <T pdf={pdf} style={st.issuerName}>
+        {iss.name}
       </T>
-      <T pdf={pdf}>{value}</T>
+      {lines(iss.address).map((l, i) => (
+        <T pdf={pdf} key={i} style={st.small}>
+          {l}
+        </T>
+      ))}
+      {contact ? (
+        <T pdf={pdf} style={st.small}>
+          {contact}
+        </T>
+      ) : null}
+      {taxIds ? (
+        <T pdf={pdf} style={[st.small, { marginTop: 2 }]}>
+          {taxIds}
+        </T>
+      ) : null}
     </V>
   )
+}
+
+export function PartyBlock({ label, party, pdf }: { label: string; party: InvoiceDocument["billTo"]; pdf: boolean }) {
+  return (
+    <V pdf={pdf} style={{ width: "52%" }}>
+      <T pdf={pdf} style={st.label}>
+        {label}
+      </T>
+      <T pdf={pdf} style={st.billName}>
+        {party.name}
+      </T>
+      {party.contact ? <T pdf={pdf}>{`Attn: ${party.contact}`}</T> : null}
+      {lines(party.address).map((l, i) => (
+        <T pdf={pdf} key={i} style={{ color: C.muted }}>
+          {l}
+        </T>
+      ))}
+      {party.phone ? (
+        <T pdf={pdf} style={{ color: C.muted }}>
+          {party.phone}
+        </T>
+      ) : null}
+      {party.email ? (
+        <T pdf={pdf} style={{ color: C.muted }}>
+          {party.email}
+        </T>
+      ) : null}
+    </V>
+  )
+}
+
+export function DetailsBlock({ label, rows, pdf }: { label: string; rows: (readonly [string, string | null])[]; pdf: boolean }) {
+  return (
+    <V pdf={pdf} style={{ width: "40%" }}>
+      <T pdf={pdf} style={st.label}>
+        {label}
+      </T>
+      {rows.map(([k, v]) =>
+        v ? (
+          <V pdf={pdf} key={k} style={st.metaRow}>
+            <T pdf={pdf} style={st.metaKey}>
+              {k}
+            </T>
+            <T pdf={pdf} style={st.metaVal}>
+              {v}
+            </T>
+          </V>
+        ) : null,
+      )}
+    </V>
+  )
+}
+
+export function ItemsTable({
+  lines: items,
+  showDiscount,
+  showTax,
+  currency,
+  pdf,
+}: Pick<InvoiceDocument, "lines" | "showDiscount" | "showTax" | "currency"> & { pdf: boolean }) {
+  const m = (minor: number) => formatMinorAmount(minor, currency)
   const head = (
     <V pdf={pdf} style={st.tableHead} fixed>
       <T pdf={pdf} style={st.cNo}>
@@ -236,12 +300,12 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
       <T pdf={pdf} style={st.cRate}>
         Rate
       </T>
-      {doc.showDiscount ? (
+      {showDiscount ? (
         <T pdf={pdf} style={st.cDisc}>
           Discount
         </T>
       ) : null}
-      {doc.showTax ? (
+      {showTax ? (
         <T pdf={pdf} style={st.cTax}>
           Tax
         </T>
@@ -253,97 +317,10 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
   )
   return (
     <>
-      <V pdf={pdf} style={st.header}>
-        <V pdf={pdf} style={{ width: "55%" }}>
-          {iss.logo ? <Img pdf={pdf} src={iss.logo} width={iss.logoWidth || 120} /> : null}
-          <T pdf={pdf} style={st.issuerName}>
-            {iss.name}
-          </T>
-          {lines(iss.address).map((l, i) => (
-            <T pdf={pdf} key={i} style={st.small}>
-              {l}
-            </T>
-          ))}
-          {contact ? (
-            <T pdf={pdf} style={st.small}>
-              {contact}
-            </T>
-          ) : null}
-          {taxIds ? (
-            <T pdf={pdf} style={[st.small, { marginTop: 2 }]}>
-              {taxIds}
-            </T>
-          ) : null}
-        </V>
-        <V pdf={pdf} style={{ width: "40%" }}>
-          <T pdf={pdf} style={st.title}>
-            INVOICE
-          </T>
-          <T pdf={pdf} style={st.titleMeta}>{`# ${doc.number}  ·  ${formatDate(doc.invoiceDate)}`}</T>
-          <T pdf={pdf} style={[st.status, { backgroundColor: status.bg, color: status.fg }]}>
-            {doc.status}
-          </T>
-        </V>
-      </V>
-
-      <V pdf={pdf} style={st.rule} />
-
-      <V pdf={pdf} style={st.parties}>
-        <V pdf={pdf} style={{ width: "52%" }}>
-          <T pdf={pdf} style={st.label}>
-            Bill to
-          </T>
-          <T pdf={pdf} style={st.billName}>
-            {doc.billTo.name}
-          </T>
-          {doc.billTo.contact ? <T pdf={pdf}>{`Attn: ${doc.billTo.contact}`}</T> : null}
-          {lines(doc.billTo.address).map((l, i) => (
-            <T pdf={pdf} key={i} style={{ color: C.muted }}>
-              {l}
-            </T>
-          ))}
-          {doc.billTo.phone ? (
-            <T pdf={pdf} style={{ color: C.muted }}>
-              {doc.billTo.phone}
-            </T>
-          ) : null}
-          {doc.billTo.email ? (
-            <T pdf={pdf} style={{ color: C.muted }}>
-              {doc.billTo.email}
-            </T>
-          ) : null}
-        </V>
-        <V pdf={pdf} style={{ width: "40%" }}>
-          <T pdf={pdf} style={st.label}>
-            Invoice details
-          </T>
-          {(
-            [
-              ["Invoice no.", doc.number],
-              ["Invoice date", formatDate(doc.invoiceDate)],
-              ["Due date", doc.dueDate ? formatDate(doc.dueDate) : "On receipt"],
-              ["Work order", doc.references.workOrder],
-              ["Quotation", doc.references.quotation],
-            ] as const
-          ).map(([k, v]) =>
-            v ? (
-              <V pdf={pdf} key={k} style={st.metaRow}>
-                <T pdf={pdf} style={st.metaKey}>
-                  {k}
-                </T>
-                <T pdf={pdf} style={st.metaVal}>
-                  {v}
-                </T>
-              </V>
-            ) : null,
-          )}
-        </V>
-      </V>
-
       {/* Header and rows are direct page children: react-pdf 4.9 cannot split a container whose child is `fixed`
           (everything is forced onto page 1). A page-level `fixed` header repeats at the top of every following page. */}
       {head}
-      {doc.lines.map((l, idx) => (
+      {items.map((l, idx) => (
         <V pdf={pdf} key={l.no} style={[st.row, idx % 2 === 1 && st.rowAlt]} wrap={false}>
           <T pdf={pdf} style={[st.cNo, { color: C.faint }]}>
             {String(l.no)}
@@ -364,12 +341,12 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
           <T pdf={pdf} style={st.cRate}>
             {m(l.unitPriceMinor)}
           </T>
-          {doc.showDiscount ? (
+          {showDiscount ? (
             <T pdf={pdf} style={st.cDisc}>
               {l.discountMinor ? `− ${m(l.discountMinor)}` : "—"}
             </T>
           ) : null}
-          {doc.showTax ? (
+          {showTax ? (
             <T pdf={pdf} style={st.cTax}>
               {l.taxRateBp ? `${(l.taxRateBp / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}%` : "—"}
             </T>
@@ -379,6 +356,72 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
           </T>
         </V>
       ))}
+    </>
+  )
+}
+
+export function TotalRow({ label, value, pdf }: { label: string; value: string; pdf: boolean }) {
+  return (
+    <V pdf={pdf} style={st.totalRow}>
+      <T pdf={pdf} style={{ color: C.muted }}>
+        {label}
+      </T>
+      <T pdf={pdf}>{value}</T>
+    </V>
+  )
+}
+
+// ───────────────────────────── layout
+function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
+  const m = (minor: number) => formatMinorAmount(minor, doc.currency)
+  const iss = doc.issuer
+  const status = STATUS_COLORS[doc.status] ?? { bg: "#EEF0F1", fg: C.muted }
+  const hasBank = [iss.bankName, iss.accountName, iss.accountNumber, iss.ifsc, iss.branch, iss.upiId].some((v) => v?.trim())
+  const info = (k: string, v: string) =>
+    v?.trim() ? (
+      <V pdf={pdf} key={k} style={st.infoItem}>
+        <T pdf={pdf} style={st.infoKey}>
+          {k}
+        </T>
+        <T pdf={pdf} style={{ flexShrink: 1, fontWeight: 600 }}>
+          {v.trim()}
+        </T>
+      </V>
+    ) : null
+  const total = (label: string, value: string) => <TotalRow label={label} value={value} pdf={pdf} />
+  return (
+    <>
+      <V pdf={pdf} style={st.header}>
+        <IssuerBlock iss={iss} pdf={pdf} />
+        <V pdf={pdf} style={{ width: "40%" }}>
+          <T pdf={pdf} style={st.title}>
+            INVOICE
+          </T>
+          <T pdf={pdf} style={st.titleMeta}>{`# ${doc.number}  ·  ${formatDate(doc.invoiceDate)}`}</T>
+          <T pdf={pdf} style={[st.status, { backgroundColor: status.bg, color: status.fg }]}>
+            {doc.status}
+          </T>
+        </V>
+      </V>
+
+      <V pdf={pdf} style={st.rule} />
+
+      <V pdf={pdf} style={st.parties}>
+        <PartyBlock label="Bill to" party={doc.billTo} pdf={pdf} />
+        <DetailsBlock
+          label="Invoice details"
+          rows={[
+            ["Invoice no.", doc.number],
+            ["Invoice date", formatDate(doc.invoiceDate)],
+            ["Due date", doc.dueDate ? formatDate(doc.dueDate) : "On receipt"],
+            ["Work order", doc.references.workOrder],
+            ["Quotation", doc.references.quotation],
+          ]}
+          pdf={pdf}
+        />
+      </V>
+
+      <ItemsTable lines={doc.lines} showDiscount={doc.showDiscount} showTax={doc.showTax} currency={doc.currency} pdf={pdf} />
 
       <V pdf={pdf} style={st.summary} wrap={false}>
         <V pdf={pdf} style={st.words}>
@@ -536,7 +579,7 @@ export function InvoicePreview({ doc }: { doc: InvoiceDocument }) {
 // ───────────────────────────── server rendering
 const FONT_DIR = path.join(process.cwd(), "assets", "fonts", "inter")
 let fontsRegistered = false
-function registerFonts() {
+export function registerFonts() {
   if (fontsRegistered) return
   Font.register({
     family: "Inter",
