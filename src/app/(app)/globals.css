@@ -663,6 +663,14 @@
     display: none;
   }
 }
+/* The slim strip in the phone menu. */
+@media (max-width: 1023.98px) {
+  .sidebar-scene-sun {
+    --size: 2.5rem;
+    left: calc(100% - 2.75rem) !important;
+    top: calc(50% - var(--size) / 2) !important;
+  }
+}
 /* Clouds cross the sky from one side to the other. --from is where one stands when nothing may move. */
 .sidebar-scene-cloud {
   position: absolute;

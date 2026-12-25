@@ -114,6 +114,7 @@ function SunFace() {
  * to do. The sun can be taken anywhere in the box: sideways changes the light of the hour, far down brings clouds and rain, and a
  * moment later it is back. The clock always tells the real time. It takes the room that is left under the pages; when they are many,
  * it stays at the bottom and they scroll above it.
+ * In the phone menu it is only a slim strip: the greeting, the time and a small sun (the next job has its own tab there).
  */
 export function SidebarScene({
   name,
@@ -194,13 +195,13 @@ export function SidebarScene({
   }
 
   return (
-    <div className="min-h-38 flex-1 [container-type:size] group-data-[collapsible=icon]:min-h-0 print:hidden [@media(max-height:30rem)]:min-h-0">
+    <div className="min-h-38 flex-1 [container-type:size] max-lg:mt-auto max-lg:h-18 max-lg:min-h-0 max-lg:flex-none group-data-[collapsible=icon]:min-h-0 print:hidden [@media(max-height:30rem)]:min-h-0">
       <section
         aria-label="Today"
         data-light={light > 0.5 ? "day" : "night"}
         data-held={held || undefined}
         style={sky as CSSProperties}
-        className="sidebar-scene relative mx-2 hidden h-[calc(100%-0.5rem)] overflow-hidden rounded-2xl select-none group-data-[collapsible=icon]:hidden! [@container(min-height:9rem)]:block"
+        className="sidebar-scene relative mx-2 hidden h-[calc(100%-0.5rem)] overflow-hidden rounded-2xl select-none group-data-[collapsible=icon]:hidden! max-lg:block [@container(min-height:9rem)]:block"
       >
         <div aria-hidden className="absolute inset-0">
           <span className="sidebar-scene-stars" />
@@ -215,14 +216,16 @@ export function SidebarScene({
           </svg>
           {rain > 0 && <span className="sidebar-scene-rain" />}
         </div>
-        <div className="relative px-4 pt-3">
+        <div className="relative px-4 pt-3 max-lg:pt-2.5">
           <p className="m-0 truncate text-xs font-medium [@container(max-height:17rem)]:max-w-[calc(50%+1.5rem)]">
             {hello}, {firstName(name)}
           </p>
-          <p className="m-0 mt-0.5 h-8 text-[1.75rem] leading-8 font-semibold tracking-tight tabular-nums">{now && clock(today)}</p>
-          <p className="m-0 h-4 text-xs">{now && `${day}, ${formatDate(now)}`}</p>
+          <p className="m-0 mt-0.5 h-8 text-[1.75rem] leading-8 max-lg:h-6 max-lg:text-xl max-lg:leading-6 font-semibold tracking-tight tabular-nums">
+            {now && clock(today)}
+          </p>
+          <p className="m-0 h-4 text-xs max-lg:hidden">{now && `${day}, ${formatDate(now)}`}</p>
         </div>
-        <div className="absolute bottom-3 left-3">
+        <div className="absolute bottom-3 left-3 max-lg:hidden">
           {next ? (
             <Link
               {...next.link}
