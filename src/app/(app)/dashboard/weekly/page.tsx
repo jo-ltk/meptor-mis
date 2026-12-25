@@ -49,6 +49,14 @@ const SECTION_TITLE: Record<string, string> = {
   followups: "Follow-ups",
   income: "Income",
 }
+const SECTION_SUMMARY: Record<string, string> = {
+  candidate: "How many reached each stage",
+  employer: "How many reached each stage",
+  hr_service: "How many reached each stage",
+  performance: "Which source brings results",
+  followups: "Done, due and late calls",
+  income: "Billed, received and unpaid",
+}
 
 /** "Other" above this share of enquiries suggests lead sources that should be mapped to Google or Meta. */
 const OTHER_SHARE_WARNING = 20
@@ -87,9 +95,6 @@ async function Content({ searchParams }: Props) {
   const lastWeek = `Week ${isoWeekNumber(addDays(prevWeek.from, 3))}`
   const section = (id: string) => rep.sections.find((s) => s.id === id)
   const sections = (ids: string[]) => ids.map(section).filter((s): s is ReportSection => !!s)
-  // Left: the two long stage tables. Right: employer plus the short tables, which together are about as tall.
-  const leftSections = sections(["candidate", "hr_service"])
-  const rightSections = sections(["employer", "performance", "followups", "income"])
   const otherHigh = summary.otherShare !== null && summary.otherShare >= OTHER_SHARE_WARNING
 
   return (
@@ -123,7 +128,7 @@ async function Content({ searchParams }: Props) {
                 bd={bd ? Promise.resolve(bdPaid) : undefined}
                 unmapped={otherHigh ? summary.otherShare : null}
               />
-              <Disclosure title="Leads by source" summary="Google, Meta and other sources: every stage, follow-ups and income">
+              <Disclosure title="Leads by source" summary="Google, Meta and other sources, then each table on its own">
                 <MethodologyDialog
                   description="Every figure in the Weekly MIS is computed from your imported CRM and income data for the selected week."
                   items={[
@@ -185,17 +190,12 @@ async function Content({ searchParams }: Props) {
                   </Notice>
                 )}
                 <PlatformHeadline summary={summary} noun="week" />
-                {/* Two stacked columns (the long tables on the left, the shorter ones on the right) so no card leaves a blank gap;
-                    the last card of each column stretches so both columns end on the same line. */}
-                <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
-                  {[leftSections, rightSections].map((col, i) => (
-                    <div key={i} className="flex flex-col gap-4 *:last:flex-1">
-                      {col.map((s) => (
-                        <PlatformSectionTable key={s.id} section={s} title={SECTION_TITLE[s.id]} />
-                      ))}
-                    </div>
-                  ))}
-                </div>
+                {/* One table at a time: each opens on its own. */}
+                {sections(["candidate", "employer", "hr_service", "performance", "followups", "income"]).map((s) => (
+                  <Disclosure key={s.id} title={SECTION_TITLE[s.id]} summary={SECTION_SUMMARY[s.id]} className="bg-card">
+                    <PlatformSectionTable section={s} title="" />
+                  </Disclosure>
+                ))}
               </Disclosure>
 
               {cb && (
