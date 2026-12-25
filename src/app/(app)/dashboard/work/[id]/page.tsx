@@ -52,7 +52,6 @@ async function Content({ params, searchParams }: Props) {
       subtitle={`${item.company.name} · ${w.status}`}
       access={access}
       section="/dashboard/work"
-      payFrom={active ? { id: item.company.id, name: item.company.name } : null}
     >
       <BdSaved saved={sp.saved} />
       <BdArchivedNotice archivedAt={item.archive.archivedAt} label="work order" />

@@ -54,7 +54,6 @@ async function Content({ params, searchParams }: Props) {
       subtitle={`Enquiry · ${formatDate(e.enquiryDate)} · ${e.status}`}
       access={access}
       section="/dashboard/enquiries"
-      payFrom={active ? { id: company.id, name: company.name } : null}
     >
       <BdSaved saved={sp.saved} />
       <BdArchivedNotice archivedAt={detail.archive.archivedAt} label="enquiry" />

@@ -20,7 +20,7 @@ async function Content() {
   const user = await requirePage("bd:settings")
   const [access, rows] = await Promise.all([bdAccess(user), settingsRows()])
   return (
-    <BdPage title="BD settings" subtitle="The choices staff see for lead source and service" access={access} section="/dashboard/business-development">
+    <BdPage title="BD settings" subtitle="The choices staff see for lead source and service" access={access} section="/dashboard/business-development" payFrom={null}>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {(
           [

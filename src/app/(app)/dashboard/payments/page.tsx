@@ -110,7 +110,7 @@ async function Content({ searchParams }: Props) {
         empty={
           q
             ? { title: "No match", description: "No payments match this search." }
-            : { title: "No payments yet", description: "When money comes in, press Record payment at the top of any page here." }
+            : { title: "No payments yet", description: "When money comes in, press Record payment at the top of this page." }
         }
       >
         <BdCursorPager

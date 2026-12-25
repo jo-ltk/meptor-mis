@@ -135,9 +135,20 @@ describe("one family of pages", () => {
   it("shows the same tabs everywhere, and Record payment only where money can come in", () => {
     const html = markup(BdPage, { title: "Payments", access, section: "/dashboard/payments", children: null })
     expect(text(html)).toContain("Record payment")
-    const enquiry = text(markup(BdPage, { title: "Acme", access, section: "/dashboard/enquiries", payFrom: { id: "c1", name: "Acme" }, children: null }))
-    expect(enquiry).toContain("asks if an invoice is unpaid")
-    expect(enquiry).not.toContain("Record payment")
+    // Money pages ask whether an invoice is unpaid; Quotations/Enquiries/Work/Companies lists never offer it,
+    // even when another company owes money or a company is named.
+    for (const section of ["/dashboard/invoices", "/dashboard/business-development"])
+      expect(text(markup(BdPage, { title: "Money", access, section, children: null })), section).toContain("asks if an invoice is unpaid")
+    for (const section of ["/dashboard/quotations", "/dashboard/enquiries", "/dashboard/work"])
+      for (const payFrom of [undefined, { id: "c1", name: "Acme" }]) {
+        const page = text(markup(BdPage, { title: "List", access, section, payFrom, children: null }))
+        expect(page, `${section} ${payFrom ? "company" : "org-wide"}`).not.toContain("asks if an invoice is unpaid")
+        expect(page, section).not.toContain("Record payment")
+      }
+    expect(text(markup(BdPage, { title: "Companies", access, section: "/dashboard/companies", children: null }))).not.toContain("asks if an invoice is unpaid")
+    // A company's own page and an invoice do offer it, for that company.
+    for (const section of ["/dashboard/companies", "/dashboard/invoices"])
+      expect(text(markup(BdPage, { title: "Acme", access, section, payFrom: { id: "c1", name: "Acme" }, children: null })), section).toContain("asks if an invoice is unpaid")
     expect(html).toMatch(/aria-current="page"[^>]*>\s*Payments|href="\/dashboard\/payments"[^>]*aria-current="page"/)
     expect(text(markup(BdPage, { title: "Payments", access: { ...access, can: NONE }, children: null }))).not.toContain("Record payment")
     expect(text(markup(BdPage, { title: "Archived", access, payFrom: null, children: null }))).not.toContain("Record payment")
