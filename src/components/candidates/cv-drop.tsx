@@ -26,8 +26,8 @@ export function CvDrop({ href }: { href: string }) {
   const router = useRouter()
   const [over, setOver] = useState(false)
   useEffect(() => {
-    // An open record has its own place for a CV.
-    const ours = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files") && !document.querySelector('[role="dialog"]')
+    // An open record has its own place for a CV. (ui-sdk dialogs are popovers; the chat panel is not one.)
+    const ours = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files") && !document.querySelector('[role="dialog"]:popover-open')
     const drag = (e: DragEvent) => {
       if (!ours(e)) return
       e.preventDefault()
