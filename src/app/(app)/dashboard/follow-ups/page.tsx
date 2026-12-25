@@ -248,7 +248,6 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     <PageContainer>
       <PageHero
         title="Follow-ups"
-        className="py-4 sm:py-4 lg:py-4"
         subtitle={
           !ctx
             ? "The Business Development enquiries to follow up, day by day."

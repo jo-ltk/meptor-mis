@@ -108,7 +108,13 @@ export function KpiCard({
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 @[200px]/kpi:mt-4">
-          <p className="text-[1.75rem] leading-none font-semibold tracking-tight tabular-nums text-foreground @[200px]/kpi:text-kpi-sm @[260px]/kpi:text-kpi">
+          <p
+            className={cn(
+              "text-[1.75rem] leading-none font-semibold tracking-tight tabular-nums text-foreground @[200px]/kpi:text-kpi-sm @[260px]/kpi:text-kpi",
+              // Lakhs with paise do not fit half a phone at full size.
+              typeof value === "string" && value.length > 9 && "text-[1.375rem]",
+            )}
+          >
             {empty ? "—" : typeof value === "string" ? <CountUp text={value} /> : value}
           </p>
           {!empty && <DeltaPill value={delta} invert={invert} label={`${label} change`} />}

@@ -206,7 +206,6 @@ export async function LeadPage({ type, searchParams }: { type: LeadType; searchP
     <PageContainer>
       <PageHero
         {...HERO[type]}
-        className="py-4 sm:py-4 lg:py-4"
         tools={
           can(user.role, leadPermission(type, "edit")) && (
             <Link href={LEAD_WORDS[type].add} className={buttonVariants({ size: "lg" })}>

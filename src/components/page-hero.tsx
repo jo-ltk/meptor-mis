@@ -40,13 +40,15 @@ export function PageHero({
   tools?: React.ReactNode
   className?: string
 }) {
-  const hasBottom = !!(tabs?.length || filters || action)
+  // A lone button sits beside the title, which keeps the band low.
+  const beside = tabs?.length || filters ? null : action
+  const hasBottom = !!(tabs?.length || filters)
   return (
     <section
       aria-labelledby="page-hero-title"
       className={cn(
-        "hero-surface hero-scope relative isolate min-w-0 overflow-hidden rounded-2xl px-4 pt-5 sm:px-6 sm:pt-6 lg:pt-8",
-        tabs?.length ? "pb-0" : "pb-5 sm:pb-6",
+        "hero-surface hero-scope relative isolate min-w-0 overflow-hidden rounded-2xl px-4 pt-4 sm:px-6",
+        tabs?.length ? "pb-0" : "pb-4",
         className,
       )}
     >
@@ -80,9 +82,10 @@ export function PageHero({
           </h1>
           {subtitle && <p className="mt-1 text-base leading-6 font-normal break-words text-hero-muted">{subtitle}</p>}
         </div>
-        {tools && (
+        {(tools || beside) && (
           <div data-print="hide" className="flex max-w-full min-w-0 flex-wrap items-center gap-2 [&>*]:shrink-0">
             {tools}
+            {beside}
           </div>
         )}
       </div>
@@ -92,8 +95,7 @@ export function PageHero({
       {hasBottom && (
         <div
           className={cn(
-            "relative z-10 mt-5 flex flex-col-reverse gap-3 sm:mt-6 sm:gap-4 md:flex-row md:items-end md:justify-between",
-            !tabs?.length && "mt-4 sm:mt-5",
+            "relative z-10 mt-4 flex flex-col-reverse gap-3 sm:gap-4 md:flex-row md:items-end md:justify-between",
           )}
         >
           {tabs?.length ? (
@@ -122,8 +124,8 @@ export function PageHero({
             <div
               data-print="hide"
               className={cn(
-                // Phone: controls share the row equally (one control fills it); md+: natural width, right-aligned.
-                "flex min-w-0 flex-wrap items-center gap-2 max-md:grid max-md:grid-cols-1 max-md:[&>*]:w-full max-md:[&>a]:h-11 max-md:[&>button]:h-11 max-md:[&_button]:min-h-11 md:justify-end",
+                // Phone: controls share the row (one control fills it); md+: natural width, right-aligned.
+                "flex min-w-0 flex-wrap items-center gap-2 max-md:[&>*]:min-w-fit max-md:[&>*]:flex-1 max-md:[&>a]:h-11 max-md:[&>button]:h-11 max-md:[&_button]:min-h-11 md:justify-end",
                 tabs?.length ? "md:pb-3" : "border-t border-hero-line pt-3 sm:pt-4 md:border-0 md:pt-0",
               )}
             >

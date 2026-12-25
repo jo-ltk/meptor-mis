@@ -56,7 +56,6 @@ export async function AdsPage({ platform, searchParams }: { platform: AdsPlatfor
       <PageHero
         title={PAID_PLATFORM_LABEL[platform]}
         subtitle="What the ads cost, what came back, and who to call next."
-        className="py-4 sm:py-4 lg:py-4"
         filters={<PeriodFilter {...period} weekStartsOn={weekStartDay} />}
         action={
           can(user.role, "imports:manage") && (
