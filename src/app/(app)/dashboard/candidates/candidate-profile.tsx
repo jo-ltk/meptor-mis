@@ -2,6 +2,9 @@
 
 import { useCallback, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { Button } from "@ui-sdk/react/button"
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu"
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import {
   ArchiveIcon,
   CalendarClockIcon,
@@ -20,22 +23,25 @@ import { LoadingTimeoutNotice } from "@/components/loading-timeout"
 import { RecordDialog } from "@/components/records/record-dialog"
 import { Facts, RecordAvatar } from "@/components/records/record-parts"
 import { StageBadge } from "@/components/sdk/stage-badge"
+import { MENU_ITEM, POPUP } from "@/components/sdk/styles"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDate } from "@/lib/dates"
 import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import type { CandidateRow, CandidateStage } from "@/lib/recruitment/candidate-view"
 import { originText, stageEventText } from "@/lib/stage-history"
 import { answerOf } from "@/lib/use-action"
+import { cn } from "@/lib/utils"
 import { archiveLead, updateRecruitmentLead } from "../leads-actions"
 import { CandidateRecruitmentPanel } from "../recruitment-panel"
 import { candidateDetailQuery, rowOfDetail, type CandidateDetail } from "./candidate-detail"
 import { CandidateFields, type CandidateSuggestions } from "./candidate-fields"
 import { FollowUpText } from "./follow-up-text"
+
+const TAB =
+  "h-8 flex-1 cursor-pointer rounded-full px-3 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-card aria-selected:text-foreground aria-selected:shadow-card"
 
 export type ProfileTab = "overview" | "cvs" | "history"
 
@@ -158,45 +164,49 @@ export function CandidateProfile({
         lead && !editing ? (
           <div className="flex flex-wrap gap-2 empty:hidden">
             {lead.phone && (
-              <Button size="sm" variant="outline" nativeButton={false} render={<a href={`tel:${lead.phone.replace(/[^\d+]/g, "")}`} />}>
+              <a className={buttonVariants({ size: "sm", variant: "outline" })} href={`tel:${lead.phone.replace(/[^\d+]/g, "")}`}>
                 <PhoneIcon />
                 Call
-              </Button>
+              </a>
             )}
             {editable && row && (
               <>
-                <Button size="sm" variant="outline" onClick={() => onStage(row)}>
+                <Button className={buttonVariants({ size: "sm", variant: "outline" })} onClick={() => onStage(row)}>
                   <RouteIcon />
                   Change stage
                 </Button>
                 {row.stageCategory !== "won" && row.stageCategory !== "lost" && (
-                  <Button size="sm" variant="outline" onClick={() => onFollowUp(row)}>
+                  <Button className={buttonVariants({ size: "sm", variant: "outline" })} onClick={() => onFollowUp(row)}>
                     <CalendarClockIcon />
                     Follow-up
                   </Button>
                 )}
-                <Button size="sm" variant="outline" onClick={() => setTab("cvs")}>
+                <Button className={buttonVariants({ size: "sm", variant: "outline" })} onClick={() => setTab("cvs")}>
                   <Share2Icon />
                   Share CV
                 </Button>
-                <Button size="sm" onClick={() => setWantsEdit(true)} disabled={wantsEdit} aria-busy={wantsEdit}>
+                <Button className={buttonVariants({ size: "sm" })} onClick={() => setWantsEdit(true)} disabled={wantsEdit} aria-busy={wantsEdit}>
                   <PencilIcon />
                   Edit
                 </Button>
               </>
             )}
             {canArchive && !lead.archived && (
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More actions" disabled={archiving} />}>
+              <Menu>
+                <MenuTrigger
+                  aria-label="More actions"
+                  disabled={archiving}
+                  className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
+                >
                   <MoreHorizontalIcon />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-48">
-                  <DropdownMenuItem variant="destructive" onClick={() => void archive()}>
+                </MenuTrigger>
+                <MenuContent align="end" sideOffset={6} className={cn(POPUP, "min-w-48")}>
+                  <MenuItem className={cn(MENU_ITEM, "text-destructive [&_svg]:text-destructive")} onClick={() => void archive()}>
                     <ArchiveIcon />
                     Archive candidate
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                  </MenuItem>
+                </MenuContent>
+              </Menu>
             )}
           </div>
         ) : undefined
@@ -206,7 +216,7 @@ export function CandidateProfile({
       {query.isError ? (
         <div className="space-y-3">
           <p className="text-muted-foreground">This candidate could not be loaded. Check your connection and try again.</p>
-          <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
+          <Button className={buttonVariants({ size: "sm", variant: "outline" })} onClick={() => void query.refetch()}>
             Try again
           </Button>
         </div>
@@ -251,9 +261,7 @@ export function CandidateProfile({
           />
           <div className="sticky -bottom-5 z-10 -mx-5 -mb-5 flex justify-end gap-2 rounded-b-2xl border-t border-border bg-card px-5 py-3 sm:-mx-6 sm:px-6">
             <Button
-              type="button"
-              size="lg"
-              variant="outline"
+              className={buttonVariants({ size: "lg", variant: "outline" })}
               onClick={async () => {
                 if (await mayLeave()) setEditing(null)
               }}
@@ -264,21 +272,27 @@ export function CandidateProfile({
           </div>
         </ValidatedForm>
       ) : (
-        <Tabs value={tab} onValueChange={(v) => setTab(v as ProfileTab)} className="gap-4">
-          <TabsList aria-label="Candidate details" className="max-sm:w-full">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="cvs">CVs &amp; vacancies</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as ProfileTab)} className="grid gap-4">
+          <TabsList aria-label="Candidate details" className="flex w-fit rounded-full bg-muted p-1 max-sm:w-full">
+            <TabsTab value="overview" className={TAB}>
+              Overview
+            </TabsTab>
+            <TabsTab value="cvs" className={TAB}>
+              CVs &amp; vacancies
+            </TabsTab>
+            <TabsTab value="history" className={TAB}>
+              History
+            </TabsTab>
           </TabsList>
-          <TabsContent value="overview">
+          <TabsPanel value="overview">
             <Overview detail={detail} today={today} />
-          </TabsContent>
-          <TabsContent value="cvs">
+          </TabsPanel>
+          <TabsPanel value="cvs">
             <CandidateRecruitmentPanel candidateId={id} canEdit={editable} />
-          </TabsContent>
-          <TabsContent value="history">
+          </TabsPanel>
+          <TabsPanel value="history">
             <History detail={detail} />
-          </TabsContent>
+          </TabsPanel>
         </Tabs>
       )}
     </RecordDialog>
