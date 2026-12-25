@@ -34,6 +34,8 @@ const nextConfig: NextConfig = {
   experimental: {
     globalNotFound: true,
     serverActions: { bodySizeLimit: "2mb" },
+    // The kept build cache once shipped new pages with the old globals.css, so every production build starts fresh.
+    turbopackFileSystemCacheForBuild: false,
   },
   poweredByHeader: false,
   // Lead forms hidden (siteConfig.leadForms): their pages send visitors to the self-serve sign-up. Temporary, so it can be switched back.
