@@ -48,12 +48,13 @@ type Props = {
 
 export function StageDialog({
   candidate,
+  initialStageId = null,
   stages,
   today,
   onClose,
   onSaved,
-}: Props & { stages: CandidateStage[]; onSaved: (row: CandidateRow) => void }) {
-  const [stageId, setStageId] = useState<number | null>(null)
+}: Props & { initialStageId?: number | null; stages: CandidateStage[]; onSaved: (row: CandidateRow) => void }) {
+  const [stageId, setStageId] = useState(initialStageId)
   const [date, setDate] = useState(today)
   const [reason, setReason] = useState("")
   const [problem, setProblem] = useState<string | null>(null)

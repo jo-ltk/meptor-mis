@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react"
 import { usePathname, useRouter } from "next/navigation"
+import { Input } from "@ui-sdk/react/input"
 
 type Props = {
   className?: string
@@ -70,7 +71,7 @@ export function LiveSearchInput({ param = "q", delay = 300, defaultValue = "", o
   }
 
   return (
-    <input
+    <Input
       {...props}
       type="search"
       name={param}

@@ -34,6 +34,9 @@ export function stageTone(label: string, category?: string | null): Tone {
   return LATE.test(label) ? "late" : "progress"
 }
 
+/** The pill colours alone, for a control that shows a stage. */
+export const stagePill = (label: string, category?: string | null) => TONE[stageTone(label, category)].pill
+
 /** Stage pill: soft tint by funnel position plus a small dot (category is optional; without it the tone is read from the stage name), so the pipeline reads at a glance. */
 export function StageBadge({ label, category, className }: { label: string; category?: string | null; className?: string }) {
   const t = TONE[stageTone(label, category)]

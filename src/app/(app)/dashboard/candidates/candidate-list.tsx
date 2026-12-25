@@ -1,13 +1,14 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
+import { Button } from "@ui-sdk/react/button"
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu"
 import {
   CalendarClockIcon,
   CalendarPlusIcon,
-  ChevronDownIcon,
   EyeIcon,
   FileTextIcon,
   MoreHorizontalIcon,
@@ -18,24 +19,22 @@ import {
   Share2Icon,
   UserRoundIcon,
   XIcon,
+  type LucideIcon,
 } from "lucide-react"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import type { CvAutofillAvailability } from "@/components/candidates/cv-autofill"
 import { EmptyState } from "@/components/empty-state"
+import { useNavigationPending } from "@/components/navigation-progress"
 import { RecordAvatar } from "@/components/records/record-parts"
-import { UrlSelect } from "@/components/records/url-select"
-import { ViewTabs } from "@/components/records/view-tabs"
-import { StageBadge } from "@/components/sdk/stage-badge"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { LinkTabs } from "@/components/sdk/link-tabs"
+import { StageBadge, stagePill } from "@/components/sdk/stage-badge"
+import { MENU_ITEM, POPUP } from "@/components/sdk/styles"
+import { AppDropdown } from "@/components/ui/app-dropdown"
+import { buttonVariants } from "@/components/ui/button"
 import { controlClass } from "@/components/ui/control"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { daysBetween, formatDate } from "@/lib/dates"
 import { followableCategories } from "@/lib/domain"
+import { formatInt } from "@/lib/format"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import {
   CANDIDATE_SORT_LABEL,
@@ -54,7 +53,6 @@ import { candidateDetailQuery, rowOfDetail, type CandidateDetail } from "./candi
 import type { CandidateSuggestions } from "./candidate-fields"
 import { CandidateProfile, type ProfileTab } from "./candidate-profile"
 import { FollowUpDialog, StageDialog } from "./candidate-quick-dialogs"
-import { FollowUpText } from "./follow-up-text"
 
 const PATH = "/dashboard/candidates"
 const COLUMNS =
@@ -64,7 +62,7 @@ const ABOVE = "relative z-10"
 const LINK = "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 type Opened = { id: string; name?: string; tab?: ProfileTab; edit?: boolean; nonce: number }
-type Quick = { kind: "stage" | "follow-up"; row: CandidateRow }
+type Quick = { kind: "stage" | "follow-up"; row: CandidateRow; stageId?: number }
 
 export function CandidateList({
   rows: served,
@@ -84,6 +82,7 @@ export function CandidateList({
   cvAutofill,
   canEdit,
   canArchive,
+  menu,
   pager,
 }: {
   rows: CandidateRow[]
@@ -105,9 +104,12 @@ export function CandidateList({
   cvAutofill: CvAutofillAvailability
   canEdit: boolean
   canArchive: boolean
+  menu: React.ReactNode
   pager: React.ReactNode
 }) {
   const router = useRouter()
+  const [navigating, startNavigation] = useTransition()
+  useNavigationPending(navigating)
   const queryClient = useQueryClient()
   const recordsChanged = useRecordsChanged()
   const listRef = useRef<HTMLDivElement>(null)
@@ -187,10 +189,11 @@ export function CandidateList({
     const qs = q.toString()
     return qs ? `${PATH}?${qs}` : PATH
   }
+  const go = (change: Record<string, string>) => startNavigation(() => router.push(href(change), { scroll: false }))
   const filtered = !!(query.search || query.stageId || query.owner || query.view !== "all" || period)
   const empty = counts.all === 0 && !filtered
   const isDue = (r: CandidateRow) => (followableCategories(overdueIncludesOnHold) as string[]).includes(r.stageCategory)
-  const rowProps = { canEdit, isDue, today, onPrefetch: prefetch, onOpen: openProfile, onQuick: setQuick }
+  const rowProps = { stages, canEdit, isDue, today, onPrefetch: prefetch, onOpen: openProfile, onQuick: setQuick }
 
   return (
     <>
@@ -211,21 +214,21 @@ export function CandidateList({
                   className={cn(controlClass, "ps-10")}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 @4xl:flex">
-                <UrlSelect
-                  param="stage"
-                  label="Filter by stage"
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 @4xl:flex">
+                <AppDropdown
+                  aria-label="Filter by stage"
                   value={query.stageId ? String(query.stageId) : ""}
+                  onChange={(stage) => go({ stage })}
                   options={[
                     { value: "", label: "Any stage" },
                     ...stages.map((x) => ({ value: String(x.id), label: `${x.label} (${x.count})` })),
                   ]}
                   className="@4xl:w-40"
                 />
-                <UrlSelect
-                  param="owner"
-                  label="Filter by assigned person"
+                <AppDropdown
+                  aria-label="Filter by assigned person"
                   value={query.owner}
+                  onChange={(owner) => go({ owner })}
                   options={[
                     { value: "", label: "Anyone" },
                     { value: UNASSIGNED, label: "Not assigned" },
@@ -233,25 +236,24 @@ export function CandidateList({
                   ]}
                   className="@4xl:w-40"
                 />
-                <UrlSelect
-                  param="sort"
-                  label="Sort candidates"
-                  value={query.sort === "newest" ? "" : query.sort}
-                  options={CANDIDATE_SORTS.map((x) => ({ value: x === "newest" ? "" : x, label: CANDIDATE_SORT_LABEL[x] }))}
-                  className="max-sm:col-span-2 @4xl:w-44"
+                <AppDropdown
+                  aria-label="Sort candidates"
+                  value={query.sort}
+                  onChange={(sort) => go({ sort: sort === "newest" ? "" : sort })}
+                  options={CANDIDATE_SORTS.map((x) => ({ value: x, label: CANDIDATE_SORT_LABEL[x] }))}
+                  className="@4xl:w-44"
                 />
+                {menu}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <div className="min-w-0 max-sm:w-full">
-                <ViewTabs
+                <LinkTabs
                   label="Which candidates to show"
                   value={query.stageId && query.view === "all" ? "" : query.view}
                   items={CANDIDATE_VIEWS.map((v) => ({
                     value: v,
-                    label: CANDIDATE_VIEW_LABEL[v],
-                    count: counts[v],
-                    attention: v === "due",
+                    label: `${CANDIDATE_VIEW_LABEL[v]} (${formatInt(counts[v])})`,
                     href: href({ view: v === "all" ? null : v, stage: null }),
                   }))}
                 />
@@ -375,7 +377,14 @@ export function CandidateList({
         />
       )}
       {quick?.kind === "stage" && (
-        <StageDialog candidate={quick.row} stages={stages} today={today} onClose={() => setQuick(null)} onSaved={savedQuick} />
+        <StageDialog
+          candidate={quick.row}
+          initialStageId={quick.stageId}
+          stages={stages}
+          today={today}
+          onClose={() => setQuick(null)}
+          onSaved={savedQuick}
+        />
       )}
       {quick?.kind === "follow-up" && (
         <FollowUpDialog
@@ -398,6 +407,7 @@ export function CandidateList({
 
 function CandidateItem({
   row,
+  stages,
   canEdit,
   isDue,
   today,
@@ -406,6 +416,7 @@ function CandidateItem({
   onQuick,
 }: {
   row: CandidateRow
+  stages: CandidateStage[]
   canEdit: boolean
   isDue: (row: CandidateRow) => boolean
   today: string
@@ -414,11 +425,24 @@ function CandidateItem({
   onQuick: (quick: Quick) => void
 }) {
   const finished = row.stageCategory === "won" || row.stageCategory === "lost"
-  const followUp = row.nextFollowUp ? (
-    <FollowUpText date={row.nextFollowUp} today={today} due={isDue(row)} />
-  ) : (
-    <span className="text-muted-foreground">{finished ? "Not needed" : "Not planned"}</span>
+  const due = !!row.nextFollowUp && isDue(row) && daysBetween(row.nextFollowUp, today) >= 0
+  const followUp = (
+    <>
+      <CalendarClockIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className={cn(due && "font-medium text-destructive")}>{row.nextFollowUp ? formatDate(row.nextFollowUp) : "—"}</span>
+    </>
   )
+  const actions: [string, LucideIcon, () => void][] = [
+    ["View details", EyeIcon, () => onOpen(row)],
+    ["View history", FileTextIcon, () => onOpen(row, { tab: "history" })],
+  ]
+  if (canEdit) {
+    actions.push(["Edit, or fill from a CV", PencilIcon, () => onOpen(row, { edit: true })])
+    actions.push(["Change stage", RouteIcon, () => onQuick({ kind: "stage", row })])
+    if (!finished)
+      actions.push([row.nextFollowUp ? "Follow-up" : "Plan follow-up", CalendarPlusIcon, () => onQuick({ kind: "follow-up", row })])
+    actions.push(["Share CV", Share2Icon, () => onOpen(row, { tab: "cvs" })])
+  }
   return (
     <li
       className={cn(
@@ -429,15 +453,14 @@ function CandidateItem({
       <div className="flex min-w-0 items-center gap-3 @max-4xl:pe-1">
         <RecordAvatar name={row.name} />
         <div className="min-w-0">
-          <button
-            type="button"
+          <Button
             className="max-w-full cursor-pointer text-left font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
             onMouseEnter={() => onPrefetch(row.id)}
             onFocus={() => onPrefetch(row.id)}
             onClick={() => onOpen(row)}
           >
             {row.name}
-          </button>
+          </Button>
           <p className="truncate text-body-sm text-muted-foreground">{row.jobRole || "No position added"}</p>
         </div>
       </div>
@@ -462,20 +485,17 @@ function CandidateItem({
 
       <div className="min-w-0 @max-4xl:order-4">
         {canEdit ? (
-          <button
-            type="button"
+          <AppDropdown
             aria-label={`Change stage of ${row.name}. Now: ${row.stage}`}
-            title="Change stage"
-            onClick={() => onQuick({ kind: "stage", row })}
+            value={String(row.stageId)}
+            onChange={(id) => onQuick({ kind: "stage", row, stageId: Number(id) })}
+            options={stages.filter((x) => x.isActive || x.id === row.stageId).map((x) => ({ value: String(x.id), label: x.label }))}
             className={cn(
               ABOVE,
-              LINK,
-              "group/stage inline-flex max-w-full cursor-pointer items-center gap-1 rounded-full @max-4xl:min-h-9",
+              "h-9 w-auto max-w-full gap-1 rounded-full border-transparent px-2.5 text-xs font-medium shadow-none sm:h-7 sm:text-xs",
+              stagePill(row.stage, row.stageCategory),
             )}
-          >
-            <StageBadge label={row.stage} category={row.stageCategory} />
-            <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground group-hover/stage:text-foreground" />
-          </button>
+          />
         ) : (
           <StageBadge label={row.stage} category={row.stageCategory} />
         )}
@@ -489,8 +509,7 @@ function CandidateItem({
 
       <div className="min-w-0 @max-4xl:order-6 @max-4xl:col-span-2">
         {canEdit && !finished ? (
-          <button
-            type="button"
+          <Button
             aria-label={row.nextFollowUp ? `Follow-up with ${row.name}` : `Plan a follow-up with ${row.name}`}
             onClick={() => onQuick({ kind: "follow-up", row })}
             className={cn(
@@ -499,56 +518,31 @@ function CandidateItem({
               "inline-flex max-w-full cursor-pointer items-center gap-2 text-left hover:text-primary @max-4xl:min-h-9",
             )}
           >
-            <CalendarClockIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-            {row.nextFollowUp ? followUp : <span className="text-primary underline-offset-4 hover:underline">Plan follow-up</span>}
-          </button>
-        ) : (
-          <span className="inline-flex items-center gap-2">
-            <CalendarClockIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
             {followUp}
-          </span>
+          </Button>
+        ) : (
+          <span className="inline-flex items-center gap-2">{followUp}</span>
         )}
       </div>
 
       <div className={cn(ABOVE, "justify-self-end @max-4xl:order-2")}>
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${row.name}`} />}>
+        <Menu>
+          <MenuTrigger aria-label={`Actions for ${row.name}`} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <MoreHorizontalIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-52 [&_[role=menuitem]]:min-h-10 sm:[&_[role=menuitem]]:min-h-8">
-            <DropdownMenuItem onClick={() => onOpen(row)}>
-              <EyeIcon />
-              View details
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onOpen(row, { tab: "history" })}>
-              <FileTextIcon />
-              View history
-            </DropdownMenuItem>
-            {canEdit && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => onOpen(row, { edit: true })}>
-                  <PencilIcon />
-                  Edit, or fill from a CV
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onQuick({ kind: "stage", row })}>
-                  <RouteIcon />
-                  Change stage
-                </DropdownMenuItem>
-                {!finished && (
-                  <DropdownMenuItem onClick={() => onQuick({ kind: "follow-up", row })}>
-                    <CalendarPlusIcon />
-                    {row.nextFollowUp ? "Follow-up" : "Plan follow-up"}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={() => onOpen(row, { tab: "cvs" })}>
-                  <Share2Icon />
-                  Share CV
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </MenuTrigger>
+          <MenuContent
+            align="end"
+            sideOffset={6}
+            className={cn(POPUP, "min-w-52 [&_[role=menuitem]]:min-h-10 sm:[&_[role=menuitem]]:min-h-8")}
+          >
+            {actions.map(([label, Icon, run]) => (
+              <MenuItem key={label} className={MENU_ITEM} onClick={run}>
+                <Icon />
+                {label}
+              </MenuItem>
+            ))}
+          </MenuContent>
+        </Menu>
       </div>
     </li>
   )

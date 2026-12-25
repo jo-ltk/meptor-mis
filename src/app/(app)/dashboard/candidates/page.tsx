@@ -6,7 +6,7 @@ import { BdCursorPager } from "@/components/business-development/shared"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { requireCurrentOrgId } from "@/db/rls"
 import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
 import { formatRangeShort, today as todayFn } from "@/lib/dates"
@@ -67,16 +67,14 @@ async function Candidates({ searchParams }: { searchParams: Promise<SearchParams
       <PageHero
         title="Candidates"
         subtitle="Find a candidate, see where they stand and plan what to do next."
-        action={
-          <div className="flex gap-2 max-md:[&>*]:flex-1">
-            <CandidatesMenu canImport={canEdit} canExport={can(user.role, "reports:export")} />
-            {canEdit && (
-              <Button nativeButton={false} size="lg" render={<Link href="/dashboard/candidates/new" />}>
-                <PlusIcon />
-                Add candidate
-              </Button>
-            )}
-          </div>
+        className="py-4 sm:py-4 lg:py-4"
+        tools={
+          canEdit && (
+            <Link href="/dashboard/candidates/new" className={buttonVariants({ size: "lg" })}>
+              <PlusIcon />
+              Add candidate
+            </Link>
+          )
         }
       />
       <CandidateList
@@ -101,6 +99,7 @@ async function Candidates({ searchParams }: { searchParams: Promise<SearchParams
         cvAutofill={cvAutofillAvailability()}
         canEdit={canEdit}
         canArchive={can(user.role, "records:archive")}
+        menu={<CandidatesMenu canImport={canEdit} canExport={can(user.role, "reports:export")} />}
         pager={
           <BdCursorPager
             total={list.total}
