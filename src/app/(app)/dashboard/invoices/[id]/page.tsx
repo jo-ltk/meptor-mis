@@ -84,6 +84,7 @@ async function Content({ params, searchParams }: Props) {
                     currency: i.currency,
                   }}
                   agreedAmount={money(d.work.agreedAmountMinor, d.work.currency)}
+                  leftMinor={d.editableUpToMinor}
                 />
               </PopupButton>
             )

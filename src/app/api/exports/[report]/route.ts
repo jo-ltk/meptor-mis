@@ -26,8 +26,8 @@ import { clientProfile } from "@/lib/client-profile"
 import { clientSheets, monthlySheets, weeklySheets } from "@/lib/reporting/exports"
 import { clientBlocks, parseAdsFilter } from "@/lib/reporting/client"
 import { loadConsultantBudgets, loadEngine } from "@/lib/reporting/load"
-import { monthly, monthlyRanges, previousRange, weekly } from "@/lib/reporting/reports"
-import { bdPaymentsReceived, bdReport, invoicePage, paymentRegister } from "@/lib/business-development/service"
+import { monthly, monthlyOwedDates, monthlyRanges, previousRange, weekly } from "@/lib/reporting/reports"
+import { bdOutstanding, bdPaymentsReceived, bdReport, invoicePage, paymentRegister } from "@/lib/business-development/service"
 import { requireLeadTypeModule, requirePermission } from "@/lib/session"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { rateLimitedResponse } from "@/lib/rate-limit"
@@ -77,7 +77,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
           const bd = client || bdOff ? null : await bdReport(w.range.from, w.range.to)
           const prevWeek = previousRange(w.range)
           sheets = weeklySheets(
-            weekly(engine, w.range, bd ? bd.finance.map((x) => ({ currency: x.currency, minor: x.paymentsReceivedMinor })) : null),
+            weekly(
+              engine,
+              w.range,
+              bd && bd.finance.map((x) => ({ currency: x.currency, minor: x.paymentsReceivedMinor })),
+              bd && bd.finance.map((x) => ({ currency: x.currency, minor: x.outstandingMinor })),
+            ),
             stamp,
             bd,
             client
@@ -90,7 +95,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
           const month = monthRange(m.month)
           const engine = await loadEngine(tx, { today, settings, dataMode: demo ? "demo" : "live" })
           const bd = client || bdOff ? null : await bdReport(month.from, month.to)
-          const rep = monthly(engine, m.month, bd ? await bdPaymentsReceived(monthlyRanges(m.month, settings.fyStartMonth)) : null)
+          const rep = monthly(engine, m.month, bd ? await bdPaymentsReceived(monthlyRanges(m.month, settings.fyStartMonth)) : null, bd ? await bdOutstanding(monthlyOwedDates(m.month)) : null)
           const budgets = client ? await loadConsultantBudgets(tx) : []
           sheets = monthlySheets(
             rep,

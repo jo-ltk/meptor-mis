@@ -284,7 +284,13 @@ async function _invoiceDetail(invoiceId: string) {
     .reduce((sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0)
   const outstandingMinor = Math.max(row.invoice.amountMinor - allocatedMinor, 0)
   const status = invoiceDisplayStatus(row.invoice.amountMinor, allocatedMinor, row.invoice.dueDate, todayDate)
-  return { ...row, allocations, allocatedMinor, outstandingMinor, status, archive: await archiveInfo("invoice", invoiceId) }
+  // What the edit form may go up to: the same sum as in _updateInvoice.
+  const [others] = await db
+    .select({ minor: sql<string>`coalesce(sum(${s.bdInvoices.amountMinor}), 0)::bigint` })
+    .from(s.bdInvoices)
+    .where(and(eq(s.bdInvoices.workOrderId, row.work.id), sql`${s.bdInvoices.id} <> ${invoiceId}`, notArchived(s.bdInvoices.archivedAt)))
+  const editableUpToMinor = row.work.agreedAmountMinor - Number(others.minor)
+  return { ...row, allocations, allocatedMinor, outstandingMinor, editableUpToMinor, status, archive: await archiveInfo("invoice", invoiceId) }
 }
 
 /** Printable invoice (PDF): invoiceDetail's permission checks and balances, plus the quotation lines and issuer details. */

@@ -12,7 +12,7 @@ import { PlatformLabel, platformColor } from "@/components/sdk/platform"
 import type { Platform } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 import { formatInt, formatMoney, formatPct } from "@/lib/format"
-import type { DashboardBdIncome, DashboardData } from "@/lib/reporting/reports"
+import type { DashboardBdIncome, DashboardData, Unpaid } from "@/lib/reporting/reports"
 
 const SOURCE_SERIES = [
   { key: "google", label: "Google", color: SERIES.google },
@@ -34,8 +34,10 @@ const GRID = "grid gap-4 *:min-w-0 lg:grid-cols-2"
 export function DashboardCharts({
   d,
   bd,
+  unpaid,
   periodName,
 }: {
+  unpaid?: UnpaidTotals
   d: DashboardData
   /** Business Development payments for the money charts; null when they could not be read, left out when this user has none. */
   bd?: DashboardBdIncome | null
@@ -166,7 +168,7 @@ export function DashboardCharts({
             ]}
             periodName={periodName}
           />
-          <MoneySummaryCard money={d.money} bd={bd} className="lg:col-span-2" />
+          <MoneySummaryCard money={d.money} bd={bd} unpaid={unpaid} className="lg:col-span-2" />
         </TabsPanel>
       </Tabs>
     </section>
@@ -325,13 +327,25 @@ function SourceConversionCard({
 /** Business Development should be in the figure but could not be read. */
 const BD_UNREAD = "Business Development payments could not be loaded, so this is recruitment and HR services only. Reload the page to try again."
 
-function MoneySummaryCard({ money, bd, className }: { money: DashboardData["money"]; bd?: DashboardBdIncome | null; className?: string }) {
+/** Everything unpaid per currency, Business Development included, and when that is. */
+type UnpaidTotals = { rows: Unpaid[]; when: string } | null
+
+function MoneySummaryCard({
+  money,
+  bd,
+  unpaid,
+  className,
+}: {
+  money: DashboardData["money"]
+  bd?: DashboardBdIncome | null
+  unpaid?: UnpaidTotals
+  className?: string
+}) {
   // A currency only Business Development was paid in has a row too.
+  const bdOnly = [...(bd?.period ?? []), ...(unpaid?.rows ?? [])].filter((x) => x.all !== 0 && !money.some((m) => m.currency === x.currency))
   const rows = [
     ...money,
-    ...(bd?.period ?? [])
-      .filter((x) => x.all !== 0 && !money.some((m) => m.currency === x.currency))
-      .map((x) => ({ currency: x.currency, collected: 0, target: 0, achievement: null, outstanding: 0 })),
+    ...[...new Set(bdOnly.map((x) => x.currency))].map((currency) => ({ currency, collected: 0, target: 0, achievement: null, outstanding: 0 })),
   ]
   const inBd = (currency: string) => bd?.period.find((x) => x.currency === currency)
   return (
@@ -340,7 +354,11 @@ function MoneySummaryCard({ money, bd, className }: { money: DashboardData["mone
         <CardTitle>Income by currency</CardTitle>
         <CardDescription>
           {bd
-            ? "Collected in the period by payment date. All income is the same total as Income, Weekly and Monthly MIS. Target, achievement and outstanding are for recruitment and HR services."
+            ? `Collected in the period by payment date. All income is the same total as Income, Weekly and Monthly MIS. Target and achievement are for recruitment and HR services. ${
+                unpaid
+                  ? `Outstanding is everything billed and not paid ${unpaid.when}, Business Development included.`
+                  : "Outstanding is for recruitment and HR services only."
+              }`
             : `${bd === null ? BD_UNREAD : "Recruitment and HR services only."} Collected in the period by payment date, target, achievement and invoiced amounts still unpaid at period end.`}
         </CardDescription>
       </CardHeader>
@@ -355,7 +373,7 @@ function MoneySummaryCard({ money, bd, className }: { money: DashboardData["mone
                 {bd && <TableHead className="text-right">All income</TableHead>}
                 <TableHead className="hidden text-right sm:table-cell">Target</TableHead>
                 <TableHead className="text-right">Achievement</TableHead>
-                <TableHead className="text-right">Outstanding</TableHead>
+                <TableHead className="text-right">{unpaid ? `All outstanding ${unpaid.when}` : "Outstanding"}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -369,7 +387,7 @@ function MoneySummaryCard({ money, bd, className }: { money: DashboardData["mone
                     {m.target ? formatMoney(m.target, m.currency) : "No target"}
                   </TableCell>
                   <TableCell className="text-right font-medium tabular-nums">{formatPct(m.achievement)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(m.outstanding, m.currency)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatMoney(unpaid?.rows.find((x) => x.currency === m.currency)?.all ?? m.outstanding, m.currency)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

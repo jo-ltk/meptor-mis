@@ -295,7 +295,7 @@ async function _bdReport(from: string, to: string) {
   // Slim columns + SQL scoping throughout: 13 full-table/full-column selects serialised on pool max 1
   // became 12 slim ones (lookups merged), with history tables period-bounded. They run
   // one after another (see inTurn), so statement count and bytes are what matter.
-  const [allEnquiries, followUps, tasks, quotes, quoteHistory, work, workHistory, invoices, allocations, payments, lookups, users] =
+  const [allEnquiries, followUps, tasks, quotes, quoteHistory, work, workHistory, invoices, allocations, payments, lookups, users, [owed]] =
     await inTurn(
       () =>
         db
@@ -408,6 +408,7 @@ async function _bdReport(from: string, to: string) {
           .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt), liveCompany(s.bdPayments.companyId))),
       () => bdLookupRows(false),
       () => db.select({ id: s.user.id, name: s.user.name }).from(s.user),
+      () => _bdOutstanding([to]),
     )
   const { sources, services } = lookups
   let enquiries = allEnquiries
@@ -450,12 +451,12 @@ async function _bdReport(from: string, to: string) {
       ...scopedInvoices.map((x) => x.currency),
       ...scopedQuotes.map((x) => x.currency),
       ...scopedPayments.map((x) => x.currency),
+      ...owed.filter((x) => x.minor > 0).map((x) => x.currency),
     ]),
   ]
     .sort()
     .map((currency) => {
       const inv = scopedInvoices.filter((x) => x.currency === currency && x.invoiceDate <= to)
-      const outstanding = inv.reduce((sum, invoice) => sum + unpaid(invoice), 0)
       const collected = scopedAllocations.reduce((sum, x) => {
         const collectionDate = x.allocation.reversesAllocationId ? localDate(x.allocation.allocatedAt) : x.payment.paymentDate
         if (
@@ -481,7 +482,7 @@ async function _bdReport(from: string, to: string) {
         paymentsReceivedMinor: extra?.paymentsReceivedMinor ?? 0,
         paymentsReceivedCount: extra?.paymentsReceivedCount ?? 0,
         collectedMinor: collected,
-        outstandingMinor: outstanding,
+        outstandingMinor: owed.find((x) => x.currency === currency)?.minor ?? 0,
         overdueInvoices: overdue,
       }
     })
@@ -506,6 +507,8 @@ async function _bdReport(from: string, to: string) {
   const eventCount = (rows: typeof periodFollowups, outcome: string) => rows.filter((x) => x.outcome === outcome).length
   return {
     period: { from, to },
+    /** The period is still running (or ahead): its outstanding balance is today's. */
+    outstandingIsNow: to >= isoToday(),
     enquiries: {
       received: newEnquiries.length,
       interested: newEnquiries.filter((x) => x.status === "Interested").length,
@@ -558,6 +561,44 @@ async function _bdPaymentsReceived(ranges: Range[]) {
           OR EXISTS (SELECT 1 FROM bd_work_orders w WHERE w.company_id = p.company_id AND w.assignee_id = ${me.id} AND w.archived_at IS NULL))`
       : undefined
   return bdReceived(getUserDb(), ranges, own)
+}
+
+export type BdOwed = { currency: string; minor: number }[]
+
+/**
+ * Business Development money billed and not paid, one list per date, in a single statement. The one definition behind every
+ * "outstanding" total. Today or later (or null) means right now: every live invoice less the payments dated up to today, as on the
+ * Business Development home and the invoice list. An earlier date is the balance at the end of that day, as it was known then.
+ * An employee only sees their own work.
+ */
+async function _bdOutstanding(dates: (string | null)[]): Promise<BdOwed[]> {
+  const me = await requirePermission("bd:view")
+  if (!dates.length) return []
+  const now = isoToday()
+  const points = dates.map((d) => (d && d < now ? { asOf: d, past: true } : { asOf: now, past: false }))
+  const paid = points.map(({ asOf }, i) => {
+    const end = new Date(new Date(`${asOf}T00:00:00+05:30`).getTime() + 86_400_000).toISOString()
+    return sql`sum(CASE WHEN a.reverses_allocation_id IS NULL THEN a.amount_minor ELSE -a.amount_minor END) FILTER (
+      WHERE p.payment_date <= ${asOf}::date AND a.allocated_at < ${end}::timestamptz AND a.created_at < ${end}::timestamptz) AS ${sql.raw(`p${i}`)}`
+  })
+  const owed = points.map(
+    ({ asOf, past }, i) => sql`coalesce(sum(greatest(i.amount_minor - coalesce(${sql.raw(`x.p${i}`)}, 0), 0))${
+      past ? sql` FILTER (WHERE i.invoice_date <= ${asOf}::date)` : sql``
+    }, 0)::bigint AS ${sql.raw(`o${i}`)}`,
+  )
+  const res = await getUserDb().execute(sql`
+    SELECT i.currency, ${sql.join(owed, sql`, `)}
+    FROM bd_invoices i
+    JOIN bd_work_orders w ON w.id = i.work_order_id
+    LEFT JOIN (
+      SELECT a.invoice_id, ${sql.join(paid, sql`, `)}
+      FROM bd_payment_allocations a JOIN bd_payments p ON p.id = a.payment_id
+      WHERE true ${notArchivedSql("p")} GROUP BY a.invoice_id
+    ) x ON x.invoice_id = i.id
+    WHERE true ${notArchivedSql("i")} ${notArchivedSql("w")} ${companyLive("w")} ${me.role === "employee" ? sql`AND w.assignee_id = ${me.id}` : sql``}
+    GROUP BY i.currency ORDER BY i.currency`)
+  const rows = (Array.isArray(res) ? res : (res as { rows: unknown[] }).rows) as Record<string, string | number>[]
+  return points.map((_, i) => rows.map((x) => ({ currency: String(x.currency), minor: Number(x[`o${i}`]) })))
 }
 
 /** Business Development work waiting today: calls due and overdue (an employee's own only), and overdue invoices for finance roles. */
@@ -707,6 +748,7 @@ async function _notificationFeed(days = 7) {
 
 export const dashboardData = bdRead("dashboardData", _dashboardData)
 export const bdReport = bdRead("bdReport", _bdReport)
+export const bdOutstanding = bdRead("bdOutstanding", _bdOutstanding)
 export const bdPaymentsReceived = bdRead("bdPaymentsReceived", _bdPaymentsReceived)
 export const bdWaiting = bdRead("bdWaiting", _bdWaiting)
 export const bdOpenWork = bdRead("bdOpenWork", _bdOpenWork)

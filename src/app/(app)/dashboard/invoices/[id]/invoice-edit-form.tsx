@@ -1,15 +1,19 @@
 "use client"
 
 import { DateField, SubmitButton, TextField, ValidatedForm, MONEY_TYPING, moneyNumber } from "@/components/form/form-kit"
+import { invoiceAmountProblem } from "@/lib/business-development/rules"
 import { updateInvoiceAction } from "../../business-development/actions"
 
 
 export function InvoiceEditForm({
   invoice,
   agreedAmount,
+  leftMinor,
 }: {
   invoice: { id: string; invoiceNumber: string; amount: number; invoiceDate: string; dueDate: string | null; currency: string }
   agreedAmount: string
+  /** The most this invoice can be: the agreed amount less the other invoices of the work order. */
+  leftMinor: number
 }) {
   return (
     <ValidatedForm action={updateInvoiceAction} errorTitle="Invoice not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
@@ -21,7 +25,7 @@ export function InvoiceEditForm({
         required
         inputMode="decimal"
         allow={MONEY_TYPING}
-        validate={(v) => (moneyNumber(v) > 0 ? null : "Enter an amount above 0.")}
+        validate={(v) => invoiceAmountProblem(moneyNumber(v), leftMinor, invoice.currency)}
         defaultValue={invoice.amount.toFixed(2)}
       />
       <DateField name="invoiceDate" label="Invoice date" required defaultValue={invoice.invoiceDate} />

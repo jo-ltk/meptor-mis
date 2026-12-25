@@ -11,7 +11,7 @@ import { bdAccess } from "@/lib/business-development/access"
 import { dealTrack, quotationDetail } from "@/lib/business-development/service"
 import { formatDate, formatDateTime } from "@/lib/dates"
 import { requireAreaPage } from "@/lib/session"
-import { QuotationNextStep, QuotationStatus } from "../quotation-status"
+import { QuotationHistoryPending, QuotationNextStep, QuotationStatus } from "../quotation-status"
 import { ClientSaidNo } from "./quotation-decision-form"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
@@ -133,6 +133,7 @@ async function Content({ params, searchParams }: Props) {
             cells: [formatDateTime(h.changedAt), h.fromStatus ?? "Created manually", h.toStatus, actor ?? "—", h.reason ?? "—"],
           }))}
         />
+        <QuotationHistoryPending quotationId={q.id} status={q.status} />
       </Disclosure>
       <BdArchiveSection
         allowed={access.archive}

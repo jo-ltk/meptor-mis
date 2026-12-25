@@ -93,6 +93,11 @@ export function CombinedCollected({ server, currency, bdPaid }: { server: Income
   return <>{formatMoney(useIncomeLive().figures(server, currency).collected + bdPaid, currency)}</>
 }
 
+/** Everything billed and not paid in one currency, Business Development included, following the saves on this screen. */
+export function CombinedOutstanding({ server, currency, bdUnpaid }: { server: IncomeFigures; currency: string; bdUnpaid: number }) {
+  return <>{formatMoney(useIncomeLive().figures(server, currency).outstanding + bdUnpaid, currency)}</>
+}
+
 /** The headline income card of one currency. */
 export function IncomeKpi({
   server,
@@ -143,7 +148,7 @@ export function IncomeKpi({
             ? { actual: c.collected, target, name: "Goal", format: (n) => formatMoney(n, currency, { compact: true }) }
             : null
         }
-        footer={[{ label: "Still to get", value: formatMoney(c.outstanding, currency) }]}
+        footer={[{ label: `Still to get (${scope} only)`, value: formatMoney(c.outstanding, currency) }]}
         footerInset
       />
       <Collapsible className="group/unbilled">

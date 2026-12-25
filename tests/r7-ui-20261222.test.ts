@@ -93,7 +93,7 @@ describe("F3 the combined total", () => {
     expect(applyIncomeChanges(server, "INR", new Map([["i1", change]]), [row], basis).collected).toBe(700)
     // Both read the same hook with the same arguments; the total only adds the BD part.
     const source = readFileSync("src/app/(app)/dashboard/income/income-live.tsx", "utf8")
-    expect(source.match(/useIncomeLive\(\)\.figures\(server, currency\)/g)).toHaveLength(2)
+    expect(source.match(/useIncomeLive\(\)\.figures\(server, currency\)/g)?.length).toBeGreaterThanOrEqual(2)
     expect(readFileSync("src/app/(app)/dashboard/income/page.tsx", "utf8")).toContain("<CombinedCollected")
   })
 })

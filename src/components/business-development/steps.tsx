@@ -35,7 +35,7 @@ import { FormMore } from "@/components/records/form-more"
 import { Button, buttonVariants } from "@/components/ui/button"
 import type { CompanyChoice } from "@/lib/business-development/flow"
 import { STEP_LABEL, type Step } from "@/lib/business-development/next-step"
-import { FOLLOW_UP_OUTCOMES, formatMinorAmount } from "@/lib/business-development/rules"
+import { FOLLOW_UP_OUTCOMES, formatMinorAmount, invoiceAmountProblem } from "@/lib/business-development/rules"
 import { addDays, today } from "@/lib/dates"
 import { readFollowUp, readInvoice } from "@/lib/drop-to-fill/readers"
 import { quotationStatusChanged } from "@/lib/quotation-sent"
@@ -357,7 +357,7 @@ function InvoiceForm({ workId, start, defaults: d }: { workId: string; start: bo
         required
         inputMode="decimal"
         allow={MONEY_TYPING}
-        validate={(v) => (moneyNumber(v) > 0 ? null : "Enter an amount above 0.")}
+        validate={(v) => invoiceAmountProblem(moneyNumber(v), d.remainingMinor, d.currency)}
         defaultValue={amount}
         hint={`${formatMinorAmount(d.remainingMinor, d.currency)} is still to be invoiced`}
       />

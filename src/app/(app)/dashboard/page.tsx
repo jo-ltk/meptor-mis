@@ -27,7 +27,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { formatLongDate, formatRangeShort } from "@/lib/dates"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import { clientProfile } from "@/lib/client-profile"
-import { bdPaymentsReceived } from "@/lib/business-development/service"
+import { bdOutstanding, bdPaymentsReceived } from "@/lib/business-development/service"
 import { enabledModulesFor } from "@/lib/modules/access"
 import { onboardingStateFor } from "@/lib/onboarding/access"
 import { redirect } from "next/navigation"
@@ -45,6 +45,8 @@ import {
   dashboardSummary,
   incomeTrendMonths,
   platformSummary,
+  unpaidByCurrency,
+  unpaidWhen,
 } from "@/lib/reporting/reports"
 import { CustomizeDashboard } from "@/components/dashboard/customize-dialog"
 import { availableWidgets, normaliseDashboard, resolveDashboard, widgetById, type WidgetId } from "@/lib/dashboard/registry"
@@ -131,7 +133,17 @@ async function AnalysisSection({
     : undefined
   const bd =
     received && dashboardIncomeWithBd(ctx.engine, ctx.range, charts.incomeTrend, { period: received[0], months: received.slice(1) })
-  return <DashboardCharts d={{ ...summary, ...charts }} bd={bd} periodName={periodName} />
+  const owed = received
+    ? await bdOutstanding([ctx.range.to]).then(
+        ([x]) => x,
+        (e: unknown) => {
+          console.error("[dashboard] outstanding:", e instanceof Error ? e.message : e)
+          return null
+        },
+      )
+    : null
+  const unpaid = owed && { rows: unpaidByCurrency(ctx.engine, ctx.engine.refDate(ctx.range), owed), when: unpaidWhen(ctx.engine, ctx.range) }
+  return <DashboardCharts d={{ ...summary, ...charts }} bd={bd} unpaid={unpaid} periodName={periodName} />
 }
 
 async function Dashboard({ searchParams }: Props) {

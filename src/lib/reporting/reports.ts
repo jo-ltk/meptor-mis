@@ -416,7 +416,27 @@ const withBdCurrencies = (m: MisEngine, bd: BdIncome | undefined) => {
 const allIncome = (m: MisEngine, r: Range, currency: string, bd: BdIncome | undefined) =>
   Math.round((m.collected(r, null, currency) + bdAmount(bd, currency)) * 100) / 100
 
-export function weekly(m: MisEngine, r: Range, bd?: BdIncome) {
+/** Unpaid money by the same names everywhere. Totals only: recruitment and Business Development records are never merged. */
+export const UNPAID_BASIS = {
+  own: "Recruitment and HR services outstanding",
+  bd: "Business Development outstanding",
+  all: "All outstanding: recruitment, HR services and Business Development",
+} as const
+/** What an outstanding figure of this period covers: a balance on a day, whenever the money was billed. */
+export const unpaidWhen = (m: MisEngine, r: Range) => (m.refDate(r) >= m.today ? "right now" : "at period end")
+
+export type Unpaid = { currency: string; own: number; bd: number; all: number }
+/** The one combined outstanding balance on a day. `owed` (bdOutstanding) is null without Business Development; currencies are never added. */
+export function unpaidByCurrency(m: MisEngine, asOf: ISODate, owed?: BdIncome): Unpaid[] {
+  return withBdCurrencies(m, owed).map((currency) => {
+    const own = m.outstanding(asOf, null, currency)
+    const bd = bdAmount(owed, currency)
+    return { currency, own, bd, all: Math.round((own + bd) * 100) / 100 }
+  })
+}
+
+/** `bd`: BD payments received in the week. `owed`: BD money unpaid at its end (bdReport's outstandingMinor). */
+export function weekly(m: MisEngine, r: Range, bd?: BdIncome, owed?: BdIncome) {
   const sections: ReportSection[] = []
   const byPlatform = (fn: (p: Platform | null) => number): Pick<PlatformRow, "google" | "meta" | "other" | "total"> => ({
     google: fn("google"),
@@ -479,7 +499,8 @@ export function weekly(m: MisEngine, r: Range, bd?: BdIncome) {
   for (const cur of m.currencies()) {
     for (const t of INCOME_TYPES)
       income.push({ label: `${INCOME_TYPE_LABEL[t]} – collected (${cur})`, total: m.collected(r, t, cur), fmt: "money" })
-    income.push({ label: `Outstanding invoices at period end (${cur})`, total: m.outstanding(m.refDate(r), null, cur), fmt: "money" })
+    if (!owed)
+      income.push({ label: `Outstanding invoices at period end (${cur})`, total: m.outstanding(m.refDate(r), null, cur), fmt: "money" })
     income.push({ label: `Proposed this period (${cur})`, total: m.byStatus("proposed", r, null, cur), fmt: "money", indent: 1 })
     income.push({ label: `Expected this period (${cur})`, total: m.byStatus("expected", r, null, cur), fmt: "money", indent: 1 })
     for (const t of INCOME_TYPES) {
@@ -492,6 +513,10 @@ export function weekly(m: MisEngine, r: Range, bd?: BdIncome) {
       income.push({ label: "Achievement %", total: pct(got, tgt), fmt: "pct", indent: 1 })
     }
   }
+  if (owed)
+    for (const x of unpaidByCurrency(m, m.refDate(r), owed))
+      for (const part of ["own", "bd", "all"] as const)
+        income.push({ label: `${UNPAID_BASIS[part]}, ${unpaidWhen(m, r)} (${x.currency})`, total: x[part], fmt: "money", indent: part === "all" ? 0 : 1 })
   const allCurrencies = withBdCurrencies(m, bd)
   if (bd) for (const cur of allCurrencies) income.push({ label: `${INCOME_BASIS.bd} (${cur})`, total: bdAmount(bd, cur), fmt: "money" })
   if (bd && allCurrencies.length > 1)
@@ -616,7 +641,16 @@ export function monthlyRanges(month: ISODate, fyStartMonth: number): [Range, Ran
   ]
 }
 
-export function monthly(m: MisEngine, month: ISODate, bd?: readonly NonNullable<BdIncome>[] | null) {
+/** The days the Monthly MIS shows unpaid money for: the end of the month and of the month before. */
+export const monthlyOwedDates = (month: ISODate): ISODate[] => [monthRange(month).to, previousMonth(month).to]
+
+/** `owed`: BD money unpaid at the end of the month and of the month before (bdOutstanding of monthlyOwedDates). */
+export function monthly(
+  m: MisEngine,
+  month: ISODate,
+  bd?: readonly NonNullable<BdIncome>[] | null,
+  owed?: readonly NonNullable<BdIncome>[] | null,
+) {
   const ranges = monthlyRanges(month, m.settings.fyStartMonth)
   const [cur, prev, q, y] = ranges
   const bdIn = (r: Range): BdIncome => bd?.[ranges.indexOf(r)] ?? null
@@ -707,11 +741,21 @@ export function monthly(m: MisEngine, month: ISODate, bd?: readonly NonNullable<
       add(`shortfall`, (r) => (m.target(r, t, c) ? Math.max(m.target(r, t, c) - m.collected(r, t, c), 0) : null), "money", 2)
     }
   }
-  head("8. Pending payments (outstanding at period end)")
+  head(
+    owed && m.refDate(cur) >= m.today
+      ? "8. Pending payments (this month: outstanding right now, last month: at its end)"
+      : "8. Pending payments (outstanding at period end)",
+  )
   for (const c of m.currencies()) {
     for (const t of INCOME_TYPES)
       add(`${INCOME_TYPE_LABEL[t]} outstanding (${c})`, (r) => m.outstanding(m.refDate(r), t, c), "money", 1, true)
     add(`Invoices with balance due (${c})`, (r) => m.pendingInvoices(m.refDate(r), null, c), "int", 1, true)
+  }
+  if (owed) {
+    const at = [cur, prev].map((r, i) => unpaidByCurrency(m, m.refDate(r), owed[i]))
+    const of = (r: Range, c: string, part: "own" | "bd" | "all") => at[r === cur ? 0 : 1].find((x) => x.currency === c)?.[part] ?? 0
+    for (const c of new Set(at.flat().map((x) => x.currency)))
+      for (const part of ["own", "bd", "all"] as const) add(`${UNPAID_BASIS[part]} (${c})`, (r) => of(r, c, part), "money", 1, true)
   }
   const comb = m.combined(Object.fromEntries(allCurrencies.map((c) => [c, allIncome(m, cur, c, bdIn(cur))])), cur.to)
   rows.push({

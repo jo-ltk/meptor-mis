@@ -23,6 +23,17 @@ export function QuotationStatus({ quotationId, status, badge }: { quotationId: s
   return badge ? <BdStatus status={shown} /> : <>{shown}</>
 }
 
+/** Under the status history while the page behind still carries the entries from before the step just taken. */
+export function QuotationHistoryPending({ quotationId, status }: { quotationId: string; status: string }) {
+  const shown = useQuotationStatus(quotationId, status)
+  if (shown === status) return null
+  return (
+    <p role="status" className="mt-2 text-body-sm text-muted-foreground">
+      {status} to {shown}, just now. Updating the history…
+    </p>
+  )
+}
+
 type Props = { id: string; number: string; status: string; can: Can }
 
 /** The next step of a quotation. Follows the shown status, so "Client said yes" is there as soon as it has been marked as sent. */

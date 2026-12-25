@@ -1,7 +1,7 @@
 import { dataAge } from "@/components/data-freshness"
 import { Pulse } from "@/components/dashboard/pulse"
 import { LEAD_PATH } from "@/lib/assistant/links"
-import { bdOpenWork, bdWaiting } from "@/lib/business-development/service"
+import { bdOpenWork, bdOutstanding, bdWaiting } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { goalOf, nextActions } from "@/lib/dashboard/pulse"
 import { formatDate, type Range } from "@/lib/dates"
@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/format"
 import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 import type { reportContext } from "@/lib/page-context"
 import { can } from "@/lib/permissions"
-import { moneyByCurrency, type BdIncome, type PlatformSummary } from "@/lib/reporting/reports"
+import { moneyByCurrency, unpaidByCurrency, type BdIncome, type PlatformSummary } from "@/lib/reporting/reports"
 
 type Ctx = Awaited<ReturnType<typeof reportContext>>
 
@@ -80,8 +80,22 @@ export function PeriodPulse({
   unmapped?: number | null
 }) {
   const money = moneyByCurrency(ctx.engine, range)
+  // `bd` is only passed when this user may see Business Development money.
+  const unpaid = async () => {
+    const owed = bd
+      ? await bdOutstanding([null]).then(
+          ([now]) => now,
+          (e: unknown) => {
+            console.error("[dashboard] unpaid money:", e instanceof Error ? e.message : e)
+            return null
+          },
+        )
+      : undefined
+    return { rows: unpaidByCurrency(ctx.engine, ctx.today, owed), withBd: !!owed, missing: owed === null }
+  }
   return (
     <Pulse
+      unpaid={unpaid()}
       goal={goalOf(money, ctx.engine.settings.baseCurrency, range, ctx.today, toDate)}
       money={money}
       bd={bd}

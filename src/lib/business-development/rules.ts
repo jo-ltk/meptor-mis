@@ -233,6 +233,15 @@ export function validateInvoiceTotal(amountMinor: number, invoicedMinor: number,
   if (amountMinor > agreedMinor - invoicedMinor) throw new BusinessRuleError("Total invoices cannot exceed the work order amount.")
 }
 
+/** Said while typing, before the save refuses it (validateInvoiceTotal): the amount is more than the work order has left to invoice. */
+export function invoiceAmountProblem(amount: number, leftMinor: number, currency: string): string | null {
+  if (!(amount > 0)) return "Enter an amount above 0."
+  if (Math.round(amount * 100) <= leftMinor) return null
+  return leftMinor > 0
+    ? `This is more than what is left to invoice: ${formatMinorAmount(leftMinor, currency)}.`
+    : "Nothing is left to invoice: the agreed amount is already invoiced."
+}
+
 /** A company with the same name, phone or e-mail exists and the user has not confirmed that this is another one. */
 export class DuplicateCompanyError extends BusinessRuleError {
   constructor(readonly names: string[]) {

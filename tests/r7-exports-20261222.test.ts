@@ -37,11 +37,11 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import {
-  bdPaymentsReceived, bdReport, createCompany, createEnquiry, createInvoice, createQuotation, decideQuotation, invoicePage, paymentRegister, recordPayment, updateWorkStatus,
+  bdOutstanding, bdPaymentsReceived, bdReport, createCompany, createEnquiry, createInvoice, createQuotation, decideQuotation, invoicePage, paymentRegister, recordPayment, updateWorkStatus,
 } from "@/lib/business-development/service"
 import { addDays, formatDate, monthRange, today, weekRange } from "@/lib/dates"
 import { loadEngine } from "@/lib/reporting/load"
-import { incomeSummary, monthly, monthlyRanges, weekly } from "@/lib/reporting/reports"
+import { incomeSummary, monthly, monthlyOwedDates, monthlyRanges, weekly } from "@/lib/reporting/reports"
 import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
 /** The organisation that ensureDefaults gives its stages and sources. */
@@ -177,11 +177,12 @@ describe("F9 the figures equal the pages", () => {
     const m = await engine()
     const paid = (r: Awaited<ReturnType<typeof bdReport>>) => r.finance.map((x) => ({ currency: x.currency, minor: x.paymentsReceivedMinor }))
     const wr = weekRange(T, m.settings.weekStartDay)
-    const week = weekly(m, wr, paid(await bdReport(wr.from, wr.to)))
+    const bdWeek = await bdReport(wr.from, wr.to)
+    const week = weekly(m, wr, paid(bdWeek), bdWeek.finance.map((x) => ({ currency: x.currency, minor: x.outstandingMinor })))
     const rows = await csv("weekly", `week=${T}`)
     expect(rows.map((r) => [r["Metric"].trim(), Number(r["Total"])])).toEqual(week.sections.flatMap((x) => x.rows.map((r) => [r.label, Number(r.total ?? 0)])))
 
-    const month = monthly(m, monthRange(T).from, await bdPaymentsReceived(monthlyRanges(monthRange(T).from, m.settings.fyStartMonth)))
+    const month = monthly(m, monthRange(T).from, await bdPaymentsReceived(monthlyRanges(monthRange(T).from, m.settings.fyStartMonth)), await bdOutstanding(monthlyOwedDates(monthRange(T).from)))
     const sheets = await xlsx("monthly", `month=${T.slice(0, 7)}`)
     const flat = sheets["Monthly MIS"].map((r) => r.map((c) => String(c ?? "").trim()))
     // The same label can stand in more than one section, so the rows are compared in order.

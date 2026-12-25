@@ -104,7 +104,7 @@ export function BdMISBlock({ report }: { report: Report }) {
       <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
         <Panel
           title="Finance by currency"
-          description="Quoted is non-draft quotations by quote date; payments received is gross cash in (net of reversals); collected is the part allocated to invoices; outstanding is a balance at period end."
+          description="Quoted is non-draft quotations by quote date; payments received is gross cash in (net of reversals); collected is the part allocated to invoices; outstanding is everything billed and not paid, whenever it was billed."
         >
           <Table>
             <TableHeader>
@@ -125,7 +125,7 @@ export function BdMISBlock({ report }: { report: Report }) {
                   Collected (allocated)
                 </TableHead>
                 <TableHead scope="col" className="px-2 sm:px-4 text-right">
-                  Outstanding
+                  {report.outstandingIsNow ? "Outstanding right now" : "Outstanding at period end"}
                 </TableHead>
               </TableRow>
             </TableHeader>

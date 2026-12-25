@@ -344,6 +344,8 @@ async function _decideQuotation(input: { quotationId: string; status: "Sent" | "
       toStatus: input.status,
       reason: clean(input.reason, 500),
       actorId: me.id,
+      // Not the column's now(): "client said yes" to a draft writes Sent and Accepted in one transaction, where now() stands still.
+      changedAt: sql`clock_timestamp()`,
     })
     let order: WorkOrderRow | undefined
     if (input.status === "Rejected" || input.status === "Expired") {
@@ -448,7 +450,11 @@ async function _quotationDetail(quotationId: string) {
       .from(s.bdQuotationHistory)
       .leftJoin(s.user, eq(s.user.id, s.bdQuotationHistory.actorId))
       .where(eq(s.bdQuotationHistory.quotationId, quotationId))
-      .orderBy(asc(s.bdQuotationHistory.changedAt)),
+      // Older entries of one save share a time: then in the order the steps can only have happened.
+      .orderBy(
+        asc(s.bdQuotationHistory.changedAt),
+        sql`CASE ${s.bdQuotationHistory.toStatus} WHEN 'Draft' THEN 0 WHEN 'Sent' THEN 1 ELSE 2 END`,
+      ),
     () => db
       .select(workOrderCols)
       .from(s.bdWorkOrders)

@@ -20,6 +20,7 @@ import * as s from "@/db/schema"
 import { clientProfile } from "@/lib/client-profile"
 import { formatRangeShort, inRange, today as todayFn } from "@/lib/dates"
 import { livePaymentSql } from "@/lib/business-development/received"
+import { bdOutstanding } from "@/lib/business-development/service"
 import { bdAccess } from "@/lib/business-development/access"
 import { nextFreeNumber } from "@/lib/business-development/next-step"
 import type { IncomeType } from "@/lib/domain"
@@ -28,7 +29,7 @@ import { formatMoney, formatPct } from "@/lib/format"
 import { engineCacheScope, loadEngine } from "@/lib/reporting/load"
 import { can } from "@/lib/permissions"
 import { first, PRESETS, rangeFromParams, type SearchParams } from "@/lib/period"
-import { incomeSummary } from "@/lib/reporting/reports"
+import { incomeSummary, unpaidByCurrency, unpaidWhen } from "@/lib/reporting/reports"
 import { REPORT_CONTEXT_TTL_MS } from "@/lib/page-context"
 import { requestMemo } from "@/lib/request-memo"
 import { requirePage } from "@/lib/session"
@@ -37,7 +38,7 @@ import { getSettings } from "@/lib/settings"
 import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { IncomeCharts, IncomeTable, IncomeTabs, TargetsCard, type IncomeTab } from "./income-client"
 import { incomeQuery, incomeRows, openIncome } from "./income-rows"
-import { CombinedCollected, IncomeKpi, IncomeLiveProvider, WhileIncomePending } from "./income-live"
+import { CombinedCollected, CombinedOutstanding, IncomeKpi, IncomeLiveProvider, WhileIncomePending } from "./income-live"
 import { TargetLiveProvider, WhileTargetsPending } from "./target-live"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
 import { inTurn } from "@/lib/in-turn"
@@ -265,12 +266,27 @@ async function Content({ searchParams }: Props) {
   // (Loaded in the main aggregate statement above; bdPaid is empty without bd:view.)
   // The combined total is ALL income of the currency, whichever section is open: with this section's income only, the same page showed two
   // different "combined" totals on its two tabs, and neither matched the Dashboard, Weekly and Monthly MIS once HR services had income.
+  const owed = showBdPaid
+    ? await bdOutstanding([ctx.range.to]).then(
+        ([x]) => x,
+        (e: unknown) => {
+          console.error("[income] BD outstanding:", e instanceof Error ? e.message : e)
+          return null
+        },
+      )
+    : null
+  const unpaid = unpaidByCurrency(m, asOf, owed)
+  const unpaidLabel = `Outstanding ${unpaidWhen(m, ctx.range)}`
   const combinedCurrencies = [
-    ...new Set([...m.currencies().filter((c) => m.collected(ctx.range, null, c) !== 0), ...bdPaid.map((b) => b.currency)]),
+    ...new Set([
+      ...m.currencies().filter((c) => m.collected(ctx.range, null, c) !== 0),
+      ...bdPaid.map((b) => b.currency),
+      ...unpaid.filter((x) => x.all !== 0).map((x) => x.currency),
+    ]),
   ]
   const combined = combinedCurrencies.map((currency) => {
     const b = bdPaid.find((x) => x.currency === currency)
-    return { currency, own: m.collected(ctx.range, null, currency), paid: (b?.paidMinor ?? 0) / 100, payments: b?.payments ?? 0 }
+    return { currency, own: m.collected(ctx.range, null, currency), paid: (b?.paidMinor ?? 0) / 100, payments: b?.payments ?? 0, unpaid: unpaid.find((x) => x.currency === currency) }
   })
   const bdPaidCard = showBdPaid && combined.length ? (
     <Card>
@@ -278,7 +294,7 @@ async function Content({ searchParams }: Props) {
         <CardTitle>Business Development payments received</CardTitle>
         <CardDescription>
           Paid BD invoice payments by payment date in this period, reversals taken off. The total on the right adds recruitment, HR services
-          and Business Development.
+          and Business Development. Outstanding is money billed and not paid, whenever it was billed.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -289,6 +305,8 @@ async function Content({ searchParams }: Props) {
               <TableHead className="text-right">BD paid</TableHead>
               <TableHead className="text-right">Payments</TableHead>
               <TableHead className="text-right">Combined collected (recruitment + HR + BD)</TableHead>
+              {owed && <TableHead className="text-right">BD {unpaidLabel.toLowerCase()}</TableHead>}
+              {owed && <TableHead className="text-right">{unpaidLabel} (recruitment + HR + BD)</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -305,6 +323,16 @@ async function Content({ searchParams }: Props) {
                       bdPaid={b.paid}
                     />
                   </TableCell>
+                  {owed && <TableCell className="text-right">{formatMoney(b.unpaid?.bd ?? 0, b.currency)}</TableCell>}
+                  {owed && (
+                    <TableCell className="text-right font-semibold">
+                      <CombinedOutstanding
+                        server={{ proposed: 0, expected: 0, collected: 0, outstanding: b.unpaid?.own ?? 0 }}
+                        currency={b.currency}
+                        bdUnpaid={b.unpaid?.bd ?? 0}
+                      />
+                    </TableCell>
+                  )}
                 </TableRow>
               )
             })}

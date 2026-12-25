@@ -16,7 +16,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { GOAL_WORDS, type Goal, type GoalState, type NextAction } from "@/lib/dashboard/pulse"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
-import type { BdIncome, MoneyByCurrency, PlatformSummary } from "@/lib/reporting/reports"
+import type { BdIncome, MoneyByCurrency, PlatformSummary, Unpaid } from "@/lib/reporting/reports"
 import { cn } from "@/lib/utils"
 
 const CARD = "flex min-w-0 flex-col rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6"
@@ -29,6 +29,7 @@ const LOOK: Record<GoalState, { icon: LucideIcon; tone: string }> = {
   none: { icon: TargetIcon, tone: "bg-muted text-muted-foreground" },
 }
 
+type UnpaidNow = Promise<{ rows: Unpaid[]; withBd: boolean; missing: boolean }>
 type Noun = "week" | "month" | "period"
 
 /**
@@ -39,6 +40,7 @@ export function Pulse({
   goal,
   money,
   bd,
+  unpaid,
   summary,
   noun,
   goalHref,
@@ -48,6 +50,8 @@ export function Pulse({
   money: readonly MoneyByCurrency[]
   /** Business Development payments of the period; left out when this user has none to see. */
   bd?: Promise<BdIncome>
+  /** Money billed and not paid as of today, whatever period is shown. */
+  unpaid: UnpaidNow
   summary: PlatformSummary
   noun: Noun
   /** Where a goal is set, for people who may. */
@@ -60,7 +64,7 @@ export function Pulse({
   const before = (n: number) => `${formatInt(n)} in the ${noun} before`
   return (
     <section aria-label="This period at a glance" className="fx-rise grid gap-4 lg:grid-cols-5">
-      <GoalCard goal={goal} money={money} bd={bd} href={goalHref} />
+      <GoalCard goal={goal} money={money} bd={bd} unpaid={unpaid} href={goalHref} />
       <Suspense fallback={<Skeleton className="h-56 rounded-2xl lg:col-span-2 lg:h-auto" />}>
         <NextUp actions={actions} />
       </Suspense>
@@ -89,7 +93,19 @@ export function Pulse({
   )
 }
 
-function GoalCard({ goal, money, bd, href }: { goal: Goal; money: readonly MoneyByCurrency[]; bd?: Promise<BdIncome>; href?: string }) {
+function GoalCard({
+  goal,
+  money,
+  bd,
+  unpaid,
+  href,
+}: {
+  goal: Goal
+  money: readonly MoneyByCurrency[]
+  bd?: Promise<BdIncome>
+  unpaid: UnpaidNow
+  href?: string
+}) {
   const { icon: Icon, tone } = LOOK[goal.state]
   const amount = (n: number) => formatMoney(n, goal.currency)
   const others = money.filter((m) => m.currency !== goal.currency && m.collected)
@@ -109,7 +125,7 @@ function GoalCard({ goal, money, bd, href }: { goal: Goal; money: readonly Money
         </span>
       </div>
       <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">{amount(goal.got)}</span>
+        <span className="max-w-full min-w-0 text-4xl font-semibold tracking-tight [overflow-wrap:anywhere] tabular-nums sm:text-5xl">{amount(goal.got)}</span>
         <span className="text-lg text-muted-foreground">
           {goal.goal > 0 ? (
             <>
@@ -159,7 +175,30 @@ function GoalCard({ goal, money, bd, href }: { goal: Goal; money: readonly Money
           </Suspense>
         )}
       </p>
+      <Suspense fallback={null}>
+        <UnpaidLine unpaid={unpaid} />
+      </Suspense>
     </div>
+  )
+}
+
+/** One line per currency: what is still unpaid today, and how much of it belongs to which workflow. */
+export async function UnpaidLine({ unpaid }: { unpaid: UnpaidNow }) {
+  const { rows, withBd, missing } = await unpaid
+  const open = rows.filter((x) => x.all > 0)
+  if (!open.length && !missing) return null
+  return (
+    <p className="pt-1 text-caption text-muted-foreground">
+      {open.map((x) => (
+        <span key={x.currency} className="block">
+          Not paid yet, right now: <b className="font-semibold text-foreground tabular-nums">{formatMoney(x.all, x.currency)}</b>
+          {withBd
+            ? ` (recruitment and HR services ${formatMoney(x.own, x.currency)}, Business Development ${formatMoney(x.bd, x.currency)})`
+            : " (recruitment and HR services)"}
+        </span>
+      ))}
+      {missing && "Unpaid Business Development invoices could not be loaded."}
+    </p>
   )
 }
 

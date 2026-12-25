@@ -83,7 +83,8 @@ async function Content({ searchParams }: Props) {
   // A switched-off Business Development module has no section here (its records are kept).
   const bd = client || !(await bdModulePromise) ? null : await bdReport(w.range.from, w.range.to)
   const bdPaid = bd && bd.finance.map((x) => ({ currency: x.currency, minor: x.paymentsReceivedMinor }))
-  const rep = weekly(ctx.engine, w.range, bdPaid)
+  const bdOwed = bd && bd.finance.map((x) => ({ currency: x.currency, minor: x.outstandingMinor }))
+  const rep = weekly(ctx.engine, w.range, bdPaid, bdOwed)
   const hasBd =
     !!bd &&
     (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 ||
