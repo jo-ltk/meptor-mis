@@ -17,8 +17,7 @@ async function pick(page: Page, label: string, index = 1) {
   await page.getByRole("combobox", { name: label }).click()
   await page.getByRole("option").nth(index).click()
 }
-const row = (page: Page, title: string) =>
-  page.getByRole("list", { name: "Vacancy list" }).getByRole("listitem").filter({ hasText: title })
+const row = (page: Page, title: string) => page.getByRole("list", { name: "Vacancy list" }).getByRole("listitem").filter({ hasText: title })
 const card = (page: Page, name: string) => page.getByRole("dialog").getByRole("group", { name })
 const step = (page: Page, name: string) => page.getByRole("dialog").getByRole("list", { name, exact: true })
 async function openList(page: Page, query = "") {
@@ -120,7 +119,9 @@ test("share a match, follow the candidates until they join, then close the vacan
   await shot(page, "06-list")
 
   // From the list: the next step opens the board.
-  await row(page, NURSE).getByRole("button", { name: /Add the interview date/ }).click()
+  await row(page, NURSE)
+    .getByRole("button", { name: /Add the interview date/ })
+    .click()
   for (const name of [ASHA, BINU]) {
     await dialog.getByRole("button", { name: `Move ${name} to Selected` }).click()
     await expect(step(page, "Selected")).toContainText(name)
@@ -172,6 +173,7 @@ test("search, filter, edit, close and delete", async ({ page }) => {
   await expect(page.getByText("No vacancies here")).toBeVisible()
   await page.getByRole("link", { name: "Show all vacancies" }).click()
   await expect(row(page, NURSE)).toBeVisible()
+  await page.getByRole("button", { name: "Filter", exact: true }).click()
   await page.getByLabel("Filter by employer").click()
   await page.getByRole("option", { name: EMPLOYER }).click()
   await expect(page).toHaveURL(/employer=/)
