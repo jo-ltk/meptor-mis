@@ -38,7 +38,8 @@ and targets, and **More**. The arrow next to Employers opens Vacancies, and the 
 Development opens its pages. Select **More** for everything else, under three headings: **Services
 and ads**, **Reports and Excel** and **Admin**.
 
-A red number means something needs you now: follow-ups that are due, or overdue invoices to collect.
+A red number means something needs you now: follow-ups and unpaid invoices that are due, or overdue invoices to collect.
+**Follow-ups** also lists the unpaid Business Development invoices under **Money to collect**, for people who may see money.
 
 On a phone the daily pages are the buttons along the bottom. The menu button at the top left opens
 the full menu.
@@ -263,10 +264,15 @@ many positions are filled and the **next step**; select the next step to do it.
   location. Select **Share CV** on a card or drag it to **CV shared**. Use **Find a candidate** for anyone else.
   This only records it: nothing is sent automatically.
 - **Follow a candidate:** use the button on the card, or drag it: **CV shared -> Interview -> Selected -> Joined**.
+  **Joined** comes after **Selected**, so the employer is always on record. The candidate's own stage and their job move
+  together, wherever you change one. With several jobs in progress, move the right one under **Jobs**.
   The card's **...** menu has the interview date, a note, **Not selected** and **Candidate withdrew**.
 - **Close or reopen:** use the button in the vacancy or the **...** menu in the list. When every position is
   filled, closing is the next step. An administrator can delete a closed vacancy with **Delete vacancy**;
   one that CVs were shared for is kept.
+
+The positions an employer needs are the sum of their vacancies. **Positions required** on the employer only counts until the
+first vacancy is added.
 
 The same can be done from a candidate (**Jobs**) or an employer (**Vacancies**). The same
 candidate can have a different result with each employer.

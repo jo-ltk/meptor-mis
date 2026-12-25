@@ -56,7 +56,8 @@ reached → confirmed history), `next_follow_up_date`, `last_contacted_date`, `n
 | Enquiry date in the future | error |
 | Dates such as 03/04/2026 | order taken from the unambiguous dates of the sheet; day/month otherwise, and the screen says so |
 | Invalid email or phone | left empty, the person is kept (the typed email stays in the extra details) |
-| Income: bad amount, currency not enabled, incomplete or future payment, invalid consultant e-mail | error |
+| Words or other text in a number column ("five") | error, to fix; "-", "n/a" or "none" means empty |
+| Income: bad amount, an amount above 100 crore, currency not enabled, incomplete or future payment, invalid consultant e-mail | error |
 | Paid status without payment, amount paid > amount | warning |
 
 File-level: `.xlsx` / `.csv` only (`.xls`, `.xlsm` refused), size limit (default 10 MB), row limit (default
