@@ -48,7 +48,7 @@ export function HeroFiltersSheet({
           </Badge>
         )}
       </SheetTrigger>
-      <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-2xl pb-[env(safe-area-inset-bottom)]">
+      <SheetContent className="max-h-[85dvh] overflow-y-auto rounded-t-2xl pb-[env(safe-area-inset-bottom)]">
         <SheetHeader>
           <SheetTitle>{label}</SheetTitle>
           <SheetDescription>Choose the reporting period and filters for this page.</SheetDescription>

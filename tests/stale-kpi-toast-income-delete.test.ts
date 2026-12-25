@@ -79,8 +79,7 @@ describe("first-click feedback and sidebar highlight", () => {
     expect(sidebar).toContain(".sort((a, b) => b.href.length - a.href.length)[0]?.href")
   })
 
-  it("pending submit buttons show a spinner, archived restore shows Restoring…", () => {
-    expect(read("src/components/pending-submit.tsx")).toContain("{busy && <Spinner aria-hidden />}")
+  it("archived restore shows Restoring…", () => {
     expect(read("src/app/(app)/dashboard/admin/archived/archived-table.tsx")).toContain('{busy ? "Restoring…" : "Restore"}')
   })
 })

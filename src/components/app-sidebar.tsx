@@ -46,7 +46,7 @@ import {
 import { useTheme } from "next-themes"
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
 import { FOCUS } from "@/components/sdk/styles"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar } from "@/components/ui/avatar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -517,13 +517,9 @@ export function NavUser({
           <DropdownMenu>
             <DropdownMenuTrigger
               data-testid="user-menu-trigger"
-              render={<SidebarMenuButton size="lg" className="rounded-xl px-2 data-popup-open:bg-sidebar-accent" />}
+              render={<SidebarMenuButton size="lg" className="rounded-xl px-2 data-open:bg-sidebar-accent" />}
             >
-              <Avatar className="size-8">
-                <AvatarFallback className="bg-secondary text-xs font-semibold text-secondary-foreground">
-                  {initials(user.name)}
-                </AvatarFallback>
-              </Avatar>
+              <Avatar className="bg-secondary text-xs font-semibold text-secondary-foreground">{initials(user.name)}</Avatar>
               <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
                 <span className="truncate font-medium">{user.name}</span>
                 <span className="truncate text-xs text-muted-foreground">{ROLE_LABEL[user.role]}</span>
@@ -542,13 +538,13 @@ export function NavUser({
               <DropdownMenuSeparator />
               <OrganisationMenuItems organisations={organisations} activeOrganisationId={activeOrganisationId} />
               <DropdownMenuItem render={<Link href="/dashboard/account/security" prefetch={false} />}>Account security</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
+              <DropdownMenuItem onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
                 {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
                 {resolvedTheme === "dark" ? "Light mode" : "Dark mode"}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                onClick={async () => {
+                onSelect={async () => {
                   await (await import("@/lib/auth-client")).authClient.signOut()
                   router.replace("/")
                 }}

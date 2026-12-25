@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { Button } from "@ui-sdk/react/button"
 import { CheckIcon, PencilIcon } from "lucide-react"
 import { useVacancyStatus, VacancyDeleteButton, VacancyStatusButton } from "@/app/(app)/dashboard/vacancies/vacancy-forms"
@@ -88,7 +88,7 @@ export function JobDialog({
           <HiringBoard job={row} candidates={row.candidates} today={today} isOpen={isOpen} canEdit={editable} onSaved={onSaved} />
         )}
         <section aria-label="About this vacancy" className="grid gap-5 border-t border-border pt-5 md:grid-cols-[14rem_minmax(0,1fr)]">
-          <FilledBar joined={counts.joined} positions={row.positions} />
+          <FilledBar counts={counts} positions={row.positions} />
           <Facts
             hideEmpty
             items={[

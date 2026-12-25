@@ -10,9 +10,9 @@ import { z } from "zod"
 import { transientKind } from "@/lib/db-transient"
 import { isISODate, today } from "@/lib/dates"
 import { HR_CONSULTATION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
+import { emailProblem, positionsProblem } from "@/lib/entry-rules"
 import { MONEY_DECIMALS_MESSAGE, MONEY_MAX, moneyTooLarge } from "@/lib/money-input"
 import { phoneProblem } from "@/lib/phone"
-import { isStaleServerAction, STALE_ACTION_MESSAGE } from "@/lib/stale-action"
 
 export type FieldErrors = Record<string, string>
 
@@ -79,30 +79,12 @@ const phone = z
     if (m) ctx.addIssue({ code: "custom", message: m })
   })
 
-const emailCheck = z.email()
 /** Empty, or a valid e-mail. Surrounding spaces are trimmed first, exactly as the client validator does. */
 export const optionalEmail = z
   .string()
   .trim()
   .max(254, "Keep it under 254 characters.")
-  .refine((v) => v === "" || emailCheck.safeParse(v).success, "Enter a valid email address, like name@example.com.")
-
-/** Client-side twin of optionalEmail (empty is fine; required-ness is the field's own rule). */
-export function emailProblem(raw: string): string | null {
-  const v = raw.trim()
-  if (!v) return null
-  if (v.length > 254) return "Keep it under 254 characters."
-  return emailCheck.safeParse(v).success ? null : "Enter a valid email address, like name@example.com."
-}
-
-/** Positions an employer wants to fill: empty, or 1 to 10,000 (the same limits as a vacancy). Used by the forms and the Excel import. */
-export function positionsProblem(raw: string): string | null {
-  const v = raw.trim()
-  if (!v) return null
-  if (!/^\d+$/.test(v)) return "Positions required must be a whole number, for example 5."
-  if (Number(v) < 1) return "Positions required must be at least 1. Leave it empty if it is not known."
-  return Number(v) > 10000 ? "Positions required cannot be more than 10,000. Check for an extra digit." : null
-}
+  .refine((v) => !emailProblem(v), "Enter a valid email address, like name@example.com.")
 
 /** Money as a number: finite, within the stored range, at most two decimal places (the column is numeric(16,2)). */
 const moneyAmount = (message: string) =>
@@ -257,26 +239,4 @@ export function entryDbErrorMessage(error: unknown, ref = ""): string | null {
     default:
       return null
   }
-}
-
-/**
- * The form message for a thrown save failure. Known user errors return as a result and never reach here;
- * a short plain message is shown as-is, a transport failure says so, and anything else (including Next's
- * masked production message and raw database text) is reported honestly as unexpected — never as a
- * connection problem by default.
- */
-export function saveFailureMessage(error: unknown, ref = ""): string {
-  if (isStaleServerAction(error)) return STALE_ACTION_MESSAGE
-  if (error instanceof TypeError)
-    return "Saving failed — the connection dropped. Your entries are still here; check your connection and try again."
-  const message = error instanceof Error ? error.message.trim() : ""
-  const plain =
-    message.length > 0 &&
-    message.length <= 300 &&
-    !/NEXT_|digest|server components|minified react error|react\.dev\/errors|failed query|select |insert into|update |delete from|postgres|sqlstate|\b\d{5}\b/i.test(
-      message,
-    )
-  return plain
-    ? `${message} Your entries are still here.${ref}`
-    : `Saving failed for an unexpected reason, so nothing was saved. Your entries are still here — try again, and tell your administrator if it keeps happening.${ref}`
 }

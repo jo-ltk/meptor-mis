@@ -234,7 +234,7 @@ export function DataTable<T>({
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>Show columns</DropdownMenuLabel>
                     {hideable.map((c) => (
-                      <DropdownMenuCheckboxItem key={c.id} checked={c.getIsVisible()} onCheckedChange={(v) => c.toggleVisibility(!!v)}>
+                      <DropdownMenuCheckboxItem key={c.id} value={c.id} closeOnSelect={false} checked={c.getIsVisible()} onCheckedChange={(v) => c.toggleVisibility(!!v)}>
                         {metaLabel(c)}
                       </DropdownMenuCheckboxItem>
                     ))}

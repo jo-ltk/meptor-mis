@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from "react
 import { ChevronDownIcon, WalletIcon } from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { MetricInfo } from "@/components/dashboard/sdk"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
 import { formatMoney, formatPct } from "@/lib/format"
 import {
   applyIncomeChanges,
@@ -159,11 +159,11 @@ export function IncomeKpi({
             className="size-4 transition-transform group-data-open/unbilled:rotate-180 motion-reduce:transition-none"
           />
         </CollapsibleTrigger>
-        <CollapsibleContent>
+        <CollapsiblePanel>
           <p className="px-2 pb-1 text-body-sm text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">
             Proposed <b>{formatMoney(c.proposed, currency)}</b> · Expected <b>{formatMoney(c.expected, currency)}</b>
           </p>
-        </CollapsibleContent>
+        </CollapsiblePanel>
       </Collapsible>
     </div>
   )

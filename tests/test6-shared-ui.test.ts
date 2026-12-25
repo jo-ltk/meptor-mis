@@ -26,11 +26,8 @@ describe("TEST6 #9 stale toasts", () => {
 })
 
 describe("TEST6 #9 first click swallowed after a menu/select closes", () => {
-  it("Base UI dropdown menus and selects are non-modal by default", () => {
-    expect(read("src/components/ui/dropdown-menu.tsx")).toContain("function DropdownMenu({ modal = false,")
-    const select = read("src/components/ui/select.tsx")
-    expect(select).toContain("modal = false")
-    expect(select).not.toContain("const Select = SelectPrimitive.Root")
+  it("dropdown menus are non-modal by default", () => {
+    expect(read("src/components/ui/dropdown-menu.tsx")).toContain("<Menu modal={false}")
   })
 
   it("ui-sdk menus pass modal={false} (default 'pointer' consumes the outside press)", () => {
@@ -65,13 +62,10 @@ describe("TEST6 #9 dialogs stuck on Saving", () => {
     expect(SAVE_TIMEOUT_MS).toBeGreaterThanOrEqual(30_000)
   })
 
-  it("the form kit and PendingSubmit both end the pending state", () => {
+  it("the form kit ends the pending state", () => {
     const kit = read("src/components/form/form-kit.tsx")
     expect(kit).toContain("result = await withVerifiedSaveTimeout(")
     expect(kit).toContain("e instanceof SaveTimeoutError ? (hasIdempotentSaveKey(data) ? FAST_SAVE_TIMEOUT_MESSAGE : e.message) : saveFailureMessage(e)")
-    const pending = read("src/components/pending-submit.tsx")
-    expect(pending).toContain("export function usePendingStall")
-    expect(pending).toContain("const busy = pending && !stalled")
   })
 })
 

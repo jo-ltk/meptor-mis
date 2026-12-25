@@ -160,8 +160,10 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
                 options={ROLES.map((role) => ({ value: role, label: ROLE_LABEL[role] }))}
                 defaultValue="viewer"
                 hint={<RoleHint />}
+                className="sm:col-span-2"
               />
-              <div className="flex items-end gap-2">
+              {/* Full row: in half a row the label wrapped beside the button. Top-aligned, so a message under the input never moves the button. */}
+              <div className="flex min-w-0 items-start gap-2 sm:col-span-2">
                 <TextField
                   name="password"
                   label="Temporary password"
@@ -177,7 +179,8 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
                   type="button"
                   variant="outline"
                   size="lg"
-                  className="shrink-0 font-semibold shadow-xs"
+                  // Label row (1.25rem) + its gap (0.375rem) puts the button level with the input.
+                  className="mt-[1.625rem] shrink-0 font-semibold shadow-xs"
                   onClick={() => setPassword(randomPassword())}
                 >
                   Generate
@@ -276,7 +279,7 @@ function RowActions({ row, viewer, onOpen }: { row: TeamRow; viewer: Viewer; onO
   if (row.kind === "member" && (row.isMe || canTouch)) {
     // Your own row has this too, so the actions menu never disappears from a one-person list.
     items.push(
-      <DropdownMenuItem key="details" onClick={() => onOpen({ type: "details", row })}>
+      <DropdownMenuItem key="details" onSelect={() => onOpen({ type: "details", row })}>
         Edit details…
       </DropdownMenuItem>,
     )
@@ -285,13 +288,13 @@ function RowActions({ row, viewer, onOpen }: { row: TeamRow; viewer: Viewer; onO
     const blocked = memberActionBlocks({ actorRole: viewer.role, isMe: row.isMe, targetRole: row.role })
     const full = !row.isMe && canTouch
     items.push(
-      <DropdownMenuItem key="role" disabled={!!blocked.role} onClick={() => onOpen({ type: "role", row })}>
+      <DropdownMenuItem key="role" disabled={!!blocked.role} onSelect={() => onOpen({ type: "role", row })}>
         <WithReason reason={blocked.role}>Change role…</WithReason>
       </DropdownMenuItem>,
     )
     if (full)
       items.push(
-        <DropdownMenuItem key="pw" onClick={() => onOpen({ type: "password", row })}>
+        <DropdownMenuItem key="pw" onSelect={() => onOpen({ type: "password", row })}>
           <KeyRoundIcon />
           Reset password
         </DropdownMenuItem>,
@@ -301,34 +304,34 @@ function RowActions({ row, viewer, onOpen }: { row: TeamRow; viewer: Viewer; onO
       row.status === "active" || blocked.deactivate ? (
         <DropdownMenuItem
           key="act"
-          variant="destructive"
+          destructive
           disabled={!!blocked.deactivate}
-          onClick={() => onOpen({ type: "deactivate", row })}
+          onSelect={() => onOpen({ type: "deactivate", row })}
         >
           <WithReason reason={blocked.deactivate}>Deactivate…</WithReason>
         </DropdownMenuItem>
       ) : (
-        <DropdownMenuItem key="act" onClick={() => onOpen({ type: "activate", row })}>
+        <DropdownMenuItem key="act" onSelect={() => onOpen({ type: "activate", row })}>
           Activate
         </DropdownMenuItem>
       ),
     )
     if (full)
       items.push(
-        <DropdownMenuItem key="rm" variant="destructive" onClick={() => onOpen({ type: "remove", row })}>
+        <DropdownMenuItem key="rm" destructive onSelect={() => onOpen({ type: "remove", row })}>
           Remove from organisation…
         </DropdownMenuItem>,
       )
   }
   if (row.kind === "invitation" && (row.status === "pending" || row.status === "expired")) {
     items.push(
-      <DropdownMenuItem key="re" onClick={() => onOpen({ type: "resend", row })}>
+      <DropdownMenuItem key="re" onSelect={() => onOpen({ type: "resend", row })}>
         <SendIcon />
         Resend invitation
       </DropdownMenuItem>,
     )
     items.push(
-      <DropdownMenuItem key="rv" variant="destructive" onClick={() => onOpen({ type: "revoke", row })}>
+      <DropdownMenuItem key="rv" destructive onSelect={() => onOpen({ type: "revoke", row })}>
         Revoke invitation…
       </DropdownMenuItem>,
     )

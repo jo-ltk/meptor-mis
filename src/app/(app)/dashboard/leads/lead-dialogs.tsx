@@ -12,7 +12,7 @@ import { DayInput } from "@/components/form/day-input"
 import { FillTag, markOf, type FillMarks } from "@/components/form/fill-mark"
 import { confirmDiscard } from "@/components/form/form-kit"
 import { RecordDialog } from "@/components/records/record-dialog"
-import { StageBadge, stageHues } from "@/components/sdk/stage-badge"
+import { PHASE, StageBadge, stagePhase } from "@/components/sdk/stage-badge"
 import { buttonVariants } from "@/components/ui/button"
 import { controlClass, textareaClass } from "@/components/ui/control"
 import { addDays, daysBetween, formatDate } from "@/lib/dates"
@@ -26,10 +26,8 @@ import { changeLeadFollowUp, changeLeadStage } from "./lead-changes-actions"
 export const CHOICE =
   "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-border px-3.5 py-2.5 transition-colors hover:bg-accent/60 has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:opacity-60 has-disabled:hover:bg-transparent"
 export const RADIO = "size-4 shrink-0 accent-primary"
-/** A choice in its stage's own colour, from `--stage-hue`. */
-const STAGE_CHOICE =
-  "[--stage:oklch(0.45_0.1_var(--stage-hue))] dark:[--stage:oklch(0.82_0.09_var(--stage-hue))] border-(color:--stage)/30 bg-(--stage)/6 hover:bg-(--stage)/12 has-checked:border-(color:--stage) has-checked:bg-(--stage)/18 has-disabled:hover:bg-(--stage)/6"
-const STAGE_CHOICE_PILL = "bg-(--stage)/14 text-(color:--stage) [&>span]:bg-(--stage)"
+/** A choice in the colour of its stage. */
+const STAGE_CHOICE = "border-(color:--phase)/30 hover:bg-(--phase-soft)/50 has-checked:border-(color:--phase) has-checked:bg-(--phase-soft)"
 export const Optional = () => <span className="font-normal text-muted-foreground">(optional)</span>
 const TEXT_BUTTON =
   "cursor-pointer rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
@@ -190,7 +188,6 @@ export function StageDialog<R extends LeadRow>({
   const { typed, leave } = useLeave(onClose)
   const chosen = stages.find((x) => x.id === stageId)
   const ends = isFinished(chosen?.category)
-  const hues = stageHues(stages)
 
   return (
     <RecordDialog
@@ -238,21 +235,17 @@ export function StageDialog<R extends LeadRow>({
               .map((x) => {
                 const now = x.id === row.stageId
                 return (
-                  <label
-                    key={x.id}
-                    className={cn(CHOICE, STAGE_CHOICE)}
-                    style={{ "--stage-hue": hues.get(x.id) } as React.CSSProperties}
-                  >
+                  <label key={x.id} className={cn(CHOICE, PHASE[stagePhase(x.label, x.category)], STAGE_CHOICE)}>
                     <input
                       type="radio"
                       name="stage"
-                      className={cn(RADIO, "accent-(--stage)")}
+                      className={cn(RADIO, "accent-(--phase)")}
                       value={x.id}
                       checked={x.id === (stageId ?? row.stageId)}
                       disabled={now && !stageId}
                       onChange={() => setStageId(now ? null : x.id)}
                     />
-                    <StageBadge label={x.label} category={x.category} className={STAGE_CHOICE_PILL} />
+                    <StageBadge label={x.label} category={x.category} />
                     {now && <span className="ms-auto text-caption text-muted-foreground">Now</span>}
                   </label>
                 )
@@ -461,23 +454,23 @@ export function FollowUpDialog<R extends LeadRow>({ type, row, today, onClose, o
         )}
         {withNote && (
           <div data-filled={noteMark}>
-          <Note
-            label={
-              finished ? (
-                "Note"
-              ) : (
-                <>
-                  What did you talk about? <Optional />
-                </>
-              )
-            }
-            one={one}
-            value={note}
-            onChange={(v) => {
-              typed()
-              setNote(v)
-            }}
-          />
+            <Note
+              label={
+                finished ? (
+                  "Note"
+                ) : (
+                  <>
+                    What did you talk about? <Optional />
+                  </>
+                )
+              }
+              one={one}
+              value={note}
+              onChange={(v) => {
+                typed()
+                setNote(v)
+              }}
+            />
           </div>
         )}
         <Problem text={problem} />

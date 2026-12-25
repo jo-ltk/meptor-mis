@@ -155,7 +155,7 @@
   --gold-foreground: #0c2328;
   --gold-soft: #f6ecd6;
   --gold-ink: #7a5a14;
-  --success: #1d7a4c;
+  --success: #1b7548;
   --success-soft: #e3f3ea;
   --warning: #a2560a;
   --warning-soft: #fbeedd;
@@ -173,6 +173,17 @@
   --sidebar-accent: oklch(0.955 0.013 191); /* kept light aqua */
   --sidebar-accent-foreground: #0c2328;
   --sidebar-border: #d4d1c7;
+  /* How far a record is, the same on every page (components/sdk/stage-badge.tsx). Done is --success; amber and red only ever mean "look at this". */
+  --phase-start: #4f5f62;
+  --phase-start-soft: #e8eded;
+  --phase-sent: #2f5f9a;
+  --phase-sent-soft: #e3ecf8;
+  --phase-doing: #6a4a9c;
+  --phase-doing-soft: #eee8f8;
+  --phase-nearly: #0f6670;
+  --phase-nearly-soft: #d8eff0;
+  --phase-stopped: #665b53;
+  --phase-stopped-soft: #eeebe7;
   --shadow-card: 0 1px 2px rgba(12, 35, 40, 0.06), 0 1px 3px rgba(12, 35, 40, 0.04);
   --shadow-pop: 0 12px 32px rgba(12, 35, 40, 0.12);
 }
@@ -227,6 +238,16 @@
   --sidebar-accent: #17333a;
   --sidebar-accent-foreground: #e8f0ef;
   --sidebar-border: #22403f;
+  --phase-start: #a6b9bb;
+  --phase-start-soft: #1b363d;
+  --phase-sent: #9cc3f2;
+  --phase-sent-soft: #1b324d;
+  --phase-doing: #c8b1f2;
+  --phase-doing-soft: #30294b;
+  --phase-nearly: #84d3d8;
+  --phase-nearly-soft: #15424a;
+  --phase-stopped: #bdb2aa;
+  --phase-stopped-soft: #2e2f2e;
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
@@ -237,6 +258,36 @@
 }
 @utility shadow-pop {
   box-shadow: var(--shadow-pop);
+}
+
+/* A phase-* class gives an element and what is in it the colour of that phase: --phase (text, marks) and --phase-soft (fills). */
+@utility phase-start {
+  --phase: var(--phase-start);
+  --phase-soft: var(--phase-start-soft);
+}
+@utility phase-sent {
+  --phase: var(--phase-sent);
+  --phase-soft: var(--phase-sent-soft);
+}
+@utility phase-doing {
+  --phase: var(--phase-doing);
+  --phase-soft: var(--phase-doing-soft);
+}
+@utility phase-nearly {
+  --phase: var(--phase-nearly);
+  --phase-soft: var(--phase-nearly-soft);
+}
+@utility phase-done {
+  --phase: var(--success);
+  --phase-soft: var(--success-soft);
+}
+@utility phase-stopped {
+  --phase: var(--phase-stopped);
+  --phase-soft: var(--phase-stopped-soft);
+}
+@utility phase-hold {
+  --phase: var(--warning);
+  --phase-soft: var(--warning-soft);
 }
 
 /* The hero band ground: fine vertical lines + one soft aqua glow (top-right).
@@ -340,7 +391,7 @@
 /* Printing (Weekly / Monthly MIS → "Save as PDF") */
 @media print {
   /* Collapsed report sections (hidden="until-found") always print in full. */
-  [data-slot="collapsible-content"][hidden] {
+  [data-slot="collapsible-panel"][hidden] {
     display: block !important;
     height: auto !important;
     content-visibility: visible !important;
@@ -724,12 +775,9 @@
 }
 [data-slot="select-content"],
 [data-slot="popover-content"],
-[data-slot="dropdown-menu-content"],
-[data-slot="dropdown-menu-sub-content"],
 [data-slot="combobox-content"],
 [data-slot="dialog-content"],
 [data-slot="alert-dialog-content"],
-[data-slot="sheet-content"],
 [data-slot="drawer-popup"],
 [data-slot="tooltip-content"] {
   background-color: var(--glass-pop-bg) !important;
@@ -745,9 +793,6 @@
 }
 [data-slot="tooltip-content"] {
   border-radius: 0.6rem;
-}
-[data-slot="sheet-content"] {
-  border-radius: 0;
 }
 /* Modal dialogs hold forms and long text, so they stay solid (white in light mode) instead of glass. */
 [data-slot="dialog-content"],
@@ -765,12 +810,9 @@
 [data-slot="popover-content"],
 [data-slot="menu-content"],
 [data-slot="date-picker-content"],
-[data-slot="dropdown-menu-content"],
-[data-slot="dropdown-menu-sub-content"],
 [data-slot="combobox-content"],
 [data-slot="dialog-content"],
 [data-slot="alert-dialog-content"],
-[data-slot="sheet-content"],
 [data-slot="drawer-popup"],
 [data-slot="tooltip-content"] {
   --primary: var(--brand);
@@ -788,12 +830,9 @@
 [data-slot="popover-content"],
 [data-slot="menu-content"],
 [data-slot="date-picker-content"],
-[data-slot="dropdown-menu-content"],
-[data-slot="dropdown-menu-sub-content"],
 [data-slot="combobox-content"],
 [data-slot="dialog-content"],
 [data-slot="alert-dialog-content"],
-[data-slot="sheet-content"],
 [data-slot="drawer-popup"],
 [data-slot="tooltip-content"] {
   color-scheme: var(--scheme);
@@ -813,14 +852,10 @@
   --input: color-mix(in oklab, var(--popover-foreground) 45%, var(--popover));
 }
 [data-slot="select-content"],
-[data-slot="dropdown-menu-content"],
 [data-slot="combobox-content"] {
   padding: 0.3rem;
 }
 [data-slot="select-item"],
-[data-slot="dropdown-menu-item"],
-[data-slot="dropdown-menu-checkbox-item"],
-[data-slot="dropdown-menu-radio-item"],
 [data-slot="combobox-item"] {
   border-radius: 0.65rem !important;
   padding-block: 0.45rem !important;
@@ -828,9 +863,6 @@
 }
 [data-slot="select-item"]:focus,
 [data-slot="select-item"][data-highlighted],
-[data-slot="dropdown-menu-item"][data-highlighted],
-[data-slot="dropdown-menu-checkbox-item"][data-highlighted],
-[data-slot="dropdown-menu-radio-item"][data-highlighted],
 [data-slot="combobox-item"][data-highlighted] {
   background-color: var(--accent) !important;
 }
@@ -844,7 +876,6 @@
 /* Dimmed, softly blurred scrim behind modal surfaces */
 [data-slot="dialog-overlay"],
 [data-slot="alert-dialog-overlay"],
-[data-slot="sheet-overlay"],
 [data-slot="drawer-overlay"] {
   background: radial-gradient(ellipse at 50% 30%, color-mix(in oklab, var(--primary) 22%, transparent), rgba(6, 20, 24, 0.45)) !important;
   -webkit-backdrop-filter: blur(6px);
@@ -853,12 +884,9 @@
 @media (prefers-reduced-transparency: reduce) {
   [data-slot="select-content"],
   [data-slot="popover-content"],
-  [data-slot="dropdown-menu-content"],
-  [data-slot="dropdown-menu-sub-content"],
   [data-slot="combobox-content"],
   [data-slot="dialog-content"],
   [data-slot="alert-dialog-content"],
-  [data-slot="sheet-content"],
   [data-slot="drawer-popup"],
   [data-slot="tooltip-content"] {
     background-color: var(--popover) !important;
@@ -1013,7 +1041,9 @@ html [data-sonner-toaster][data-sonner-theme] {
   animation: toast-icon-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s backwards;
 }
 /* Stacked toasts are expanded (sonner.tsx): each close button stays inside its own toast, never under the next. */
-.cn-toast { padding-right: 44px !important; }
+.cn-toast {
+  padding-right: 44px !important;
+}
 html [data-sonner-toast] [data-close-button] {
   right: 10px !important;
   left: auto !important;
@@ -1087,6 +1117,14 @@ html [data-sonner-toast] [data-close-button] {
     transform: translateX(-100%);
   }
 }
+.phase-land {
+  animation: phase-land 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes phase-land {
+  from {
+    transform: translateY(-6px) scale(0.97);
+  }
+}
 .fx-rise > * {
   animation: fx-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
@@ -1133,6 +1171,7 @@ html [data-sonner-toast] [data-close-button] {
   .toast-icon-chip,
   .loading-line,
   .target-fill,
+  .phase-land,
   .fx-rise > * {
     animation: none;
   }
@@ -1372,7 +1411,6 @@ html {
     }
   }
   [data-slot="popover-content"],
-  [data-slot="dropdown-menu-content"],
   [data-slot="select-content"],
   [data-slot="combobox-content"] {
     background-color: var(--popover) !important;

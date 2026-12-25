@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { PlusIcon, UploadIcon } from "lucide-react"
 import { BdCursorPager } from "@/components/business-development/shared"
 import { PageContainer } from "@/components/page-header"

@@ -1,6 +1,6 @@
 import { Suspense } from "react"
 import { asc } from "drizzle-orm"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { ArrowLeftIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"

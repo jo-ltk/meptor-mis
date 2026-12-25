@@ -8,6 +8,7 @@ import type { Board, BoardCard } from "@/lib/business-development/flow"
 import { formatDate } from "@/lib/dates"
 import { formatInt, formatMoney } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { PHASE, PHASE_BUTTON, PhaseIcon, type Phase } from "@/components/sdk/stage-badge"
 import { BdStatus } from "./bd-list"
 import { StepButton, useOpenPopup } from "./steps"
 
@@ -46,6 +47,7 @@ const COLUMN: Record<BoardKey, { title: string; hint: string; empty: string; rec
   },
 }
 const PAID = "paid"
+const COLUMN_PHASE: Record<string, Phase> = { quote: "start", decide: "sent", work: "doing", collect: "nearly", [PAID]: "done" }
 const DAY: Record<BoardKey, string> = { quote: "Call on", decide: "Valid until", work: "Finish by", collect: "Pay by" }
 /** A phone shows this many cards of a column, so the next column is one swipe away. */
 const PHONE_CARDS = 3
@@ -115,18 +117,20 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
               data-drop={key}
               aria-labelledby={`board-${key}`}
               className={cn(
-                "grid min-w-0 content-start gap-2 rounded-2xl border border-border bg-muted/50 p-2.5 transition-colors lg:min-h-80",
-                canDrop && "border-dashed border-primary bg-accent",
-                canDrop && drag.over === key && "ring-2 ring-primary",
+                PHASE[COLUMN_PHASE[key]],
+                "grid min-w-0 content-start gap-2 rounded-2xl border border-transparent bg-(--phase-soft)/70 p-2.5 transition-colors lg:min-h-80",
+                canDrop && "border-dashed border-(color:--phase) bg-(--phase-soft)",
+                canDrop && drag.over === key && "ring-2 ring-(--phase)",
                 drag && !canDrop && drag.column !== key && "opacity-60",
               )}
             >
               <header className="px-1.5 pt-1 pb-1.5">
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <PhaseIcon phase={COLUMN_PHASE[key]} />
                   <h2 id={`board-${key}`} className="text-card-title">
                     {c.title}
                   </h2>
-                  <span className="rounded-full bg-card px-2.5 text-label leading-6 tabular-nums">{formatInt(total)}</span>
+                  <span className="ms-auto rounded-full bg-card px-2.5 text-label leading-6 tabular-nums">{formatInt(total)}</span>
                 </div>
                 <p className="text-body-sm font-medium tabular-nums">
                   {money.length ? (
@@ -137,7 +141,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                 </p>
               </header>
               {canDrop && (
-                <p className="rounded-xl border border-dashed border-primary bg-card px-3 py-4 text-center text-body-sm font-medium text-primary">
+                <p className="rounded-xl border border-dashed border-(color:--phase) bg-card px-3 py-4 text-center text-body-sm font-medium text-(color:--phase)">
                   {c.drop}
                 </p>
               )}
@@ -152,7 +156,8 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                         onPointerDown={dropped ? (e) => press(e, key, card, dropped) : undefined}
                         onDragStart={(e) => e.preventDefault()}
                         className={cn(
-                          "relative grid gap-2 rounded-xl border border-border bg-card p-3 shadow-xs transition-shadow select-none hover:shadow-card",
+                          PHASE[COLUMN_PHASE[key]],
+                          "relative grid gap-2 rounded-xl border border-s-4 border-border border-s-(--phase) bg-card p-3 shadow-xs transition-shadow select-none hover:shadow-card",
                           dropped && "pointer-fine:cursor-grab",
                           drag?.card.id === card.id && "opacity-40",
                         )}
@@ -182,7 +187,19 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                             </span>
                           )}
                         </div>
-                        {step && <StepButton step={step} stay size="sm" variant="secondary" className="relative z-10 w-full max-sm:h-11" />}
+                        {step && (
+                          <StepButton
+                            step={step}
+                            stay
+                            size="sm"
+                            variant="outline"
+                            // In the colour of the next column, when that is where it leads.
+                            className={cn(
+                              "relative z-10 w-full max-sm:h-11",
+                              dropped?.kind === step.kind && [PHASE[COLUMN_PHASE[target(key)]], PHASE_BUTTON],
+                            )}
+                          />
+                        )}
                       </li>
                     )
                   })}
@@ -209,8 +226,9 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
         <p
           data-drop={PAID}
           className={cn(
-            "sticky bottom-[calc(var(--app-tabs-h)+1rem)] z-20 rounded-2xl border-2 border-dashed border-primary bg-accent px-4 py-6 text-center font-medium text-primary shadow-pop",
-            drag.over === PAID && "ring-2 ring-primary",
+            PHASE.done,
+            "sticky bottom-[calc(var(--app-tabs-h)+1rem)] z-20 rounded-2xl border-2 border-dashed border-(color:--phase) bg-(--phase-soft) px-4 py-6 text-center font-medium text-(color:--phase) shadow-pop",
+            drag.over === PAID && "ring-2 ring-(--phase)",
           )}
         >
           Paid? Let go here to record the payment

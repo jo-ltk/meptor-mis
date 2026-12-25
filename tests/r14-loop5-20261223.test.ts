@@ -53,9 +53,9 @@ describe("B4 detail sub-list pagination labels match main lists", () => {
 
 describe("B5 target dialog select shows a label, truncated with ellipsis", () => {
   it("period label is explicit and select value truncates", () => {
-    const income = read("src/app/(app)/dashboard/income/income-client.tsx")
+    const income = read("src/app/(app)/dashboard/income/income-forms.tsx")
     expect(income).toContain('"Quarter (financial year)"')
-    expect(read("src/components/ui/select.tsx")).toContain("min-w-0 flex-1 truncate")
+    expect(read("src/components/ui/app-dropdown.tsx")).toContain('<SelectValue className="truncate" />')
     // Siblings with raw lowercase values fixed too.
     expect(read("src/app/(app)/dashboard/admin/organisation/organisation-client.tsx")).toContain("roleLabel(member.role)")
     expect(read("src/app/(app)/dashboard/imports/column-editor.tsx")).toContain("Day/Month/Year (18/11/2026)")

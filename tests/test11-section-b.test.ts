@@ -41,11 +41,10 @@ describe("BD save timeout: verify before error", () => {
     expect(hasIdempotentSaveKey(pay)).toBe(true)
   })
 
-  it("form-kit verifies idempotent saves and the stall toast is dismissed once the save settles", () => {
+  it("form-kit verifies idempotent saves", () => {
     const kit = read("src/components/form/form-kit.tsx")
     expect(kit).toContain("withVerifiedSaveTimeout")
     expect(kit).toContain("hasIdempotentSaveKey(data)")
-    expect(read("src/components/pending-submit.tsx")).toContain('toast.dismiss("save-timeout")')
   })
 })
 

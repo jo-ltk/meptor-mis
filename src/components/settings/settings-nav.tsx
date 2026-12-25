@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { BlocksIcon, DatabaseIcon, KeyRoundIcon, PaletteIcon, SlidersHorizontalIcon, UsersIcon, type LucideIcon } from "lucide-react"
 import { localBackupsOffered } from "@/lib/feature-availability"
 import { cn } from "@/lib/utils"

@@ -137,7 +137,7 @@ export function EmployerJobs({
                       )}
                     </span>
                     <span className="max-sm:order-3 max-sm:col-span-2">
-                      <FilledBar joined={counts.joined} positions={r.positions} />
+                      <FilledBar counts={counts} positions={r.positions} />
                     </span>
                     <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
                   </Button>

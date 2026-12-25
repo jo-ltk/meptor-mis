@@ -6,7 +6,7 @@ import { CreditCard, DollarSign, Loader2, ShieldAlert, ShieldCheck, TrendingUp, 
 import { PAGE_LOADING } from "@/components/loading-timeout"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { formatDateTime } from "@/lib/dates"
 
 type BillingOverview = {

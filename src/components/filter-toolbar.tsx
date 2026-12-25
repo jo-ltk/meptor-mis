@@ -55,7 +55,7 @@ export function FilterToolbar({
               )}
             </SheetTrigger>
             {/* Sized to its filters (up to 85% of the screen, then it scrolls): no tall empty sheet on phones. */}
-            <SheetContent side="bottom" className="max-h-[85dvh] gap-2 overflow-y-auto rounded-t-2xl pb-[env(safe-area-inset-bottom)]">
+            <SheetContent className="max-h-[85dvh] gap-2 overflow-y-auto rounded-t-2xl pb-[env(safe-area-inset-bottom)]">
               <SheetHeader>
                 <SheetTitle>Filters</SheetTitle>
                 <SheetDescription>Narrow the rows shown in this table.</SheetDescription>

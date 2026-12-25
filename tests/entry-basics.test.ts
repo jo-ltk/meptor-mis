@@ -72,7 +72,8 @@ import { createCandidateAction, createRecruitmentLeadAction } from "@/app/(app)/
 import { updateRecruitmentLead } from "@/app/(app)/dashboard/leads-actions"
 import { deleteTarget, recordIncomePayment, saveIncomeRecord, saveTarget } from "@/app/(app)/dashboard/income/actions"
 import { duplicateContactCondition, lockContacts } from "@/lib/contact-keys"
-import { candidateInput, emailProblem, entryDbErrorMessage, incomeRecordSchema, saveFailureMessage } from "@/lib/entry-validation"
+import { emailProblem, saveFailureMessage } from "@/lib/entry-rules"
+import { candidateInput, entryDbErrorMessage, incomeRecordSchema } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
 import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 

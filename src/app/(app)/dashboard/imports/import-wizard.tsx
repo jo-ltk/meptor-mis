@@ -6,7 +6,7 @@
  * MIS. A question is only asked when neither can tell. Nothing is saved until the one button on "Look" is pressed.
  */
 import { useEffect, useEffectEvent, useState } from "react"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { AlertTriangleIcon, UploadCloudIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Mascot } from "@/components/fun/mascot"

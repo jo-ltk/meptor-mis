@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { ArrowUpRightIcon, FileSpreadsheetIcon } from "lucide-react"
 import type { Freshness } from "@/components/data-freshness"
 import { EmptyState } from "@/components/empty-state"

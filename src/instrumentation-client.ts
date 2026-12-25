@@ -1,14 +1,21 @@
-import * as Sentry from "@sentry/nextjs"
-import { SENTRY_DSN } from "./lib/sentry-dsn"
-import { sanitizeSentryEvent } from "./lib/sentry-sanitize"
+type SentryBrowser = typeof import("./lib/sentry-browser")
+let sentry: SentryBrowser | undefined
 
-// Browser SDK: errors and tracing. Session replay and user feedback are intentionally not enabled yet.
-Sentry.init({
-  dsn: SENTRY_DSN,
-  // 100% of traces in development, 10% in production. Adjust to traffic volume.
-  tracesSampleRate: process.env.NODE_ENV === "development" ? 1.0 : 0.1,
-  // Strip query strings/breadcrumbs so invitation tokens never reach Sentry.
-  beforeSend: (event) => sanitizeSentryEvent(event),
-})
+// The SDK is as large as React itself, so it is downloaded once the page is shown. Errors before that are kept and sent then.
+const early: unknown[] = []
+const keep = (e: ErrorEvent | PromiseRejectionEvent) => void early.push("reason" in e ? e.reason : (e.error ?? e.message))
+window.addEventListener("error", keep)
+window.addEventListener("unhandledrejection", keep)
 
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart
+const load = () =>
+  import("./lib/sentry-browser").then((s) => {
+    sentry = s
+    window.removeEventListener("error", keep)
+    window.removeEventListener("unhandledrejection", keep)
+    early.splice(0).forEach((e) => s.captureException(e))
+  }, () => undefined)
+const later = () => setTimeout(load, 3000)
+if (document.readyState === "complete") later()
+else window.addEventListener("load", later, { once: true })
+
+export const onRouterTransitionStart: SentryBrowser["captureRouterTransitionStart"] = (...args) => sentry?.captureRouterTransitionStart(...args)

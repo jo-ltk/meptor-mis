@@ -1,6 +1,6 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { notFound } from "next/navigation"
 import { PencilIcon, PlusIcon } from "lucide-react"
 import { DealTrack } from "@/components/business-development/deal-track"

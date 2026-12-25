@@ -1,6 +1,6 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { UsersIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
 import { MethodologyDialog } from "@/components/dashboard/sdk"

@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { useQuery } from "@tanstack/react-query"
 import { MenuItem } from "@ui-sdk/react/menu"
 import { Building2Icon } from "lucide-react"

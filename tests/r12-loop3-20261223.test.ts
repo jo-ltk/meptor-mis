@@ -51,7 +51,7 @@ describe("N1/N2 CV sharing", () => {
 
 describe("N3/N4 tooltip and sidebar", () => {
   it("tooltips use popover colours, never white-on-white", () => {
-    for (const f of ["src/components/ui/tooltip.tsx", "src/components/dashboard/sdk.tsx", "src/components/sdk/hint.tsx", "src/components/app-navbar.tsx"]) {
+    for (const f of ["src/components/ui/tooltip.tsx", "src/components/dashboard/sdk.tsx", "src/components/app-navbar.tsx"]) {
       expect(read(f), f).toContain("bg-popover")
       expect(read(f), f).not.toContain("bg-foreground px-")
     }

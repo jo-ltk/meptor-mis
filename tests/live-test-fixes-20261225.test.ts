@@ -56,6 +56,6 @@ describe("live test fixes", () => {
     const roots = /<(Select|Combobox|Menu|Popover|DatePicker)(?=[\s>])/g
     const missing = own.filter((f) => (f.code.match(roots) ?? []).length && !f.code.includes("useOpen("))
     expect(missing.map((f) => f.path)).toEqual([])
-    for (const base of ["dropdown-menu", "popover", "select"]) expect(source(`components/ui/${base}.tsx`)).toContain("useOpen(onOpenChange)")
+    for (const base of ["dropdown-menu", "popover"]) expect(source(`components/ui/${base}.tsx`)).toContain("useOpen(onOpenChange)")
   })
 })

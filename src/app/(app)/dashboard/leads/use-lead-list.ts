@@ -115,7 +115,7 @@ export function useLeadList<R extends LeadRow, S>(
     keep(row)
     const { queryKey } = leadDetailQuery(row.id, own.type)
     queryClient.setQueryData<LeadDetail | null>(queryKey, (d) =>
-      d ? { ...d, lead: { ...d.lead, stageId: row.stageId, stage: row.stage, nextFollowUp: row.nextFollowUp, version: row.version } } : d,
+      d ? { ...d, lead: { ...d.lead, stageId: row.stageId, stage: row.stage, assignedTo: row.assignedTo, nextFollowUp: row.nextFollowUp, version: row.version } } : d,
     )
     recordsChanged()
     // The history, the notes and the dates that the save filled in.

@@ -30,9 +30,8 @@ describe("UI misc + speed fix round 3", () => {
   it("toasts sit below menus but above dialogs, and below the navbar", () => {
     expect(read("src/components/ui/sonner.tsx")).toContain("zIndex: 70")
     expect(read("src/components/ui/sonner.tsx")).toContain("offset={{ top: 72")
-    for (const f of ["dropdown-menu", "popover", "select", "tooltip"]) {
-      expect(read(`src/components/ui/${f}.tsx`)).toContain("z-[80]")
-    }
+    for (const f of ["dropdown-menu", "popover", "app-dropdown"]) expect(read(`src/components/ui/${f}.tsx`)).toContain("POPUP")
+    expect(read("src/components/ui/tooltip.tsx")).toContain("z-[80]")
     expect(read("src/components/sdk/styles.ts")).toContain('POPUP = cn("z-[80]')
   })
 

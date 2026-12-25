@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import dynamic from "next/dynamic"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { usePathname, useRouter } from "next/navigation"
 import { Trash2Icon, UserPlusIcon } from "lucide-react"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"

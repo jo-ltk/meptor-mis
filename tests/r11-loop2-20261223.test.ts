@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { isStaleServerAction, STALE_ACTION_MESSAGE } from "@/lib/stale-action"
-import { saveFailureMessage } from "@/lib/entry-validation"
+import { saveFailureMessage } from "@/lib/entry-rules"
 import { figureQuestion } from "@/lib/assistant/figure-question"
 import { navPathFor } from "@/lib/nav"
 

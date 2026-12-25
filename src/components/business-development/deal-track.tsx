@@ -1,9 +1,12 @@
-import Link from "next/link"
-import { CheckIcon, XIcon } from "lucide-react"
+import { HoverLink as Link } from "@/components/hover-link"
+import { PHASE, PhaseIcon, type Phase } from "@/components/sdk/stage-badge"
 import type { Track } from "@/lib/business-development/flow"
 import { dealStep, ENQUIRY_CLOSED, STEP_LABEL, trackStops, type Can, type Stage, type Step } from "@/lib/business-development/next-step"
 import { cn } from "@/lib/utils"
 import { StepButton } from "./steps"
+
+/** The colour of the step a deal is at now. Waiting for the money is nearly done; green comes once it is paid. */
+const STAGE_PHASE: Record<Stage, Phase> = { enquiry: "start", quotation: "sent", work: "doing", invoice: "nearly", paid: "nearly" }
 
 const SAYS: Record<Step["kind"], string> = {
   call: "Call the client",
@@ -69,37 +72,47 @@ export function DealTrack({
       <ol className="flex gap-1 sm:gap-2">
         {trackStops(track).map((s) => {
           const current = s.stage === here
+          const phase = s.state === "now" ? STAGE_PHASE[s.stage] : s.state === "later" ? "start" : s.state
           const body = (
             <>
               <span className="flex gap-1.5 max-sm:flex-col sm:items-center">
-                <span
-                  aria-hidden
+                <PhaseIcon
+                  phase={phase}
                   className={cn(
-                    "grid size-5 shrink-0 place-items-center rounded-full border text-[0.6875rem] font-semibold",
-                    s.state === "done" && "border-primary bg-primary text-primary-foreground",
-                    s.state === "now" && "border-primary bg-card text-primary ring-4 ring-primary/15",
-                    s.state === "later" && "border-input text-muted-foreground",
-                    s.state === "stopped" && "border-destructive bg-destructive text-destructive-foreground",
+                    "size-5",
+                    s.state === "now" && "rounded-full ring-4 ring-(--phase-soft)",
+                    s.state === "later" && "opacity-50",
+                  )}
+                />
+                <span
+                  className={cn(
+                    "truncate text-label max-sm:text-caption",
+                    s.state === "later" ? "text-muted-foreground" : "text-foreground",
                   )}
                 >
-                  {s.state === "done" ? <CheckIcon className="size-3" /> : s.state === "stopped" ? <XIcon className="size-3" /> : null}
+                  {s.label}
                 </span>
-                <span className={cn("truncate text-label max-sm:text-caption", s.state === "later" ? "text-muted-foreground" : "text-foreground")}>{s.label}</span>
               </span>
               <span className="mt-1 hidden truncate text-caption text-muted-foreground sm:block">
                 {s.note || (s.state === "later" ? "Not yet" : "")}
               </span>
-              <span className="sr-only">{s.state === "done" ? "Finished" : s.state === "now" ? "Now" : s.state === "stopped" ? "Closed" : "Later"}</span>
+              <span className="sr-only">
+                {s.state === "done" ? "Finished" : s.state === "now" ? "Now" : s.state === "stopped" ? "Closed" : "Later"}
+              </span>
             </>
           )
           const box = cn(
+            PHASE[phase],
             "block min-w-0 border-t-4 pt-2.5 pb-1",
-            s.state === "done" ? "border-primary" : s.state === "now" ? "border-primary/40" : s.state === "stopped" ? "border-destructive" : "border-muted",
+            s.state === "later" ? "border-muted" : "border-(color:--phase)",
           )
           return (
             <li key={s.stage} className="min-w-0 flex-1" aria-current={current ? "page" : undefined}>
               {s.href && !current ? (
-                <Link href={s.href} className={cn(box, "rounded-b-md outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring")}>
+                <Link
+                  href={s.href}
+                  className={cn(box, "rounded-b-md outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring")}
+                >
                   {body}
                 </Link>
               ) : (
@@ -110,7 +123,11 @@ export function DealTrack({
         })}
       </ol>
       {children ??
-        (next ? <NextStep step={next} also={also} /> : step === undefined && <p className="text-body-sm text-muted-foreground">{waiting(track)}</p>)}
+        (next ? (
+          <NextStep step={next} also={also} />
+        ) : (
+          step === undefined && <p className="text-body-sm text-muted-foreground">{waiting(track)}</p>
+        ))}
     </section>
   )
 }

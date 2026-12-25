@@ -1,32 +1,48 @@
 import { HoverLink } from "@/components/hover-link"
 import { ListSearch } from "@/components/records/list-parts"
-import { StatusBadge, type StatusTone } from "@/components/status-badge"
+import { PhaseBadge, type Phase } from "@/components/sdk/stage-badge"
+import { StatusBadge } from "@/components/status-badge"
 import { EmptyState } from "@/components/empty-state"
 import { ViewTabs, type ViewTab } from "@/components/records/view-tabs"
 import { cn } from "@/lib/utils"
 
-const TONE: Record<string, StatusTone> = {
-  Interested: "success",
-  "Work Confirmed": "success",
-  Accepted: "success",
-  Completed: "success",
-  Paid: "success",
-  Recorded: "success",
+const STATUS_PHASE: Record<string, Phase> = {
+  New: "start",
+  Interested: "start",
+  Draft: "start",
+  "Not Started": "start",
+  Quoted: "sent",
+  Sent: "sent",
+  "Work Confirmed": "doing",
+  "In Progress": "doing",
+  Outstanding: "nearly",
+  "Partially paid": "nearly",
+  Accepted: "done",
+  Completed: "done",
+  Paid: "done",
+  Recorded: "done",
+  Rejected: "stopped",
+  Expired: "stopped",
+  "Not Interested": "stopped",
+  "Closed - No Response": "stopped",
+  Cancelled: "stopped",
+  Reversed: "stopped",
+  "On Hold": "hold",
+}
+/** Not a place in the deal but something to look at. */
+const ATTENTION: Record<string, "warning" | "destructive"> = {
   "Follow-up Required": "warning",
-  Sent: "warning",
-  "In Progress": "warning",
-  "Partially paid": "warning",
   "Partially allocated": "warning",
   Overdue: "destructive",
-  Rejected: "destructive",
-  Expired: "destructive",
-  "Not Interested": "destructive",
-  Cancelled: "destructive",
-  Reversed: "destructive",
 }
 
-export function BdStatus({ status, children }: { status: string; children?: React.ReactNode }) {
-  return <StatusBadge tone={TONE[status] ?? "neutral"}>{children ?? status}</StatusBadge>
+export function BdStatus({ status, children = status }: { status: string; children?: React.ReactNode }) {
+  const phase = STATUS_PHASE[status]
+  return phase ? (
+    <PhaseBadge phase={phase}>{children}</PhaseBadge>
+  ) : (
+    <StatusBadge tone={ATTENTION[status] ?? "neutral"}>{children}</StatusBadge>
+  )
 }
 
 /** One tab per status, "All" first. `labels` renames a status on its tab; `q` is the search text the tabs keep. */
@@ -85,9 +101,7 @@ export function BdList({
         <div className="grid gap-3 border-b border-border p-4 sm:p-5">
           {(search || filters) && (
             <div className="grid gap-3 sm:flex sm:[&>*]:w-56 sm:[&>:first-child]:w-auto sm:[&>:first-child]:flex-1">
-              {search && (
-                <ListSearch aria-label={search.label} placeholder={search.placeholder} defaultValue={search.value} />
-              )}
+              {search && <ListSearch aria-label={search.label} placeholder={search.placeholder} defaultValue={search.value} />}
               {filters}
             </div>
           )}

@@ -4,9 +4,9 @@ import { lazy, Suspense, useState, useTransition } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { CalendarIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { useNavigationPending } from "@/components/navigation-progress"
 import { formatDate, type Range } from "@/lib/dates"
@@ -47,24 +47,13 @@ export function PeriodFilter({ preset, range, weekStartsOn = 1 }: { preset: Pres
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Select
+      <AppDropdown
+        aria-label="Reporting period"
         value={preset}
-        onValueChange={(v) => {
-          if (v === "custom") calendar.onOpenChange(true)
-          else go({ period: v as string, from: null, to: null })
-        }}
-      >
-        <SelectTrigger className="w-[210px]" aria-label="Reporting period">
-          <SelectValue>{PRESETS.find((p) => p.value === preset)?.label}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {PRESETS.map((p) => (
-            <SelectItem key={p.value} value={p.value}>
-              {p.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        options={PRESETS}
+        onChange={(v) => (v === "custom" ? calendar.onOpenChange(true) : go({ period: v, from: null, to: null }))}
+        className="h-9 w-[210px] rounded-md bg-card text-sm sm:h-9"
+      />
       <Popover {...calendar}>
         <PopoverTrigger
           onPointerEnter={() => void loadCalendar()}

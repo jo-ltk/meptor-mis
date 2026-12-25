@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import type { ColumnDef } from "@tanstack/react-table"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { BATCH_STATUS_LABEL, BatchStatusBadge } from "@/components/status-badge"

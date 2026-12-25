@@ -1,5 +1,6 @@
-import { Badge } from "@/components/ui/badge"
-import { VACANCY_STATE_LABEL, type VacancyCandidate, type VacancyState } from "@/lib/recruitment/vacancy-view"
+import { PHASE, PhaseBadge, type Phase } from "@/components/sdk/stage-badge"
+import { StatusBadge } from "@/components/status-badge"
+import { VACANCY_STATE_LABEL, type StepCounts, type VacancyCandidate, type VacancyState } from "@/lib/recruitment/vacancy-view"
 import type { VacancySummary } from "./vacancy-live-state"
 
 export type VacancyRow = VacancySummary & {
@@ -7,26 +8,22 @@ export type VacancyRow = VacancySummary & {
   candidates: VacancyCandidate[]
 }
 
-const LOOK: Record<VacancyState, { variant: "warning" | "secondary" | "success" | "muted"; dot: string }> = {
-  needs: { variant: "warning", dot: "bg-warning" },
-  shared: { variant: "secondary", dot: "bg-primary" },
-  interview: { variant: "secondary", dot: "bg-primary" },
-  selected: { variant: "success", dot: "bg-success" },
-  filled: { variant: "success", dot: "bg-success" },
-  closed: { variant: "muted", dot: "bg-muted-foreground" },
+const STATE_PHASE: Record<Exclude<VacancyState, "needs">, Phase> = {
+  shared: "sent",
+  interview: "doing",
+  selected: "nearly",
+  filled: "done",
+  closed: "stopped",
 }
 
 export function VacancyStatePill({ state }: { state: VacancyState }) {
-  return (
-    <Badge variant={LOOK[state].variant}>
-      <span aria-hidden className={`size-1.5 rounded-full ${LOOK[state].dot}`} />
-      {VACANCY_STATE_LABEL[state]}
-    </Badge>
-  )
+  const label = VACANCY_STATE_LABEL[state]
+  return state === "needs" ? <StatusBadge tone="warning">{label}</StatusBadge> : <PhaseBadge phase={STATE_PHASE[state]}>{label}</PhaseBadge>
 }
 
-/** "1 of 4 filled" with a bar. */
-export function FilledBar({ joined, positions }: { joined: number; positions: number }) {
+/** "1 of 4 filled" with a bar: joined in green, then who is selected and about to join. */
+export function FilledBar({ counts: { joined, selected }, positions }: { counts: StepCounts; positions: number }) {
+  const width = (people: number) => ({ width: `${Math.min(100, (people / positions) * 100)}%` })
   return (
     <div className="min-w-0">
       <p>
@@ -35,8 +32,12 @@ export function FilledBar({ joined, positions }: { joined: number; positions: nu
         </span>{" "}
         <span className="text-muted-foreground">filled</span>
       </p>
-      <div aria-hidden className="mt-1.5 h-1.5 max-w-40 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (joined / positions) * 100)}%` }} />
+      <div
+        aria-hidden
+        className="mt-1.5 flex h-2 max-w-40 overflow-hidden rounded-full bg-muted *:bg-(--phase) *:transition-[width] *:duration-300 motion-reduce:*:transition-none"
+      >
+        <div className={PHASE.done} style={width(joined)} />
+        <div className={PHASE.nearly} style={width(Math.min(selected, Math.max(0, positions - joined)))} />
       </div>
     </div>
   )

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
-import { StageBadge } from "@/components/sdk/stage-badge"
+import { PHASE, PhaseBadge, STEP_PHASE } from "@/components/sdk/stage-badge"
 import { Badge } from "@/components/ui/badge"
 import { formatDate } from "@/lib/dates"
 import {
@@ -60,7 +60,7 @@ export function ShareItem({
           ) : (
             <span className="font-medium [overflow-wrap:anywhere]">{title}</span>
           )}
-          <StageBadge label={candidateStatus(share)} category={step === "joined" ? "won" : step === "out" ? "lost" : "open"} />
+          <PhaseBadge phase={STEP_PHASE[step]}>{candidateStatus(share)}</PhaseBadge>
           {archived && <Badge variant="outline">Archived {archived}</Badge>}
         </p>
         <p className="mt-0.5 text-caption text-muted-foreground [overflow-wrap:anywhere]">
@@ -74,14 +74,14 @@ export function ShareItem({
             .join(" · ")}
         </p>
         {reached >= 0 && (
-          <ol aria-label="Progress" className="mt-2 grid max-w-sm grid-cols-4 gap-1">
+          <ol aria-label="Progress" className={cn(PHASE[STEP_PHASE[step]], "mt-2 grid max-w-sm grid-cols-4 gap-1")}>
             {CANDIDATE_STEPS.map((x, i) => (
               <li
                 key={x}
                 aria-current={i === reached ? "step" : undefined}
-                className="text-xs text-muted-foreground aria-[current=step]:font-medium aria-[current=step]:text-primary"
+                className="text-xs text-muted-foreground aria-[current=step]:font-medium aria-[current=step]:text-(color:--phase)"
               >
-                <span aria-hidden className={cn("mb-1 block h-1 rounded-full", i <= reached ? "bg-primary" : "bg-muted")} />
+                <span aria-hidden className={cn("mb-1 block h-1 rounded-full", i <= reached ? "bg-(--phase)" : "bg-muted")} />
                 {CANDIDATE_STEP_LABEL[x]}
               </li>
             ))}

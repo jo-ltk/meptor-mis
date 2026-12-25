@@ -7,7 +7,7 @@ import { PAGE_LOADING } from "@/components/loading-timeout"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 
 type Plan = {
   id: string

@@ -1,11 +1,12 @@
 "use client"
 
 import { useId, useState } from "react"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { Button } from "@ui-sdk/react/button"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ArrowRightIcon, CalendarPlusIcon, CheckIcon, EyeIcon, UserRoundIcon, UserRoundXIcon, UndoIcon } from "lucide-react"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
+import { PHASE, PHASE_BUTTON, PhaseIcon, STEP_PHASE } from "@/components/sdk/stage-badge"
 import { buttonVariants } from "@/components/ui/button"
 import { formatDate } from "@/lib/dates"
 import {
@@ -67,7 +68,7 @@ export function NextButton({ share, shares, className }: { share: VacancyCandida
     <Button
       aria-label={`Move ${share.candidateName} to ${label}`}
       disabled={shares.busy.has(share.id)}
-      className={cn(buttonVariants({ size: "sm", variant: "outline" }), className)}
+      className={cn(buttonVariants({ size: "sm", variant: "outline" }), PHASE[STEP_PHASE[to]], PHASE_BUTTON, className)}
       onClick={() => void shares.move(share, to)}
     >
       {to === "joined" ? <CheckIcon /> : <ArrowRightIcon />}
@@ -149,7 +150,8 @@ export function HiringBoard({
             "rounded-lg border border-border bg-card p-3 shadow-card outline-none focus-visible:ring-2 focus-visible:ring-ring",
             "data-moving:border-primary data-dragging:opacity-40 data-drag-preview:rotate-2 data-drag-preview:shadow-pop motion-reduce:data-drag-preview:rotate-0",
             canEdit && "lg:cursor-grab",
-            waiting && "opacity-70",
+            share && [PHASE[STEP_PHASE[candidateStep(share)]], "border-s-4 border-s-(--phase)"],
+            waiting && "phase-land opacity-70",
           )}
         >
           {share ? (
@@ -165,7 +167,7 @@ export function HiringBoard({
     <Column
       value={key}
       aria-label={NAMES[key]}
-      className={cn("grid min-h-14 flex-1 content-start gap-2 rounded-xl transition-colors data-over:bg-accent", className)}
+      className={cn("grid min-h-14 flex-1 content-start gap-2 rounded-xl transition-colors data-over:bg-card", className)}
     >
       {({ cards }) => (cards.length ? cards.map(card) : <li className="px-1 py-3 text-caption text-muted-foreground">{label}</li>)}
     </Column>
@@ -177,7 +179,9 @@ export function HiringBoard({
       columnNames={NAMES}
       cardNames={Object.fromEntries([...byCard, ...people].map(([k, x]) => [k, "candidateName" in x ? x.candidateName : x.name]))}
       // Like the buttons on it, a card waits for its save: a second move meanwhile was dropped, and the card jumped back.
-      accepts={(key, to) => to !== "match" && !(key in placed) && !shares.busy.has(key.slice(2)) && (key.startsWith("s:") || (to === "shared" && isOpen))}
+      accepts={(key, to) =>
+        to !== "match" && !(key in placed) && !shares.busy.has(key.slice(2)) && (key.startsWith("s:") || (to === "shared" && isOpen))
+      }
       readOnly={!canEdit}
       onListsChange={(_, { key, to }) => void put(key, to as ColumnKey)}
       className="grid gap-3"
@@ -218,17 +222,27 @@ export function HiringBoard({
           </section>
         )}
         {CANDIDATE_STEPS.map((step) => (
-          <section key={step} aria-label={NAMES[step]} className="flex min-w-0 flex-col gap-2 rounded-2xl bg-muted/50 p-2.5">
-            <h3 className="flex items-center justify-between gap-2 px-1 text-label font-semibold">
+          <section
+            key={step}
+            aria-label={NAMES[step]}
+            className={cn(PHASE[STEP_PHASE[step]], "flex min-w-0 flex-col gap-2 rounded-2xl bg-(--phase-soft)/70 p-2.5")}
+          >
+            <h3 className="flex items-center gap-1.5 px-1 text-label font-semibold">
+              <PhaseIcon phase={STEP_PHASE[step]} />
               {NAMES[step]}
-              <span className="min-w-6 rounded-full bg-card px-1.5 text-center text-xs leading-6 tabular-nums">{lists[step].length}</span>
+              <span className="ms-auto min-w-6 rounded-full bg-card px-1.5 text-center text-xs leading-6 tabular-nums">
+                {lists[step].length}
+              </span>
             </h3>
             {column(step, EMPTY[step])}
           </section>
         ))}
       </div>
       <section aria-label={NAMES.out} className="rounded-2xl border border-dashed border-border p-2.5">
-        <h3 className="px-1 pb-1 text-label font-semibold text-muted-foreground">{NAMES.out}</h3>
+        <h3 className="flex items-center gap-1.5 px-1 pb-1 text-label font-semibold text-muted-foreground">
+          <PhaseIcon phase="stopped" />
+          {NAMES.out}
+        </h3>
         {column(
           "out",
           canEdit ? "Not selected, or withdrew. Drop a card here, or use its ⋯ menu." : "Nobody",

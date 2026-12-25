@@ -15,7 +15,7 @@ const loadProfile = () => import("./employer-profile")
 const EmployerProfile = lazy(() => loadProfile().then((m) => ({ default: m.EmployerProfile })))
 
 const GRID =
-  "@4xl:grid @4xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,0.8fr)_minmax(0,1.3fr)_2.5rem] @4xl:items-center @4xl:gap-4"
+  "@4xl:grid @4xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(8rem,0.8fr)_minmax(0,1.3fr)_2.5rem] @4xl:items-center @4xl:gap-4"
 
 export function EmployerList({
   withVacancies,

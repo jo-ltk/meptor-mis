@@ -7,7 +7,7 @@
  */
 import { showingLabel } from "@/lib/format"
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import {
   ArrowRightIcon,
   ArrowUpIcon,
@@ -18,7 +18,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -265,9 +265,8 @@ export function AssistantChat({
       {isMobile ? (
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetContent
-            side="bottom"
             showCloseButton={false}
-            className="h-dvh gap-0 p-0 data-[side=bottom]:h-dvh"
+            className="h-dvh max-h-none gap-0 p-0"
             aria-describedby={undefined}
           >
             <SheetTitle className="sr-only">Meptor AI Assistant</SheetTitle>
@@ -334,10 +333,8 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex items-center gap-3 px-4 py-3">
-        <Avatar size="lg">
-          <AvatarFallback className="bg-primary text-primary-foreground">
-            <BotIcon className="size-5" />
-          </AvatarFallback>
+        <Avatar className="size-10 bg-primary text-primary-foreground">
+          <BotIcon className="size-5" />
         </Avatar>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -401,9 +398,7 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
                   <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 break-words whitespace-pre-wrap text-primary-foreground">
                     {m.content}
                   </div>
-                  <Avatar size="sm" className="mt-0.5">
-                    <AvatarFallback>{initials || "U"}</AvatarFallback>
-                  </Avatar>
+                  <Avatar className="mt-0.5 size-6 text-xs">{initials || "U"}</Avatar>
                 </div>
               ) : (
                 <AssistantMessage key={m.id} m={m} onRetry={p.onRetry} onNavigate={p.onNavigate} />
@@ -454,10 +449,8 @@ function AssistantMessage({ m, onRetry, onNavigate }: { m: UiMessage; onRetry: (
   const waiting = m.status === "streaming" && !m.content
   return (
     <div className="flex gap-2" data-testid="assistant-message">
-      <Avatar size="sm" className="mt-0.5">
-        <AvatarFallback className="bg-primary text-primary-foreground">
-          <BotIcon className="size-3.5" />
-        </AvatarFallback>
+      <Avatar className="mt-0.5 size-6 bg-primary text-primary-foreground">
+        <BotIcon className="size-3.5" />
       </Avatar>
       <div className="min-w-0 flex-1 space-y-3">
         {waiting ? (

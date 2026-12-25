@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { DownloadIcon, UploadIcon, type LucideIcon } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { Mascot, type MascotName } from "@/components/fun/mascot"

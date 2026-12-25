@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils"
 
 /**
- * Tooltip on shadcn/Base UI. The trigger renders a native button, so it must not contain other
+ * The trigger renders a native button, so it must not contain other
  * interactive elements.
  */
 export function Hint({
@@ -22,19 +22,16 @@ export function Hint({
   side?: "top" | "bottom" | "left" | "right"
 }) {
   return (
-    <Tooltip>
+    <Tooltip delay={250}>
       <TooltipTrigger
-        delay={250}
         aria-label={label}
         className={cn("rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2", className)}
       >
         {children}
       </TooltipTrigger>
       <TooltipContent
-        hideArrow
         side={side}
-        sideOffset={6}
-        className="z-50 m-0 block max-w-[280px] rounded-md bg-popover px-3 py-2 text-caption text-popover-foreground shadow-pop"
+        className="max-w-[280px] py-2 text-caption"
       >
         {content}
       </TooltipContent>

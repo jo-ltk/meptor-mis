@@ -25,7 +25,7 @@ export type DropdownSearch = (text: string) => Promise<DropdownOption[]>
 type Props = {
   value?: string
   defaultValue?: string
-  options: DropdownOption[]
+  options: readonly DropdownOption[]
   /** `options` are then only the first ones, shown until somebody types. */
   search?: DropdownSearch
   onChange?: (value: string) => void
@@ -77,7 +77,7 @@ function ShortDropdown({
   const chosen = (v?: string) => (v === "" && !options.some((o) => o.value === "") ? null : v)
   return (
     <Select
-      items={options}
+      items={[...options]}
       value={chosen(value)}
       defaultValue={chosen(defaultValue)}
       // Only a real choice: a form that resets after saving must not clear what the page still holds.
