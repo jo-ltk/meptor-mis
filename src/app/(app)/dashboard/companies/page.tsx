@@ -6,6 +6,7 @@ import { BdCursorPager, BdSaved, str } from "@/components/business-development/s
 import { NewCompanyButton, NewEnquiryButton, OpenOnArrival } from "@/components/business-development/steps"
 import { bdAccess } from "@/lib/business-development/access"
 import { companyPage } from "@/lib/business-development/service"
+import { foundIn } from "@/lib/search-match"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 
@@ -52,7 +53,7 @@ async function Content({ searchParams }: Props) {
           href: `${PATH}/${c.id}`,
           title: c.name,
           sub: c.contact,
-          facts: [c.phone ?? c.email, c.industry],
+          facts: [c.phone ?? c.email, c.industry, c.phone && foundIn(str(sp.q), [["Email", c.email]])],
           status: (
             <span className="text-body-sm text-muted-foreground tabular-nums">
               {count} {count === 1 ? "enquiry" : "enquiries"}

@@ -21,8 +21,8 @@ const about = (x: { jobRole: string | null }) => x.jobRole || "No position added
 export function CandidateList(data: LeadListData<CandidateRow, CandidateSuggestions>) {
   const list = useLeadList(data, {
     type: "candidate",
-    text: (r) => [r.jobRole],
-    rowOf: (d, known) => ({ ...rowOfDetail(d, data.stages), jobRole: d.lead.jobRole, share: known?.share }),
+    text: (r) => [r.jobRole, r.email],
+    rowOf: (d, known) => ({ ...rowOfDetail(d, data.stages), jobRole: d.lead.jobRole, email: d.lead.email, share: known?.share }),
   })
   const { opened } = list
   const dropCv = data.canEdit

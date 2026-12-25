@@ -172,6 +172,7 @@ describe("R4-09 candidate name", () => {
       location: null,
       assignedTo: null,
       jobRole: null,
+      email: null,
       enquiryDate: "2026-12-22",
       stageId: 1,
       stage: "New Enquiry",

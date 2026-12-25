@@ -15,6 +15,6 @@ export const CANDIDATE_VIEW_LABEL: Record<CandidateView, string> = {
 }
 
 /** `share` = of their CVs that are with an employer, the one that needs something soonest. */
-export type CandidateRow = LeadRow & { jobRole: string | null; share?: LiveShare | null }
+export type CandidateRow = LeadRow & { jobRole: string | null; email: string | null; share?: LiveShare | null }
 
 export const candidateQuery = (get: (name: string) => string | undefined) => leadQuery(CANDIDATE_VIEWS, ["due"], get)

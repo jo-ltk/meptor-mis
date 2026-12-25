@@ -10,6 +10,7 @@ import { ENQUIRY_CLOSED, enquiryStep } from "@/lib/business-development/next-ste
 import { ENQUIRY_STATUSES } from "@/lib/business-development/rules"
 import { enquiriesPageData } from "@/lib/business-development/service"
 import { formatDate } from "@/lib/dates"
+import { foundIn } from "@/lib/search-match"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 
@@ -136,6 +137,7 @@ async function Content({ searchParams }: Props) {
                   assignee ?? "Unassigned",
                   service?.name,
                   source?.name && `From ${source.name}`,
+                  foundIn(q, [["Contact", e.contact]]),
                   e.priority !== "normal" && <span className="capitalize">{e.priority} priority</span>,
                 ],
                 status: <BdStatus status={e.status} />,

@@ -17,7 +17,7 @@ export async function candidateList(db: DbOrTx, input: LeadListInput<CandidateVi
     db,
     {
       type: "candidate",
-      columns: { jobRole: s.leads.jobRole },
+      columns: { jobRole: s.leads.jobRole, email: s.leads.email },
       categories: { active: ["open", "on_hold"], joined: ["won"], closed: ["lost"] },
       search: [s.leads.jobRole],
     },

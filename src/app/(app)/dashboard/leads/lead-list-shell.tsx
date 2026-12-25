@@ -29,6 +29,7 @@ import { formatDate } from "@/lib/dates"
 import { formatInt } from "@/lib/format"
 import { isFinished, LEAD_SORT_LABEL, LEAD_SORTS, LEAD_WORDS, UNASSIGNED, type LeadRow } from "@/lib/recruitment/lead-view"
 import type { RowStep } from "@/lib/recruitment/next-step"
+import { foundIn } from "@/lib/search-match"
 import { cn } from "@/lib/utils"
 import type { LeadListState } from "./use-lead-list"
 
@@ -336,6 +337,7 @@ export function LeadItem<R extends LeadRow, S>({
   next?: { step: RowStep; run: () => void }
 }) {
   const finished = isFinished(row.stageCategory)
+  const found = foundIn(list.query.search, [["Email", row.phone && "email" in row ? (row.email as string | null) : null], ["CRM ID", row.externalId]])
   const due = list.isDue(row)
   const plan = () => list.setQuick({ kind: "follow-up", row })
   const canPlan = canEdit && !finished
@@ -377,6 +379,7 @@ export function LeadItem<R extends LeadRow, S>({
             {row.name}
           </Button>
           <p className="truncate text-body-sm text-muted-foreground">{subtitle}</p>
+          {found && <p className="text-body-sm text-muted-foreground [overflow-wrap:anywhere]">{found}</p>}
         </div>
       </div>
 
