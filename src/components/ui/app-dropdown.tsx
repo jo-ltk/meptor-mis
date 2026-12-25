@@ -15,6 +15,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText, SelectTrigger, SelectValue } from "@ui-sdk/react/select"
 import { MENU_ITEM, POPUP } from "@/components/sdk/styles"
 import { controlClass } from "@/components/ui/control"
+import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 
 export type DropdownOption = { value: string; label: string }
@@ -85,7 +86,7 @@ function ShortDropdown({
       required={required}
       placeholder={placeholder}
       disabled={disabled}
-      onOpenChange={(open) => !open && onClose?.()}
+      {...useOpen((open) => !open && onClose?.())}
     >
       <SelectTrigger {...trigger} className={cn(controlClass, TRIGGER, className)}>
         <SelectValue className="truncate" />
@@ -155,7 +156,7 @@ export function SearchDropdown({
       name={name}
       required={required}
       disabled={disabled}
-      onOpenChange={(open) => (open ? setQuery("") : onClose?.())}
+      {...useOpen((open) => (open ? setQuery("") : onClose?.()))}
       onOpenChangeComplete={(open) => !open && button?.focus()}
     >
       <ComboboxTrigger {...trigger} ref={setButton} className={cn(controlClass, TRIGGER, className)}>

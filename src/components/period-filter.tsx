@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { useNavigationPending } from "@/components/navigation-progress"
 import { formatDate, type Range } from "@/lib/dates"
 import { PRESETS, type Preset } from "@/lib/period"
+import { useOpen } from "@/lib/use-open"
 
 const loadCalendar = () => import("@/components/ui/calendar")
 const Calendar = lazy(() => loadCalendar().then((m) => ({ default: m.Calendar })))
@@ -29,7 +30,7 @@ export function PeriodFilter({ preset, range, weekStartsOn = 1 }: { preset: Pres
   const params = useSearchParams()
   const [pending, start] = useTransition()
   useNavigationPending(pending)
-  const [open, setOpen] = useState(false)
+  const calendar = useOpen()
   const [draft, setDraft] = useState<DateRange | undefined>({ from: fromISO(range.from), to: fromISO(range.to) })
 
   function go(next: Record<string, string | null>) {
@@ -49,7 +50,7 @@ export function PeriodFilter({ preset, range, weekStartsOn = 1 }: { preset: Pres
       <Select
         value={preset}
         onValueChange={(v) => {
-          if (v === "custom") setOpen(true)
+          if (v === "custom") calendar.onOpenChange(true)
           else go({ period: v as string, from: null, to: null })
         }}
       >
@@ -64,7 +65,7 @@ export function PeriodFilter({ preset, range, weekStartsOn = 1 }: { preset: Pres
           ))}
         </SelectContent>
       </Select>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover {...calendar}>
         <PopoverTrigger
           onPointerEnter={() => void loadCalendar()}
           onFocus={() => void loadCalendar()}
@@ -88,7 +89,7 @@ export function PeriodFilter({ preset, range, weekStartsOn = 1 }: { preset: Pres
             />
           </Suspense>
           <div className="flex items-center justify-end gap-2 border-t p-3">
-            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+            <Button variant="ghost" size="sm" onClick={() => calendar.onOpenChange(false)}>
               Cancel
             </Button>
             <Button
@@ -96,7 +97,7 @@ export function PeriodFilter({ preset, range, weekStartsOn = 1 }: { preset: Pres
               disabled={!draft?.from || !draft?.to}
               onClick={() => {
                 if (!draft?.from || !draft?.to) return
-                setOpen(false)
+                calendar.onOpenChange(false)
                 go({ period: "custom", from: toISO(draft.from), to: toISO(draft.to) })
               }}
             >

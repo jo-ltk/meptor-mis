@@ -27,6 +27,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
 import { ICONS as NAV_ICONS } from "@/components/app-sidebar"
 import { FOCUS, MENU_ITEM, MENU_LABEL, POPUP, POPUP_MOTION } from "@/components/sdk/styles"
 import { buttonVariants } from "@/components/ui/button"
+import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 
 /** Info button with a tap-to-open tooltip (works on touch screens), for a metric definition. */
@@ -65,9 +66,10 @@ export function CurrencySelect({
   onChange: (v: string) => void
   label?: string
 }) {
+  const list = useOpen()
   if (options.length < 2) return null
   return (
-    <Select modal={false} value={value} onValueChange={(v) => v && onChange(v)}>
+    <Select {...list} modal={false} value={value} onValueChange={(v) => v && onChange(v)}>
       <SelectTrigger
         aria-label={label}
         className={cn(
@@ -118,10 +120,11 @@ export type QuickActionGroup = { label: string; items: QuickAction[] }
 
 /** "Go to" menu. Items are pre-filtered by role on the server; pages re-check permissions. */
 export function QuickActionsMenu({ groups }: { groups: QuickActionGroup[] }) {
+  const menu = useOpen()
   if (!groups.length) return null
   return (
     // Non-modal: an outside press closes the menu AND reaches what it was aimed at (no swallowed first click).
-    <Menu modal={false}>
+    <Menu {...menu} modal={false}>
       <MenuTrigger className={buttonVariants({ variant: "outline" })}>
         Go to
         <ChevronDownIcon aria-hidden className="size-4" />

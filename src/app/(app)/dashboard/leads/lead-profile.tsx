@@ -36,6 +36,7 @@ import { useRecordsChanged } from "@/lib/query/records-changed"
 import { isFinished, LEAD_WORDS, leadHistory, readNotes, type HistoryItem, type LeadRow, type LeadStage } from "@/lib/recruitment/lead-view"
 import { originText, stageEventText } from "@/lib/stage-history"
 import { answerOf } from "@/lib/use-action"
+import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 import { archiveLead, updateRecruitmentLead } from "../leads-actions"
 import { FollowUpText } from "./follow-up-text"
@@ -121,6 +122,7 @@ export function LeadProfile<R extends LeadRow>({
   // made from an older copy.
   const [editing, setEditing] = useState<{ detail: LeadDetail; focus: string } | null>(null)
   const [archiving, setArchiving] = useState(false)
+  const actions = useOpen()
   const unsaved = useRef(false)
   const asking = useRef(false)
   // Stable: a new function on each render reported the old "unsaved" again after the save, and closing then asked about it.
@@ -225,7 +227,7 @@ export function LeadProfile<R extends LeadRow>({
               </>
             )}
             {!lead.archived && (canArchive || extraMenu) && (
-              <Menu>
+              <Menu {...actions}>
                 <MenuTrigger
                   aria-label="More actions"
                   disabled={archiving}

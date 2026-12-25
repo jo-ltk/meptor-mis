@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover"
 import { SlidersHorizontalIcon } from "lucide-react"
 import { POPUP } from "@/components/sdk/styles"
 import { buttonVariants } from "@/components/ui/button"
+import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 import { UrlSelect } from "./url-select"
 
@@ -17,7 +18,7 @@ type Filter = Omit<React.ComponentProps<typeof UrlSelect>, "className" | "label"
 export function FilterButton({ filters }: { filters: Filter[] }) {
   const used = filters.filter((x) => x.value).length
   return (
-    <Popover>
+    <Popover {...useOpen()}>
       <PopoverTrigger className={cn(buttonVariants({ variant: "outline", size: "lg" }), used > 0 && "border-primary text-primary")}>
         <SlidersHorizontalIcon />
         Filter

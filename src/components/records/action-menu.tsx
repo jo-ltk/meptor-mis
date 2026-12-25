@@ -5,6 +5,7 @@ import { MoreHorizontalIcon, type LucideIcon } from "lucide-react"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu"
 import { MENU_ITEM, POPUP } from "@/components/sdk/styles"
 import { buttonVariants } from "@/components/ui/button"
+import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 
 /** What it says, its icon, and what it does or the page it opens. */
@@ -22,9 +23,10 @@ export function ActionMenu({
   disabled?: boolean
   className?: string
 }) {
+  const menu = useOpen()
   if (!actions.length) return null
   return (
-    <Menu>
+    <Menu {...menu}>
       <MenuTrigger aria-label={label} disabled={disabled} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), className)}>
         <MoreHorizontalIcon />
       </MenuTrigger>

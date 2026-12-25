@@ -17,6 +17,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { DayInput, MonthInput } from "@/components/form/day-input"
 import { Spinner } from "@/components/ui/spinner"
 import { INPUT, MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
+import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 
 /** Week / month navigator: previous · picker · next (pill controls; render as hero chips inside PageHero). */
@@ -70,6 +71,7 @@ export function PeriodStepper({
 
 /** The page's ONE solid action: an Export menu (Excel · CSV · Print / PDF). Viewers without export rights get Print only. */
 export function ExportButtons({ base, canExport }: { base: string; canExport: boolean }) {
+  const menu = useOpen()
   if (!canExport)
     return (
       <Button type="button" size="lg" onClick={() => window.print()}>
@@ -78,7 +80,7 @@ export function ExportButtons({ base, canExport }: { base: string; canExport: bo
       </Button>
     )
   return (
-    <Menu modal={false} onAction={(value) => value === "print" && window.print()}>
+    <Menu {...menu} modal={false} onAction={(value) => value === "print" && window.print()}>
       <MenuTrigger className={buttonVariants({ size: "lg" })}>
         <DownloadIcon aria-hidden />
         Export

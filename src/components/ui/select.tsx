@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
+import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 import { usePortalContainer } from "@/components/ui/portal-container"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
@@ -12,9 +13,10 @@ import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
  */
 function Select<Value, Multiple extends boolean | undefined = false>({
   modal = false,
+  onOpenChange,
   ...props
 }: SelectPrimitive.Root.Props<Value, Multiple>) {
-  return <SelectPrimitive.Root<Value, Multiple> modal={modal} {...props} />
+  return <SelectPrimitive.Root<Value, Multiple> modal={modal} {...useOpen(onOpenChange)} {...props} />
 }
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {

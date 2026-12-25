@@ -55,6 +55,7 @@ import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText,
 import { Textarea } from "@ui-sdk/react/textarea"
 import { Button } from "@/components/ui/button"
 import { confirmDialog } from "@/components/confirm-dialog"
+import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import { savedOnThisPage } from "@/lib/saved-message"
@@ -951,6 +952,7 @@ export function SelectField({
     requiredMessage: requiredMessage ?? `Choose ${/^[aeiou]/i.test(label) ? "an" : "a"} ${label.toLowerCase()}.`,
     validate,
   })
+  const popup = useOpen((open) => !open && f.blur())
   const known = options.map((o) => (o.value === "" ? { ...o, value: NONE } : o))
   // An optional select must be able to go back to empty once something is chosen.
   const list = !required && f.value && !known.some((o) => o.value === NONE) ? [{ value: NONE, label: emptyLabel }, ...known] : known
@@ -985,7 +987,7 @@ export function SelectField({
         items={list}
         value={f.value || null}
         onValueChange={(v) => f.change(typeof v === "string" && v !== NONE ? v : "")}
-        onOpenChange={(open) => !open && f.blur()}
+        {...popup}
       >
         <SelectTrigger
           className={cn(
@@ -1110,6 +1112,7 @@ export function DateField({
   useEffect(() => {
     accepted.current = f.value
   }, [f.value])
+  const calendar = useOpen(check)
   return (
     <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} mark={f.mark} className={className}>
       <DatePicker
@@ -1120,7 +1123,7 @@ export function DateField({
         max={max}
         value={f.value || null}
         // Picking the date it already had from the calendar also replaces refused text without a value change.
-        onOpenChange={check}
+        {...calendar}
         onValueChange={(v) => {
           accepted.current = typeof v === "string" ? v : ""
           setDraftProblem(null)

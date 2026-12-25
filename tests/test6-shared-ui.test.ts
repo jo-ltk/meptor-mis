@@ -27,15 +27,15 @@ describe("TEST6 #9 stale toasts", () => {
 
 describe("TEST6 #9 first click swallowed after a menu/select closes", () => {
   it("Base UI dropdown menus and selects are non-modal by default", () => {
-    expect(read("src/components/ui/dropdown-menu.tsx")).toContain("function DropdownMenu({ modal = false, ...props }")
+    expect(read("src/components/ui/dropdown-menu.tsx")).toContain("function DropdownMenu({ modal = false,")
     const select = read("src/components/ui/select.tsx")
     expect(select).toContain("modal = false")
     expect(select).not.toContain("const Select = SelectPrimitive.Root")
   })
 
   it("ui-sdk menus pass modal={false} (default 'pointer' consumes the outside press)", () => {
-    expect(read("src/components/dashboard/sdk.tsx")).toContain("<Menu modal={false}>")
-    expect(read("src/components/report-actions.tsx")).toContain("<Menu modal={false}")
+    expect(read("src/components/dashboard/sdk.tsx")).toContain("<Menu {...menu} modal={false}>")
+    expect(read("src/components/report-actions.tsx")).toContain("<Menu {...menu} modal={false}")
     expect(read("src/components/notifications/notification-bell.tsx")).toMatch(/<Menu\s+modal=\{false\}/)
   })
 
