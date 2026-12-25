@@ -181,11 +181,26 @@ describe("reporting-history cache", () => {
     await expectFresh(full)
   })
 
-  it("drops entries after 5 minutes and keeps at most 8", async () => {
+  it("a stored full load also serves pages that need less of it, until the data changes", async () => {
+    const less = { today: TODAY, settings, dataMode: "live", leadTypes: ["candidate"], money: false } as const
+    const full = await load(SCOPE)
+    const exec = vi.spyOn(db, "execute")
+    expect(await loadEngine(db, { ...less, cacheScope: SCOPE })).toBe(full)
+    expect(historyReads(exec)).toBe(0)
+    // A platform or a period loads other figures, and another role may see less: never from the full copy.
+    await loadEngine(db, { ...less, platform: "google", cacheScope: SCOPE })
+    await loadEngine(db, { ...less, dateRange: { from: "2026-11-01", to: "2026-11-30" }, cacheScope: SCOPE })
+    await loadEngine(db, { ...less, cacheScope: engineCacheScope(TEST_ORG_ID, "member", "viewer") })
+    expect(historyReads(exec)).toBe(3)
+    await db.update(s.leads).set({ name: "Renamed again" }).where(eq(s.leads.externalId, "C6"))
+    expect(await loadEngine(db, { ...less, cacheScope: SCOPE })).not.toBe(full)
+  })
+
+  it("drops entries after 30 minutes and keeps at most 8", async () => {
     const t0 = Date.now()
     const now = vi.spyOn(Date, "now").mockReturnValue(t0)
     await load(SCOPE)
-    now.mockReturnValue(t0 + 5 * 60_000 + 1)
+    now.mockReturnValue(t0 + 30 * 60_000 + 1)
     let exec = vi.spyOn(db, "execute")
     await load(SCOPE)
     expect(historyReads(exec)).toBe(1) // expired: read again

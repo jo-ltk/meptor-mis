@@ -87,7 +87,7 @@ const REPORT_TABLES = [
   "exchange_rates",
   "import_batches",
 ] as const
-const ENGINE_DATA_TTL_MS = 5 * 60_000
+const ENGINE_DATA_TTL_MS = 30 * 60_000
 const ENGINE_DATA_MAX = 8
 const engineData = new Map<string, { fingerprint: string; engine: MisEngine; expires: number }>()
 
@@ -117,15 +117,22 @@ export async function reportDataFingerprint(db: DbOrTx): Promise<string> {
   return String(row.fp)
 }
 
-async function cachedEngine(db: DbOrTx, variant: string | null, read: () => Promise<{ fp: string; engine: MisEngine }>): Promise<MisEngine> {
+/** `full`: the key of the unrestricted load. It holds everything a lead-type or no-money load holds, so a stored one serves those too. */
+async function cachedEngine(
+  db: DbOrTx,
+  variant: string | null,
+  full: string | null,
+  read: () => Promise<{ fp: string; engine: MisEngine }>,
+): Promise<MisEngine> {
   if (!variant || process.env.MIS_ENGINE_CACHE === "off") return (await read()).engine
   const now = Date.now()
-  const hit = engineData.get(variant)
+  const stored = full && engineData.has(full) ? full : variant
+  const hit = engineData.get(stored)
   // The fingerprint reads every row once; without a usable stored copy there is nothing to compare, and the batch brings its own.
   if (hit) {
-    engineData.delete(variant)
+    engineData.delete(stored)
     if (hit.expires > now && hit.fingerprint === (await reportDataFingerprint(db))) {
-      engineData.set(variant, hit) // most recently used last
+      engineData.set(stored, hit) // most recently used last
       if (process.env.MIS_QUERY_LOG === "1") console.log("[engine-cache] hit")
       return hit.engine
     }
@@ -190,16 +197,16 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
     weekStartDay: settings.weekStartDay,
     fyStartMonth: settings.fyStartMonth,
   }
-  const variant = opts.cacheScope
-    ? `${opts.cacheScope}\n${JSON.stringify([demoFlag, scope, types, loadMoney, opts.dateRange ?? null, today, engineSettings])}`
-    : null
+  const keyOf = (...load: unknown[]) => (opts.cacheScope ? `${opts.cacheScope}\n${JSON.stringify([demoFlag, ...load, today, engineSettings])}` : null)
+  const variant = keyOf(scope, types, loadMoney, opts.dateRange ?? null)
+  const full = scope || opts.dateRange ? null : keyOf(null, null, true, null)
   // One row per lead, not per event: everything below then goes through a seventh of the rows. Put in order by buildEngine.
   const events = sql`r_lead_stage_events AS MATERIALIZED (
       SELECT lead_id, string_agg(concat_ws(',', id, stage_id, event_source, event_date, observed_from), ';') AS list, max(event_date) AS last_date,
              count(*) FILTER (WHERE event_source = 'baseline') AS baselines
              ${opts.dateRange ? sql`, bool_or(event_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}) AS in_range` : sql``}
       FROM lead_stage_events ${ownRows()} GROUP BY lead_id)`
-  return cachedEngine(db, variant, async () => {
+  return cachedEngine(db, variant, full, async () => {
     const res = await db.execute(sql`
     WITH ${sql.join(
       // Each table is read once: every read of a table runs the RLS policy functions for each of its rows.
