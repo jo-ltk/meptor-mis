@@ -3,22 +3,24 @@ import type { Metadata } from "next"
 import { sql } from "drizzle-orm"
 import { DownloadIcon, InfoIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
-import { EmptyState, NoDataEmpty } from "@/components/empty-state"
+import { NoDataEmpty } from "@/components/empty-state"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { PageContainer } from "@/components/page-header"
+import { StepHost } from "@/components/business-development/steps"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { PeriodFilter } from "@/components/period-filter"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { clientProfile } from "@/lib/client-profile"
 import { formatRangeShort, inRange, today as todayFn } from "@/lib/dates"
 import { livePaymentSql } from "@/lib/business-development/received"
-import { isModuleEnabledFor } from "@/lib/modules/access"
+import { bdAccess } from "@/lib/business-development/access"
+import { nextFreeNumber } from "@/lib/business-development/next-step"
 import { INCOME_TYPE_LABEL, type IncomeType } from "@/lib/domain"
 import { consultantSummary, targetProgress } from "@/lib/reporting/client"
 import { formatMoney, formatPct } from "@/lib/format"
@@ -33,7 +35,7 @@ import { orgRenderContext } from "@/lib/org-render-context"
 import { getSettings } from "@/lib/settings"
 import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { paidParts } from "@/lib/income-live"
-import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income-client"
+import { IncomeCharts, IncomeTable, IncomeTabs, TargetsCard, type IncomeRow, type IncomeTab } from "./income-client"
 import { CombinedCollected, IncomeKpi, IncomeLiveProvider, WhileIncomePending } from "./income-live"
 import { TargetLiveProvider, WhileTargetsPending } from "./target-live"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
@@ -61,8 +63,9 @@ export default function IncomePage(props: Props) {
 
 async function Content({ searchParams }: Props) {
   const [user, sp] = await Promise.all([requirePage("reports:view"), searchParams])
+  const access = await bdAccess(user)
   // Same rule as the Dashboard, Weekly and Monthly MIS: with Business Development off, its payments are in no total.
-  const showBdPaid = can(user.role, "bd:view") && clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
+  const showBdPaid = can(user.role, "bd:view") && access.tabs.length > 0
   // Loaded once per read-only request although the page renders in more than one pass (see reportContext / request-memo.ts).
   // Statements on the single pooled socket: BEGIN, set_config, render bundle (settings/dataMode), engine
   // fingerprint, engine batch on a miss, one extra aggregate statement (targets/notes/users/budgets/BD
@@ -350,154 +353,21 @@ async function Content({ searchParams }: Props) {
     notes: t.notes,
   }))
 
-  return (
-    <PageContainer>
-      <PageHero
-        eyebrow={periodName}
-        title={TITLE()}
-        chips={
-          <>
-            <DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />
-            <HeroChip label="Period" value={periodLabel} />
-            {sum.currencies.length > 0 && (
-              <HeroChip label={sum.currencies.length > 1 ? "Currencies" : "Currency"} value={sum.currencies.join(" · ")} />
-            )}
-          </>
-        }
-        filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
-        action={
-          ctx.canExport && hasData ? (
-            <Button nativeButton={false} size="lg" render={<a href={`/api/exports/income?format=xlsx&section=${section}`} />}>
-              <DownloadIcon />
-              Export Excel
-            </Button>
-          ) : undefined
-        }
-      />
-      <TargetLiveProvider data={shownTargetData}>
-      <IncomeLiveProvider key={section} data={liveRows} basis={{ range: ctx.range, asOf }}>
-      {!hasData ? (
-        <>
-          {bdPaidCard}
-          {!ctx.canImport && <NoDataEmpty canImport={ctx.canImport} what="income records" />}
-          {ctx.canImport && (
-            <IncomeTable
-              data={[]}
-              canManage
-              canDelete={can(ctx.user.role, "records:archive")}
-              currencies={ctx.settings.currencies}
-              consultants={consultantUsers}
-              allowedTypes={types}
-            />
-          )}
-          {/* Targets can be set before any income exists (for example next year's plan). */}
-          {can(ctx.user.role, "targets:manage") && (
-            <TargetsCard allowedTypes={types} canManage currencies={ctx.settings.currencies} today={ctx.today} data={[]} />
-          )}
-        </>
-      ) : (
-        <>
-          <LinkTabs
-            value={section}
-            label="Income sections"
-            items={(Object.keys(SECTIONS) as (keyof typeof SECTIONS)[]).map((k) => ({
-              value: k,
-              label: SECTIONS[k].label,
-              href: tabHref(k),
-            }))}
-          />
-          <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-            {section === "hr"
-              ? "Company income for HR services: income records with their payment details, the consultant budgets, feedback and suggestions. "
-              : "Candidate and employer recruitment income: income and invoice dates, payments, targets, and the reasons and suggestions behind any shortfall. "}
-            Collected income is counted on the actual payment date. Expected, proposed and invoiced amounts are shown separately and never
-            counted as collected. Each currency is reported on its own.
-          </p>
-          {sum.byCurrency.length > 1 && (
-            <Alert variant="info">
-              <InfoIcon />
-              <AlertDescription>
-                Amounts in {sum.currencies.join(", ")} are never added together. A combined total is only shown where Settings holds a
-                verified exchange rate.
-              </AlertDescription>
-            </Alert>
-          )}
-          {sum.byCurrency.length === 0 && (
-            <EmptyState
-              title={`No ${SECTIONS[section].label} yet`}
-              description="Add an income record below, or import income from Excel."
-            />
-          )}
-          {sum.byCurrency.map((c) => (
-            <section key={c.currency} aria-label={`Income in ${c.currency}`} className="grid gap-4 *:min-w-0 xl:grid-cols-3">
-              <IncomeKpi
-                server={{ proposed: c.proposed, expected: c.expected, outstanding: c.outstanding, collected: c.collected }}
-                currency={c.currency}
-                target={c.target}
-                scope={section === "hr" ? "HR services" : "recruitment"}
-              />
-              <Card className="xl:col-span-2">
-                <CardHeader>
-                  <CardTitle>Income by type ({c.currency})</CardTitle>
-                  <CardDescription>
-                    Basis: Achieved = collected (by payment date) ÷ target for the period. Invoiced is shown separately and does not count
-                    toward achievement.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Income type</TableHead>
-                        <TableHead className="text-right">Collected</TableHead>
-                        <TableHead className="text-right">Invoiced</TableHead>
-                        <TableHead className="text-right">Target</TableHead>
-                        <TableHead className="text-right">Achieved</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {c.byType.map((t) => (
-                        <TableRow key={t.type}>
-                          <TableCell className="font-medium">{t.label}</TableCell>
-                          <TableCell className="text-right font-semibold">
-                            <WhileIncomePending fallback="…">{formatMoney(t.collected, c.currency)}</WhileIncomePending>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <WhileIncomePending fallback="…">{formatMoney(t.invoiced, c.currency)}</WhileIncomePending>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <WhileTargetsPending fallback="…">
-                              {t.target ? formatMoney(t.target, c.currency) : <span className="text-muted-foreground">Not set</span>}
-                            </WhileTargetsPending>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <WhileTargetsPending fallback="…">
-                              <WhileIncomePending fallback="…">{formatPct(t.achievement)}</WhileIncomePending>
-                            </WhileTargetsPending>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            </section>
-          ))}
-          {bdPaidCard}
-          <IncomeCharts monthly={sum.monthly} weekly={sum.weekly} currencies={sum.currencies} base={ctx.settings.baseCurrency} />
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-section-title">
-                {section === "hr" ? "Company income and payment details" : "Candidate and employer income"}
-              </CardTitle>
-              <CardDescription>Records dated, invoiced or paid in the period. Multiple payments per record are supported.</CardDescription>
-              {ctx.canImport && (
-                <CardAction>
-                  <PaymentsCard entries={openIncome} today={ctx.today} />
-                </CardAction>
-              )}
-            </CardHeader>
-            <CardContent>
+  const canSetTargets = can(ctx.user.role, "targets:manage")
+  const nextId = ctx.canImport ? nextFreeNumber(m.income.map((i) => i.externalId ?? ""), ctx.today, "INC") : ""
+  const tabs: IncomeTab[] = [
+    {
+      value: "records",
+      label: "Income records",
+      content: (
+        <Card>
+          <CardHeader>
+            <CardTitle>{section === "hr" ? "HR service income" : "Candidate and employer income"}</CardTitle>
+            <CardDescription>Dated, invoiced or paid in this period. One record can be paid in parts.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {/* Its Add button is what fills an empty workspace, so the list shows before any income exists. */}
+            {hasData || ctx.canImport ? (
               <IncomeTable
                 key={section}
                 data={rows}
@@ -506,32 +376,176 @@ async function Content({ searchParams }: Props) {
                 currencies={ctx.settings.currencies}
                 consultants={consultantUsers}
                 allowedTypes={types}
+                nextId={nextId}
+                tools={<PaymentsCard entries={openIncome} today={ctx.today} />}
               />
-            </CardContent>
-          </Card>
-          <TargetReasonsCard canManage={can(ctx.user.role, "targets:manage")} rows={progressRows} />
-          {section === "hr" && (
-            <ConsultantsCard
-              canManage={can(ctx.user.role, "targets:manage")}
-              summary={consultants}
-              budgets={shownBudgets}
-              consultants={consultantUsers}
-              currencies={ctx.settings.currencies}
-              defaultMonth={ctx.range.to.slice(0, 7)}
-            />
-          )}
+            ) : (
+              <NoDataEmpty canImport={false} what="income records" />
+            )}
+          </CardContent>
+        </Card>
+      ),
+    },
+    {
+      value: "targets",
+      label: "Targets",
+      content: (
+        <>
           <TargetsCard
             key={section}
             allowedTypes={types}
-            canManage={can(ctx.user.role, "targets:manage")}
+            canManage={canSetTargets}
             currencies={ctx.settings.currencies}
             today={ctx.today}
             data={shownTargetData}
           />
+          <TargetReasonsCard canManage={canSetTargets} rows={progressRows} />
         </>
-      )}
-      </IncomeLiveProvider>
-      </TargetLiveProvider>
+      ),
+    },
+    ...(section === "hr"
+      ? [
+          {
+            value: "consultants",
+            label: "Consultants",
+            content: (
+              <ConsultantsCard
+                canManage={canSetTargets}
+                summary={consultants}
+                budgets={shownBudgets}
+                consultants={consultantUsers}
+                currencies={ctx.settings.currencies}
+                defaultMonth={ctx.range.to.slice(0, 7)}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(hasData || bdPaidCard
+      ? [
+          {
+            value: "details",
+            label: "Charts and details",
+            content: (
+              <>
+                {sum.byCurrency.length > 1 && (
+                  <Alert variant="info">
+                    <InfoIcon />
+                    <AlertDescription>
+                      Amounts in {sum.currencies.join(", ")} are never added together. A combined total is only shown where Settings holds a
+                      verified exchange rate.
+                    </AlertDescription>
+                  </Alert>
+                )}
+                {hasData && (
+                  <IncomeCharts monthly={sum.monthly} weekly={sum.weekly} currencies={sum.currencies} base={ctx.settings.baseCurrency} />
+                )}
+                {sum.byCurrency.map((c) => (
+                  <Card key={c.currency}>
+                    <CardHeader>
+                      <CardTitle>Income by type ({c.currency})</CardTitle>
+                      <CardDescription>
+                        Achieved = collected (by payment date) ÷ target for the period. Invoiced is shown separately and does not count.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Income type</TableHead>
+                            <TableHead className="text-right">Collected</TableHead>
+                            <TableHead className="text-right">Invoiced</TableHead>
+                            <TableHead className="text-right">Target</TableHead>
+                            <TableHead className="text-right">Achieved</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {c.byType.map((t) => (
+                            <TableRow key={t.type}>
+                              <TableCell className="font-medium">{t.label}</TableCell>
+                              <TableCell className="text-right font-semibold">
+                                <WhileIncomePending fallback="…">{formatMoney(t.collected, c.currency)}</WhileIncomePending>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <WhileIncomePending fallback="…">{formatMoney(t.invoiced, c.currency)}</WhileIncomePending>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <WhileTargetsPending fallback="…">
+                                  {t.target ? formatMoney(t.target, c.currency) : <span className="text-muted-foreground">Not set</span>}
+                                </WhileTargetsPending>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <WhileTargetsPending fallback="…">
+                                  <WhileIncomePending fallback="…">{formatPct(t.achievement)}</WhileIncomePending>
+                                </WhileTargetsPending>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </CardContent>
+                  </Card>
+                ))}
+                {bdPaidCard}
+              </>
+            ),
+          },
+        ]
+      : []),
+  ]
+
+  return (
+    <PageContainer>
+      <StepHost>
+        <PageHero
+          eyebrow={access.tabs.length ? "Business Development" : periodName}
+          title={TITLE()}
+          tabs={access.tabs.map((t) => ({ ...t, active: t.href === "/dashboard/income" }))}
+          tabsLabel="Business Development"
+          chips={
+            <>
+              <DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />
+              <HeroChip label={periodLabel} value={periodName} />
+            </>
+          }
+        />
+        {/* Not in the header: there they would push the page tabs out of sight. */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <LinkTabs
+            value={section}
+            label="Income sections"
+            items={(Object.keys(SECTIONS) as (keyof typeof SECTIONS)[]).map((k) => ({ value: k, label: SECTIONS[k].label, href: tabHref(k) }))}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />
+            {ctx.canExport && hasData && (
+              <Button variant="outline" nativeButton={false} render={<a href={`/api/exports/income?format=xlsx&section=${section}`} />}>
+                <DownloadIcon />
+                Export Excel
+              </Button>
+            )}
+          </div>
+        </div>
+        <TargetLiveProvider data={shownTargetData}>
+          <IncomeLiveProvider key={section} data={liveRows} basis={{ range: ctx.range, asOf }}>
+            {sum.byCurrency.length > 0 && (
+              <div className={sum.byCurrency.length > 1 ? "grid gap-4 *:min-w-0 lg:grid-cols-2" : "grid *:min-w-0"}>
+                {sum.byCurrency.map((c) => (
+                  <section key={c.currency} aria-label={`Income in ${c.currency}`}>
+                    <IncomeKpi
+                      server={{ proposed: c.proposed, expected: c.expected, outstanding: c.outstanding, collected: c.collected }}
+                      currency={c.currency}
+                      target={c.target}
+                      scope={section === "hr" ? "HR services" : "recruitment"}
+                    />
+                  </section>
+                ))}
+              </div>
+            )}
+            <IncomeTabs key={section} items={tabs} />
+          </IncomeLiveProvider>
+        </TargetLiveProvider>
+      </StepHost>
     </PageContainer>
   )
 }

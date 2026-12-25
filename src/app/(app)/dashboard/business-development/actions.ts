@@ -1,6 +1,5 @@
 "use server"
 
-import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
 import { FIGURE_PATHS, revalidateFigures } from "@/lib/revalidate-figures"
 import { friendlyError, runAction, runCreateAction } from "@/lib/api"
@@ -19,9 +18,6 @@ const submission = (form: FormData) => ({
   submissionKey: value(form, "submissionKey"),
   submissionAttempt: value(form, "submissionAttempt"),
 })
-function fail(path: string, error: string): never {
-  redirect(`${path}${path.includes("?") ? "&" : "?"}error=${encodeURIComponent(error)}`)
-}
 
 /**
  * Saves return where to go next instead of calling redirect(): a server-side redirect draws the whole next page inside the save's own
@@ -58,30 +54,6 @@ export async function updateCompanyAction(form: FormData): Promise<BdFormResult>
   if (!result.ok) return { error: result.error }
   revalidateFigures(path, "/dashboard/companies")
   return { redirectTo: `${path}?saved=${result.data.changed ? "updated" : "unchanged"}${result.data.possibleDuplicate ? `&duplicateOf=${result.data.possibleDuplicate}` : ""}` }
-}
-
-export async function createEnquiryAction(form: FormData): Promise<BdFormResult> {
-  const companyId = value(form, "companyId"),
-    path = `/dashboard/companies/${companyId}`
-  const result = await runCreateAction(value(form, "submissionKey"), () =>
-    bd.createEnquiry({
-      companyId,
-      enquiryDate: value(form, "enquiryDate"),
-      contact: value(form, "contact"),
-      phone: value(form, "phone"),
-      email: value(form, "email"),
-      leadSourceId: value(form, "leadSourceId"),
-      serviceTypeId: value(form, "serviceTypeId"),
-      description: value(form, "description"),
-      assigneeId: value(form, "assigneeId"),
-      priority: value(form, "priority"),
-      notes: value(form, "notes"),
-      ...submission(form),
-    }),
-  )
-  if (!result.ok) return { error: result.error }
-  revalidateFigures(path, "/dashboard/enquiries")
-  return { redirectTo: `/dashboard/enquiries/${result.data.id}?saved=created` }
 }
 
 export async function updateEnquiryAction(form: FormData): Promise<BdFormResult> {
@@ -182,29 +154,20 @@ export async function createQuotationAction(
   return { redirectTo: `/dashboard/quotations/${result.data.id}?saved=created` }
 }
 
-async function decideQuotation(
-  form: FormData,
-  returnError: boolean,
-): Promise<BdFormResult> {
+export async function decideQuotationFormAction(form: FormData): Promise<BdFormResult> {
   const path = "/dashboard/quotations",
     status = value(form, "status")
   const quotationId = value(form, "quotationId"),
     back = value(form, "back") === "detail" ? `/dashboard/quotations/${quotationId}` : path
-  if (!["Sent", "Accepted", "Rejected", "Expired"].includes(status)) {
-    if (returnError) return { error: "Choose a valid quotation decision." }
-    fail(back, "Choose a valid quotation decision.")
-  }
-  const result = await runAction(() =>
-    bd.decideQuotation({ quotationId, status: status as "Sent" | "Accepted" | "Rejected" | "Expired", reason: value(form, "reason") }),
-  )
-  if (!result.ok) {
-    if (returnError) return { error: result.error }
-    fail(back, result.error)
-  }
+  if (!["Sent", "Accepted", "Rejected", "Expired"].includes(status)) return { error: "Choose a valid quotation decision." }
+  const result = await runAction(async () => {
+    // The client said yes to a quotation nobody had marked as sent: both steps, or neither.
+    if (status === "Accepted" && value(form, "draft") === "yes") await bd.decideQuotation({ quotationId, status: "Sent" })
+    return bd.decideQuotation({ quotationId, status: status as "Sent" | "Accepted" | "Rejected" | "Expired", reason: value(form, "reason") })
+  })
+  if (!result.ok) return { error: result.error }
   revalidateFigures(path, `/dashboard/quotations/${quotationId}`, "/dashboard/work")
-  const next = result.data.order ? `/dashboard/work/${result.data.order.id}?saved=created` : `${back}?saved=${status.toLowerCase()}`
-  if (returnError) return { redirectTo: next }
-  redirect(next)
+  return { redirectTo: result.data.order ? `/dashboard/work/${result.data.order.id}?saved=created` : `${back}?saved=${status.toLowerCase()}` }
 }
 
 /**
@@ -228,13 +191,6 @@ export async function quotationStatusAction(
   const result = await runAction(() => bd.quotationStatus(String(quotationId ?? "")))
   if (!result.ok) return { ok: false, error: result.error }
   return { ok: true, status: result.data?.status ?? null }
-}
-
-export async function decideQuotationAction(form: FormData): Promise<void> {
-  await decideQuotation(form, false)
-}
-export async function decideQuotationFormAction(form: FormData): Promise<BdFormResult> {
-  return decideQuotation(form, true)
 }
 
 export async function updateWorkAction(
@@ -286,16 +242,18 @@ export async function addWorkNoteAction(form: FormData): Promise<{ error?: strin
 export async function createInvoiceAction(form: FormData): Promise<BdFormResult> {
   const id = value(form, "workOrderId"),
     path = `/dashboard/work/${id}`
-  const result = await runCreateAction(value(form, "submissionKey"), () =>
-    bd.createInvoice({
+  const result = await runCreateAction(value(form, "submissionKey"), async () => {
+    // Invoicing work nobody had marked as started: both steps, or neither.
+    if (value(form, "start") === "yes") await bd.updateWorkStatus({ workOrderId: id, status: "In Progress" })
+    return bd.createInvoice({
       workOrderId: id,
       invoiceNumber: value(form, "invoiceNumber"),
       invoiceDate: value(form, "invoiceDate"),
       dueDate: value(form, "dueDate"),
       amount: value(form, "amount"),
       ...submission(form),
-    }),
-  )
+    })
+  })
   if (!result.ok) return { error: result.error }
   revalidateFigures("/dashboard/invoices", path)
   return { redirectTo: `/dashboard/invoices/${result.data.id}?saved=created` }

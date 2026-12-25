@@ -2,9 +2,9 @@ import Link from "next/link"
 import { formatInt } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-export type ViewTab = { value: string; label: string; count: number; href: string; attention?: boolean }
+export type ViewTab = { value: string; label: string; count?: number; href: string; attention?: boolean }
 
-/** The saved views of a list, as plain links with their counts. `attention` marks a count that needs action. */
+/** The saved views of a list, as plain links, with their counts where known. `attention` marks a count that needs action. */
 export function ViewTabs({ label, value, items }: { label: string; value: string; items: ViewTab[] }) {
   return (
     <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto px-1 py-1 [scrollbar-width:none]">
@@ -22,14 +22,16 @@ export function ViewTabs({ label, value, items }: { label: string; value: string
             )}
           >
             {x.label}
-            <span
-              className={cn(
-                "min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums",
-                on ? "bg-primary-foreground/20" : x.attention && x.count > 0 ? "bg-warning-soft text-warning" : "bg-muted",
-              )}
-            >
-              {formatInt(x.count)}
-            </span>
+            {x.count !== undefined && (
+              <span
+                className={cn(
+                  "min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums",
+                  on ? "bg-primary-foreground/20" : x.attention && x.count > 0 ? "bg-warning-soft text-warning" : "bg-muted",
+                )}
+              >
+                {formatInt(x.count)}
+              </span>
+            )}
           </Link>
         )
       })}

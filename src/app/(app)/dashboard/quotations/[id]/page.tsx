@@ -1,15 +1,25 @@
-import { formatDate, formatDateTime } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
-import Link from "next/link"
 import { notFound } from "next/navigation"
-import { BdArchivedNotice, BdCard, BdError, BdLink, BdPage, BdSaved, money, str, tableClass } from "@/components/business-development/shared"
-import { BdArchiveAction } from "@/components/business-development/archive-action"
-import { quotationDetail } from "@/lib/business-development/service"
-import { can } from "@/lib/permissions"
+import { DealTrack } from "@/components/business-development/deal-track"
+import {
+  BdArchivedNotice,
+  BdArchiveSection,
+  BdCard,
+  BdFacts,
+  BdLink,
+  BdPage,
+  BdSaved,
+  BdTable,
+  money,
+} from "@/components/business-development/shared"
+import { Disclosure } from "@/components/sdk/disclosure"
+import { bdAccess } from "@/lib/business-development/access"
+import { dealTrack, quotationDetail } from "@/lib/business-development/service"
+import { formatDate, formatDateTime } from "@/lib/dates"
 import { requireAreaPage } from "@/lib/session"
-import { QuotationStatus } from "../quotation-status"
-import { QuotationDecision } from "./quotation-decision"
+import { QuotationNextStep, QuotationStatus } from "../quotation-status"
+import { ClientSaidNo } from "./quotation-decision-form"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 export const metadata = { title: "Business Development · Quotation" }
@@ -26,11 +36,13 @@ const qty = (milli: number) => (milli / 1000).toLocaleString("en-IN", { maximumF
 async function Content({ params, searchParams }: Props) {
   const [{ id }, sp, user] = await Promise.all([params, searchParams, requireAreaPage("bd-quotations", "bd:view")])
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
-  const d = await quotationDetail(id)
+  const [access, d] = await Promise.all([bdAccess(user), quotationDetail(id)])
   if (!d) notFound()
   const q = d.quote,
-    open = q.status === "Draft" || q.status === "Sent",
-    manage = can(user.role, "bd:manage")
+    active = !d.archive.archivedAt,
+    decide = active && access.can.manage && (q.status === "Draft" || q.status === "Sent")
+  const track = await dealTrack(q.enquiryId)
+  const extras = d.items.some((i) => i.discountMinor || i.taxRateBp)
   return (
     <BdPage
       title={q.quoteNumber}
@@ -39,151 +51,95 @@ async function Content({ params, searchParams }: Props) {
           {d.company.name} · <QuotationStatus quotationId={q.id} status={q.status} /> · {money(q.amountMinor, q.currency)}
         </>
       }
+      access={access}
+      section="/dashboard/quotations"
+      payFrom={active ? { id: d.company.id, name: d.company.name } : null}
     >
-      <BdError message={str(sp.error) || undefined} />
       <BdSaved saved={sp.saved} />
       <BdArchivedNotice archivedAt={d.archive.archivedAt} label="quotation" />
-      <div className="flex flex-wrap gap-3">
-        <BdLink href="/dashboard/quotations">← Quotations</BdLink>
-        <BdLink href={`/dashboard/enquiries/${q.enquiryId}`}>Enquiry</BdLink>
-        <BdLink href={`/dashboard/companies/${d.company.id}`}>Company</BdLink>
-        {d.work && <BdLink href={`/dashboard/work/${d.work.id}`}>Work order {d.work.orderNumber}</BdLink>}
-      </div>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
-        <div className="grid content-start gap-4">
-          <BdCard title="Items">
-            {d.items.length ? (
-              <div className="overflow-x-auto">
-                <table className={tableClass}>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Description</th>
-                      <th className="text-right">Qty</th>
-                      <th className="text-right">Unit price</th>
-                      <th className="text-right">Discount</th>
-                      <th className="text-right">Tax</th>
-                      <th className="text-right">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.items.map((i) => (
-                      <tr key={i.id}>
-                        <td>{i.lineNo}</td>
-                        <td>{i.description}</td>
-                        <td className="text-right">{qty(i.quantityMilli)}</td>
-                        <td className="text-right">{money(i.unitPriceMinor, q.currency)}</td>
-                        <td className="text-right">{i.discountMinor ? money(i.discountMinor, q.currency) : "—"}</td>
-                        <td className="text-right">
-                          {i.taxRateBp ? `${(i.taxRateBp / 100).toLocaleString("en-IN")}% · ${money(i.taxMinor, q.currency)}` : "—"}
-                        </td>
-                        <td className="text-right font-medium">{money(i.totalMinor, q.currency)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Legacy single-amount quotation (created before itemised quotations): {q.description ?? "no description"}.
-              </p>
-            )}
-            <dl className="ml-auto mt-4 grid max-w-xs gap-1 text-sm">
-              <div className="flex justify-between">
-                <dt>Subtotal</dt>
-                <dd>{money(q.subtotalMinor, q.currency)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt>Discount</dt>
-                <dd>− {money(q.discountMinor, q.currency)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt>Tax</dt>
-                <dd>{money(q.taxMinor, q.currency)}</dd>
-              </div>
-              <div className="flex justify-between border-t pt-1 font-semibold">
-                <dt>Grand total</dt>
-                <dd>{money(q.amountMinor, q.currency)}</dd>
-              </div>
-            </dl>
-          </BdCard>
-          <BdCard title="Status history">
-            <div className="overflow-x-auto">
-              <table className={tableClass}>
-                <thead>
-                  <tr>
-                    <th>When</th>
-                    <th>From</th>
-                    <th>To</th>
-                    <th>By</th>
-                    <th>Reason</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {d.history.map(({ h, actor }) => (
-                    <tr key={h.id}>
-                      <td className="whitespace-nowrap">{formatDateTime(h.changedAt)}</td>
-                      <td>{h.fromStatus ?? "Created manually"}</td>
-                      <td>{h.toStatus}</td>
-                      <td>{actor ?? "—"}</td>
-                      <td>{h.reason ?? "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </BdCard>
-        </div>
-        <div className="grid content-start gap-4">
-          <BdCard title="Quotation">
-            <dl className="grid gap-2 text-sm">
-              <div>
-                <dt className="text-muted-foreground">Date</dt>
-                <dd>{formatDate(q.quoteDate)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Valid until</dt>
-                <dd>{formatDate(q.validUntil)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Currency</dt>
-                <dd>{q.currency}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Scope / terms</dt>
-                <dd className="whitespace-pre-wrap">{q.description ?? "—"}</dd>
-              </div>
-            </dl>
-          </BdCard>
-          {manage && open && !d.archive.archivedAt && (
-            <BdCard title="Decision">
-              <QuotationDecision id={q.id} quoteNumber={q.quoteNumber} status={q.status} />
-            </BdCard>
-          )}
-          {!open && (
+      <DealTrack track={track} here="quotation" can={access.can} step={active ? undefined : null}>
+        {decide ? <QuotationNextStep id={q.id} number={q.quoteNumber} status={q.status} can={access.can} /> : undefined}
+      </DealTrack>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+        <BdCard title="Items">
+          {d.items.length ? (
+            <BdTable
+              head={["Description", "Qty", "Unit price", ...(extras ? ["Discount", "Tax"] : []), "Total"]}
+              right={extras ? 5 : 3}
+              rows={d.items.map((i) => ({
+                id: i.id,
+                cells: [
+                  i.description,
+                  qty(i.quantityMilli),
+                  money(i.unitPriceMinor, q.currency),
+                  ...(extras
+                    ? [
+                        i.discountMinor ? money(i.discountMinor, q.currency) : "—",
+                        i.taxRateBp ? `${(i.taxRateBp / 100).toLocaleString("en-IN")}% · ${money(i.taxMinor, q.currency)}` : "—",
+                      ]
+                    : []),
+                  <span key="t" className="font-medium">
+                    {money(i.totalMinor, q.currency)}
+                  </span>,
+                ],
+              }))}
+            />
+          ) : (
             <p className="text-sm text-muted-foreground">
-              This quotation is {q.status.toLowerCase()} and can no longer change.{" "}
-              <Link className="text-primary hover:underline" href={`/dashboard/enquiries/${q.enquiryId}`}>
-                Create a new quotation
-              </Link>{" "}
-              from the enquiry if needed.
+              Legacy single-amount quotation (created before itemised quotations): {q.description ?? "no description"}.
             </p>
           )}
-        </div>
-      </div>
-      {(can(user.role, "records:archive") || d.archive.archivedAt) && (
-        <BdCard title="Archive">
-          <BdArchiveAction
-            kind="quotation"
-            id={id}
-            title={`Archive quotation ${q.quoteNumber}?`}
-            description="This archives the quotation AND its work order and that order's invoices, if any. They leave every list, total and report. Nothing is deleted — history and the audit trail are kept."
-            schemaReady={d.archive.schemaReady}
-            archivedAt={d.archive.archivedAt}
-            archiveReason={d.archive.archiveReason}
-          />
+          <dl className="mt-4 ml-auto grid max-w-xs gap-1 text-sm">
+            {extras &&
+              (
+                [
+                  ["Subtotal", money(q.subtotalMinor, q.currency)],
+                  ["Discount", `− ${money(q.discountMinor, q.currency)}`],
+                  ["Tax", money(q.taxMinor, q.currency)],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label} className="flex justify-between">
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            <div className="flex justify-between border-t pt-2 text-base font-semibold">
+              <dt>Total</dt>
+              <dd>{money(q.amountMinor, q.currency)}</dd>
+            </div>
+          </dl>
         </BdCard>
-      )}
+        <BdCard title="Details" action={decide && <ClientSaidNo id={q.id} number={q.quoteNumber} status={q.status} />}>
+          <BdFacts
+            items={[
+              ["Date", formatDate(q.quoteDate)],
+              ["Valid until", q.validUntil && formatDate(q.validUntil)],
+              ["Currency", q.currency],
+              ["Scope and terms", q.description, true],
+            ]}
+          />
+          <div className="mt-4 border-t border-border pt-3">
+            <BdLink href={`/dashboard/companies/${d.company.id}`}>Open {d.company.name}</BdLink>
+          </div>
+        </BdCard>
+      </div>
+      <Disclosure title="Status history" summary="Who changed the status, and when">
+        <BdTable
+          head={["When", "From", "To", "By", "Reason"]}
+          rows={d.history.map(({ h, actor }) => ({
+            id: h.id,
+            cells: [formatDateTime(h.changedAt), h.fromStatus ?? "Created manually", h.toStatus, actor ?? "—", h.reason ?? "—"],
+          }))}
+        />
+      </Disclosure>
+      <BdArchiveSection
+        allowed={access.archive}
+        archive={d.archive}
+        kind="quotation"
+        id={id}
+        title={`Archive quotation ${q.quoteNumber}?`}
+        description="This archives the quotation AND its work order and that order's invoices, if any. They leave every list, total and report. Nothing is deleted — history and the audit trail are kept."
+      />
     </BdPage>
   )
 }

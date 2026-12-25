@@ -34,6 +34,7 @@ import {
   invoiceCols,
   quotationCols,
   notArchived,
+  invoicedOnWork,
   archiveInfo,
   assertActive,
 } from "./shared"
@@ -230,7 +231,13 @@ async function _workPage(opts: { status?: string; page?: number; cursor?: string
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdWorkOrders.createdAt, s.bdWorkOrders.id, cur, dir, true, "timestamptz")
   const rows = await db
-    .select({ work: workOrderCols, company: companyCols, assignee: s.user.name, ck: sql<string>`${s.bdWorkOrders.createdAt}::text` })
+    .select({
+      work: workOrderCols,
+      company: companyCols,
+      assignee: s.user.name,
+      remainingMinor: sql<number>`(${s.bdWorkOrders.agreedAmountMinor} - ${invoicedOnWork(s.bdWorkOrders.id)})::float8`.mapWith(Number),
+      ck: sql<string>`${s.bdWorkOrders.createdAt}::text`,
+    })
     .from(s.bdWorkOrders)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
     .leftJoin(s.user, eq(s.user.id, s.bdWorkOrders.assigneeId))

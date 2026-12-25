@@ -2,25 +2,30 @@ import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { notFound } from "next/navigation"
+import { PencilIcon } from "lucide-react"
+import { BdList, BdStatus } from "@/components/business-development/bd-list"
+import { CompanyForm } from "@/components/business-development/company-form"
+import { PopupButton } from "@/components/business-development/popup"
 import {
   BdArchivedNotice,
+  BdArchiveSection,
   BdCard,
+  BdChanges,
   BdCursorPager,
-  BdError,
+  BdFacts,
   BdLink,
   BdPage,
   BdSaved,
-  ChangeList,
-  CreatedRow,
   str,
-  tableClass,
 } from "@/components/business-development/shared"
-import { BdArchiveAction } from "@/components/business-development/archive-action"
+import { NewEnquiryButton, StepButton } from "@/components/business-development/steps"
+import { Disclosure } from "@/components/sdk/disclosure"
+import { bdAccess } from "@/lib/business-development/access"
+import { enquiryStep } from "@/lib/business-development/next-step"
+import { companyDetailPageData } from "@/lib/business-development/service"
+import { formatDate } from "@/lib/dates"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
-import { companyDetailPageData } from "@/lib/business-development/service"
-import { formatDate, formatDateTime, today } from "@/lib/dates"
-import { CompanyForms } from "./company-forms"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 export const metadata = { title: "Business Development · Company" }
@@ -35,14 +40,22 @@ export default function CompanyPage({ params, searchParams }: Props) {
 async function Content({ params, searchParams }: Props) {
   const [{ id }, sp, user] = await Promise.all([params, searchParams, requireAreaPage("bd-companies", "bd:view")])
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
-  const pageData = await companyDetailPageData(id, str(sp.hcursor) || undefined)
+  const [access, pageData] = await Promise.all([bdAccess(user), companyDetailPageData(id, str(sp.hcursor) || undefined)])
   if (!pageData) notFound()
-  const { detail, services, sources, employees, history } = pageData
-  const manageable = can(user.role, "bd:manage"),
-    c = detail.company
+  const { detail, services, employees, history } = pageData
+  const c = detail.company,
+    active = !detail.archive.archivedAt,
+    manage = active && can(user.role, "bd:manage")
+  const newEnquiry = manage && access.tabs.some((t) => t.href === "/dashboard/enquiries")
   return (
-    <BdPage title={c.name} subtitle={`${c.industry ?? "Company"} · created ${formatDate(c.createdAt)}`}>
-      <BdError message={str(sp.error) || undefined} />
+    <BdPage
+      title={c.name}
+      subtitle={`${c.industry ?? "Company"} · created ${formatDate(c.createdAt)}`}
+      access={access}
+      section="/dashboard/companies"
+      payFrom={active ? { id, name: c.name } : null}
+      action={newEnquiry ? <NewEnquiryButton company={c} /> : undefined}
+    >
       <BdSaved saved={sp.saved} />
       <BdArchivedNotice archivedAt={detail.archive.archivedAt} label="company" />
       {str(sp.duplicateOf) && (
@@ -53,123 +66,71 @@ async function Content({ params, searchParams }: Props) {
           </Link>
         </div>
       )}
-      <div className="flex flex-wrap gap-3">
-        <BdLink href="/dashboard/companies">← Companies</BdLink>
-        <BdLink href={`/dashboard/companies/${id}/balance`}>Company balance</BdLink>
-        {can(user.role, "bd:finance") && !detail.archive.archivedAt && <BdLink href={`/dashboard/payments/new?company=${id}`}>Record payment</BdLink>}
-      </div>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
-        <div className="grid content-start gap-4">
-          <BdCard title="Company details">
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              {(
-                [
-                  ["Contact", c.contact],
-                  ["Phone", c.phone],
-                  ["Email", c.email],
-                  ["Industry", c.industry],
-                  ["Address", c.address],
-                  ["Notes", c.notes],
-                ] as const
-              ).map(([k, v]) => (
-                <div key={k}>
-                  <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="whitespace-pre-wrap">{v ?? "—"}</dd>
-                </div>
-              ))}
-            </dl>
-          </BdCard>
-          <BdCard title="Enquiries">
-            <div className="overflow-x-auto">
-              <table className={tableClass}>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Service</th>
-                    <th>Status</th>
-                    <th>Assignee</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.enquiries.map((e) => (
-                    <tr key={e.id}>
-                      <td>
-                        <Link className="text-primary hover:underline" href={`/dashboard/enquiries/${e.id}`}>
-                          {formatDate(e.enquiryDate)}
-                        </Link>
-                      </td>
-                      <td>{services.find((x) => x.id === e.serviceTypeId)?.name ?? "—"}</td>
-                      <td>{e.status}</td>
-                      <td>{employees.find((x) => x.id === e.assigneeId)?.name ?? (e.assigneeId ? "Inactive user" : "Unassigned")}</td>
-                    </tr>
-                  ))}
-                  {!detail.enquiries.length && (
-                    <tr>
-                      <td colSpan={4} className="py-6 text-center text-muted-foreground">
-                        No enquiries yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </BdCard>
-          <BdCard title="Change history">
-            <div className="overflow-x-auto">
-              <table className={tableClass}>
-                <thead>
-                  <tr>
-                    <th>When</th>
-                    <th>By</th>
-                    <th>Changes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {history.rows.map(({ h, actor }) => (
-                    <tr key={h.id}>
-                      <td className="whitespace-nowrap">{formatDateTime(h.changedAt)}</td>
-                      <td>{actor ?? "—"}</td>
-                      <td>
-                        <ChangeList changes={h.changes} />
-                      </td>
-                    </tr>
-                  ))}
-                  {!history.nextCursor && <CreatedRow at={c.createdAt} by={c.createdByName} />}
-                </tbody>
-              </table>
-            </div>
-            <BdCursorPager
-              total={history.total + 1}
-              shown={history.rows.length + (history.nextCursor ? 0 : 1)}
-              prevCursor={history.prevCursor}
-              nextCursor={history.nextCursor}
-              params={sp}
-              path={`/dashboard/companies/${id}`}
-              cursorParam="hcursor"
-            />
-          </BdCard>
-        </div>
-        <div className="grid content-start gap-4">
-          {manageable && !detail.archive.archivedAt && (
-            <BdCard title="Create enquiry">
-              <CompanyForms company={c} services={services} sources={sources} employees={employees} today={today("Asia/Kolkata")} />
-            </BdCard>
-          )}
-        </div>
-      </div>
-      {(can(user.role, "records:archive") || detail.archive.archivedAt) && (
-        <BdCard title="Archive">
-          <BdArchiveAction
-            kind="company"
-            id={id}
-            title={`Archive ${c.name}?`}
-            description="This archives the company AND everything under it: all its enquiries, quotations, work orders, invoices and payments. They leave every list, total and report. Nothing is deleted — history and the audit trail are kept."
-            schemaReady={detail.archive.schemaReady}
-            archivedAt={detail.archive.archivedAt}
-            archiveReason={detail.archive.archiveReason}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
+        <BdList
+          label="Enquiries"
+          rows={detail.enquiries.map((e) => {
+            const step = active ? enquiryStep({ id: e.id, status: e.status, company: c.name }, access.can) : null
+            return {
+              id: e.id,
+              href: `/dashboard/enquiries/${e.id}`,
+              title: e.description || services.find((x) => x.id === e.serviceTypeId)?.name || "Enquiry",
+              facts: [
+                formatDate(e.enquiryDate),
+                e.description && services.find((x) => x.id === e.serviceTypeId)?.name,
+                employees.find((x) => x.id === e.assigneeId)?.name ?? (e.assigneeId ? "Inactive user" : "Unassigned"),
+              ],
+              status: <BdStatus status={e.status} />,
+              action: step && <StepButton step={step} size="sm" variant="secondary" />,
+            }
+          })}
+          empty={{ title: "No enquiries yet", description: newEnquiry ? "Press New enquiry when they ask for something." : undefined }}
+        />
+        <BdCard
+          title="Details"
+          action={
+            manage && (
+              <PopupButton label="Edit" icon={<PencilIcon />} buttonSize="sm" title="Edit company" description={c.name}>
+                <CompanyForm company={c} />
+              </PopupButton>
+            )
+          }
+        >
+          <BdFacts
+            items={[
+              ["Contact", c.contact],
+              ["Phone", c.phone],
+              ["Email", c.email, true],
+              ["Industry", c.industry],
+              ["Address", c.address, true],
+              ["Notes", c.notes, true],
+            ]}
           />
+          <div className="mt-4 border-t border-border pt-3">
+            <BdLink href={`/dashboard/companies/${id}/balance`}>What they owe and paid</BdLink>
+          </div>
         </BdCard>
-      )}
+      </div>
+      <Disclosure title="Change history" summary="Who changed what, and when" defaultOpen={!!str(sp.hcursor)}>
+        <BdChanges rows={history.rows} created={history.nextCursor ? null : { at: c.createdAt, by: c.createdByName }} />
+        <BdCursorPager
+          total={history.total + 1}
+          shown={history.rows.length + (history.nextCursor ? 0 : 1)}
+          prevCursor={history.prevCursor}
+          nextCursor={history.nextCursor}
+          params={sp}
+          path={`/dashboard/companies/${id}`}
+          cursorParam="hcursor"
+        />
+      </Disclosure>
+      <BdArchiveSection
+        allowed={access.archive}
+        archive={detail.archive}
+        kind="company"
+        id={id}
+        title={`Archive ${c.name}?`}
+        description="This archives the company AND everything under it: all its enquiries, quotations, work orders, invoices and payments. They leave every list, total and report. Nothing is deleted — history and the audit trail are kept."
+      />
     </BdPage>
   )
 }

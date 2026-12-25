@@ -11,6 +11,7 @@ import { bdReceived } from "./received"
 import type { Range } from "@/lib/dates"
 import { bdLookupRows } from "./settings"
 import { inTurn } from "@/lib/in-turn"
+import { boardSql, type Board } from "./flow"
 
 /*
  * BD dashboard aggregate cache, same pattern as the reporting engine history cache (src/lib/reporting/load.ts):
@@ -104,6 +105,7 @@ async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermiss
     }[]
     services: Lookup[]
     sources: Lookup[]
+    board: Board
   }
   const res = await db.execute(sql`
     SELECT
@@ -155,9 +157,10 @@ async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermiss
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, organisation_id AS "organisationId", name, active, sort_order AS "sortOrder"
         FROM bd_lead_sources ORDER BY sort_order
-      ) t) AS sources
+      ) t) AS sources,
+      ${boardSql(me)} AS board
   `)
-  const { enquiries, work, followups, quotes, invoices, allocations, services, sources } = (
+  const { enquiries, work, followups, quotes, invoices, allocations, services, sources, board } = (
     Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]
   ) as Batch
   const todayDate = isoToday()
@@ -240,6 +243,7 @@ async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermiss
     .slice(0, 8)
   return {
     today: todayDate,
+    board,
     counts: {
       new: enquiries.filter((x) => x.status === "New").length,
       interested: enquiries.filter((x) => x.status === "Interested").length,

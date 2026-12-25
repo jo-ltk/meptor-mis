@@ -1,24 +1,13 @@
-import { formatDate } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
-import { AppDropdown } from "@/components/ui/app-dropdown"
-import Link from "next/link"
-import {
-  BdCard,
-  BdError,
-  BdPage,
-  BdCursorPager,
-  BdSaved,
-  buttonClass,
-  money,
-  str,
-  tableClass,
-  BdAddAction,
-} from "@/components/business-development/shared"
+import { BdList, BdStatus, statusTabs } from "@/components/business-development/bd-list"
+import { BdAddAction, BdCursorPager, BdPage, BdSaved, money, str } from "@/components/business-development/shared"
+import { StepButton } from "@/components/business-development/steps"
+import { bdAccess } from "@/lib/business-development/access"
+import { invoiceStep } from "@/lib/business-development/next-step"
 import { invoicePage } from "@/lib/business-development/service"
+import { formatDate } from "@/lib/dates"
 import { requireAreaPage } from "@/lib/session"
-import { can } from "@/lib/permissions"
-import { isPartEnabledFor } from "@/lib/modules/access"
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> }
 export const metadata = { title: "Business Development · Invoices" }
@@ -30,148 +19,60 @@ export default function InvoicesPage({ searchParams }: Props) {
   )
 }
 
+const PATH = "/dashboard/invoices"
 const STATUSES = ["Unpaid", "Outstanding", "Overdue", "Partially paid", "Paid"]
 
 async function Content({ searchParams }: Props) {
   const [sp, user] = await Promise.all([searchParams, requireAreaPage("bd-invoices", "bd:view")])
   const status = STATUSES.includes(str(sp.status)) ? str(sp.status) : ""
-  const [result, partEnabled] = await Promise.all([
-    invoicePage({ status: status || undefined, cursor: str(sp.cursor) || undefined }),
-    can(user.role, "bd:finance") ? isPartEnabledFor(user, "bd-work-orders") : Promise.resolve(false),
-  ])
-  const canAdd = can(user.role, "bd:finance") && partEnabled
+  const [access, result] = await Promise.all([bdAccess(user), invoicePage({ status: status || undefined, cursor: str(sp.cursor) || undefined })])
+  const canAdd = access.can.finance && access.tabs.some((t) => t.href === "/dashboard/work")
   return (
     <BdPage
       title="Invoices"
-      subtitle="Balances are calculated from payment allocations"
+      subtitle="What clients owe you"
+      access={access}
+      section={PATH}
       action={canAdd ? <BdAddAction href="/dashboard/work?intent=invoice">New invoice</BdAddAction> : undefined}
     >
-      <BdError message={str(sp.error) || undefined} />
       <BdSaved saved={sp.saved} />
-      <div className="-mx-4 flex items-center gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>a]:shrink-0 [&>a]:whitespace-nowrap">
-        {can(user.role, "bd:finance") && (
-          <Link className={buttonClass} href="/dashboard/payments/new">
-            Record payment
-          </Link>
-        )}
-        {user.role !== "employee" && (
-          <Link className="self-center text-primary hover:underline" href="/dashboard/payments">
-            Payments register
-          </Link>
-        )}
-        <Link className="self-center text-primary hover:underline" href="/dashboard/work">
-          Work orders
-        </Link>
-      </div>
-      <BdCard title="Invoice register">
-        <form className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap" method="get">
-          <AppDropdown
-            className="max-w-xs"
-            name="status"
-            aria-label="Status"
-            defaultValue={status}
-            options={[{ value: "", label: "All invoices" }, ...STATUSES.map((x) => ({ value: x, label: x }))]}
-          />
-          <button className={buttonClass}>Filter</button>
-        </form>
-        <ul className="divide-y divide-border sm:hidden" aria-label="Invoices">
-          {result.rows.map((x) => (
-            <li key={x.invoice.id} className="py-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <Link className="font-medium text-primary" href={`/dashboard/invoices/${x.invoice.id}`}>
-                    {x.invoice.invoiceNumber}
-                  </Link>
-                  <Link className="line-clamp-2 text-sm" href={`/dashboard/companies/${x.company.id}`}>
-                    {x.company.name}
-                  </Link>
-                </div>
-                <span
-                  className={
-                    x.status === "Overdue"
-                      ? "shrink-0 rounded-full bg-destructive-soft px-2.5 py-1 text-xs font-medium text-destructive"
-                      : "shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground"
-                  }
-                >
-                  {x.status}
-                </span>
-              </div>
-              <div className="mt-2 flex items-baseline justify-between gap-3">
-                <span className="text-xs text-muted-foreground">Outstanding</span>
-                <span className="font-semibold tabular-nums">{money(x.outstandingMinor, x.invoice.currency)}</span>
-              </div>
-              <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                Total {money(x.invoice.amountMinor, x.invoice.currency)} · Paid {money(x.allocatedMinor, x.invoice.currency)}
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                <span className="whitespace-nowrap">{formatDate(x.invoice.invoiceDate)}</span>
-                {x.invoice.dueDate && (
-                  <>
-                    {" "}
-                    · due <span className="whitespace-nowrap">{formatDate(x.invoice.dueDate)}</span>
-                  </>
-                )}
-              </p>
-            </li>
-          ))}
-          {!result.rows.length && (
-            <li className="py-8 text-center text-muted-foreground">{status ? "No invoices with this status." : "No invoices yet. Open a work order to create one."}</li>
-          )}
-        </ul>
-        <div className="hidden overflow-x-auto sm:block">
-          <table className={tableClass}>
-            <thead>
-              <tr>
-                <th>Invoice</th>
-                <th>Company</th>
-                <th>Invoice date</th>
-                <th>Due</th>
-                <th>Total</th>
-                <th>Allocated</th>
-                <th>Outstanding</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.rows.map((x) => (
-                <tr key={x.invoice.id}>
-                  <td>
-                    <Link className="text-primary hover:underline" href={`/dashboard/invoices/${x.invoice.id}`}>
-                      {x.invoice.invoiceNumber}
-                    </Link>
-                  </td>
-                  <td>
-                    <Link className="text-primary hover:underline" href={`/dashboard/companies/${x.company.id}`}>
-                      {x.company.name}
-                    </Link>
-                  </td>
-                  <td>{formatDate(x.invoice.invoiceDate)}</td>
-                  <td>{formatDate(x.invoice.dueDate)}</td>
-                  <td>{money(x.invoice.amountMinor, x.invoice.currency)}</td>
-                  <td>{money(x.allocatedMinor, x.invoice.currency)}</td>
-                  <td className="font-semibold">{money(x.outstandingMinor, x.invoice.currency)}</td>
-                  <td className={x.status === "Overdue" ? "font-medium text-destructive" : ""}>{x.status}</td>
-                </tr>
-              ))}
-              {!result.rows.length && (
-                <tr>
-                  <td colSpan={8} className="py-8 text-center text-muted-foreground">
-                    {status ? "No invoices with this status." : "No invoices yet. Open a work order to create one."}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+      <BdList
+        label="Invoices"
+        tabs={{ value: status, items: statusTabs(PATH, STATUSES) }}
+        rows={result.rows.map(({ invoice: i, company, status, allocatedMinor, outstandingMinor }) => {
+          const step = invoiceStep({ id: i.id, companyId: company.id, number: i.invoiceNumber, outstandingMinor }, access.can)
+          return {
+            id: i.id,
+            href: `${PATH}/${i.id}`,
+            title: company.name,
+            sub: i.invoiceNumber,
+            facts: [formatDate(i.invoiceDate), i.dueDate && outstandingMinor > 0 && `Pay by ${formatDate(i.dueDate)}`],
+            status: <BdStatus status={status} />,
+            amount: money(outstandingMinor > 0 ? outstandingMinor : i.amountMinor, i.currency),
+            amountNote:
+              outstandingMinor <= 0
+                ? "Received"
+                : allocatedMinor > 0
+                  ? `${money(allocatedMinor, i.currency)} of ${money(i.amountMinor, i.currency)} paid`
+                  : "To collect",
+            action: step && <StepButton step={step} size="sm" variant="secondary" />,
+          }
+        })}
+        empty={
+          status || str(sp.cursor)
+            ? { title: "No invoices here", description: "No invoices with this status." }
+            : { title: "No invoices yet", description: "Finish a job under Work, and its invoice is filled in for you." }
+        }
+      >
         <BdCursorPager
           total={result.total}
           shown={result.rows.length}
           prevCursor={result.prevCursor}
           nextCursor={result.nextCursor}
           params={sp}
-          path="/dashboard/invoices"
+          path={PATH}
         />
-      </BdCard>
+      </BdList>
     </BdPage>
   )
 }

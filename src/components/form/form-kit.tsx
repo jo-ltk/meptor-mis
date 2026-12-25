@@ -49,6 +49,7 @@ import {
 } from "@ui-sdk/react/date-picker"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
+import { Radio, RadioGroup } from "@ui-sdk/react/radio"
 import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText, SelectTrigger, SelectValue } from "@ui-sdk/react/select"
 import { Textarea } from "@ui-sdk/react/textarea"
 import { Button } from "@/components/ui/button"
@@ -156,6 +157,14 @@ type FormCtx = {
 
 const Ctx = createContext<FormCtx | null>(null)
 
+/** The popup a form is in. It asks before unsaved typing is lost, and may finish a save itself instead of the form opening a page. */
+export type FormHost = {
+  onDirty: (dirty: boolean) => void
+  /** True: the popup has closed and shown the result. */
+  onSaved: (redirectTo: string | null) => boolean
+}
+export const FormHostContext = createContext<FormHost | null>(null)
+
 /** The current value of another field in the same form (for hints that follow a choice). */
 export function useFormValue(name: string): string | undefined {
   const { store } = useFormCtx()
@@ -219,6 +228,7 @@ export function ValidatedForm({
   onDirtyChange?: (dirty: boolean) => void
 }) {
   const router = useRouter()
+  const host = useContext(FormHostContext)
   const recordsChanged = useRecordsChanged(["notifications"])
   const formRef = useRef<HTMLFormElement>(null)
   const checks = useRef(new Map<string, () => string | null>())
@@ -314,7 +324,10 @@ export function ValidatedForm({
     return () => window.removeEventListener("beforeunload", warn)
   }, [dirty])
   // For a form in a popup: its owner asks before closing it with unsaved changes.
-  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange])
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    host?.onDirty(dirty)
+  }, [dirty, onDirtyChange, host])
   // A validation alert belongs to this page only: if the form stays mounted across a navigation (router
   // cache / sheet), the old alert must not follow staff onto the next page.
   const pathname = usePathname()
@@ -453,6 +466,7 @@ export function ValidatedForm({
         return
       }
       const succeeded = !result?.error && !result?.fields
+      if (succeeded && alive() && host?.onSaved(result?.redirectTo ?? null)) return markClean()
       if (succeeded) savedAndOpening(result?.redirectTo ?? null)
       if (!alive()) return
       // A successful save clears the submitted flag and any field errors: the allocate-payment
@@ -962,6 +976,37 @@ export function SelectField({
           ))}
         </SelectContent>
       </Select>
+    </FieldShell>
+  )
+}
+
+/** A few choices as chips: one press instead of opening a list. */
+export function ChoiceField({
+  name,
+  label,
+  required,
+  requiredMessage,
+  options,
+  defaultValue = "",
+  className,
+}: FieldRules & { name: string; options: Option[]; defaultValue?: string; className?: string }) {
+  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage })
+  return (
+    <FieldShell name={name} label={label} required={required} error={f.error} className={className}>
+      <RadioGroup name={name} value={f.value || null} onValueChange={(v) => f.change(String(v ?? ""))} className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className={cn(
+              "flex min-h-11 cursor-pointer items-center rounded-full border px-4 text-sm transition-colors select-none has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background sm:min-h-9",
+              o.value === f.value ? "border-primary bg-primary font-medium text-primary-foreground" : "border-input bg-card hover:bg-accent",
+            )}
+          >
+            <Radio value={o.value} className="sr-only" />
+            {o.label}
+          </label>
+        ))}
+      </RadioGroup>
     </FieldShell>
   )
 }

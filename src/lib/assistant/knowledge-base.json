@@ -324,7 +324,7 @@
         "How can I add a contact person?",
         "Where do I add a customer?"
       ],
-      "answer": "**To add a company (Administrator or MIS Manager):**\n\n1. Open **Business Development → Companies**.\n2. In the **Add company** card, enter the **Company name** (required) and optionally **Industry**, **Contact person**, **Phone**, **Email**, **Address** and **Notes**.\n3. Click **Create company**.\n\nIf the phone or email matches an existing company you'll see a **Possible duplicate** warning with a link to review it.\n\nThere is no separate contacts list – the contact person, phone and email are stored on the company (and can be changed per enquiry). Companies cannot be edited or deleted later, so check the details first.",
+      "answer": "**To add a company (Administrator or MIS Manager):**\n\n1. Open **Business Development → Companies** and click **New company**.\n2. Type the **Company name**. Everything else is optional; **More details** has email, industry, address and notes.\n3. Click **Save company**.\n\nYou often don't need this: a new company is added by itself when you save a **New enquiry** with its name.\n\nIf the phone or email matches an existing company you'll see a **Possible duplicate** warning with a link to review it. To change a company later, open it and click **Edit**.",
       "links": [{ "label": "Companies", "href": "/dashboard/companies" }],
       "permission": "bd:manage"
     },
@@ -338,7 +338,7 @@
         "How to add a new enquiry for a company?",
         "How can I assign an enquiry to an employee?"
       ],
-      "answer": "**To create an enquiry (Administrator or MIS Manager):**\n\n1. Open **Business Development → Companies** and click the company (add it first if needed).\n2. In the **Create enquiry** card fill in **Enquiry date** and **Description** (both required), and check **Contact**, **Phone** and **Email** (pre-filled from the company).\n3. Choose the **Lead source**, **Service type**, **Assignee** (or Unassigned) and **Priority**.\n4. Click **Create enquiry**. It starts with status **New** and opens the enquiry page.\n\nEmployees only see the enquiries assigned to them.",
+      "answer": "**To add an enquiry (Administrator or MIS Manager):**\n\n1. Click **New enquiry** (on the Business Development board, on Enquiries, or in the **+ New** menu).\n2. Got a WhatsApp message or an email? **Paste it** in the box at the top and the form fills itself. Or type the **Company** and **What do they need?**\n3. Click **Save enquiry**. A new company is added for you.\n\n**More details** has the contact, source, service, priority and who will handle it. Employees only see the enquiries assigned to them.",
       "links": [
         { "label": "Companies", "href": "/dashboard/companies" },
         { "label": "Enquiries", "href": "/dashboard/enquiries" }
@@ -366,7 +366,7 @@
         "How do I complete a follow-up task?",
         "How to log a call with a client?"
       ],
-      "answer": "**To record a follow-up (Administrator, or the Employee assigned to the enquiry):**\n\n1. Open **Business Development → Enquiries** and click the enquiry.\n2. In **Record follow-up**, enter the **Actual date** (required) and the **Outcome** (No Response, Connected, Callback Requested, Interested, Not Interested or Other).\n3. To create a reminder, fill in both **Next action** and **Schedule next action** (a date). Callback Requested needs a next action.\n4. Click **Save follow-up**.\n\nTo close a scheduled task, pick its outcome under **Scheduled next actions** and click **Complete follow-up**.\n\n**Status changes:** Interested → Interested; Not Interested → closed; the 3rd No Response → Closed - No Response; anything else → Follow-up Required. MIS Managers cannot record follow-ups.",
+      "answer": "**To record a call (Administrator, MIS Manager, or the Employee assigned to the enquiry):**\n\n1. Open **Business Development → Enquiries**. **Call today** shows who to call now.\n2. Click **Log call** and choose **What happened?**\n3. To be reminded, fill in **Call again on** and **What to do then**. Callback Requested needs what to do.\n4. Click **Save call**.\n\n**Status changes:** Interested → Interested; Not Interested → closed; the 3rd No Response → Closed - No Response; anything else → Follow-up Required.",
       "links": [{ "label": "Enquiries", "href": "/dashboard/enquiries" }],
       "permission": "bd:assigned:write"
     },
@@ -376,7 +376,7 @@
       "category": "Business Development",
       "keywords": ["create quotation", "new quotation", "add quote", "send quote", "quotation", "price quote", "proposal"],
       "questions": ["How do I create a quotation?", "How to make a quote for an enquiry?", "How can I prepare a proposal?"],
-      "answer": "**To create a quotation (Administrator or MIS Manager):**\n\n1. Open the enquiry (**Business Development → Enquiries** → click it).\n2. In **Create quotation**, enter the **Quote date** and **Amount** (both required), and optionally **Valid until**, **Service**, **Description** and **Currency**.\n3. Click **Save draft quotation**.\n\nIt is saved as a **Draft** with a number like QT-2026-XXXXXXXX, the enquiry becomes **Quoted**, and you are taken to **Quotations**. Quotations cannot be edited afterwards. Closed enquiries cannot be quoted.",
+      "answer": "**To create a quotation (Administrator or MIS Manager):**\n\n1. Click **Make quotation** on the enquiry, or drag its card on the board to **Waiting for yes**.\n2. The item is filled in from the enquiry. Type the **Unit price**, and add items, discount or tax if you need them.\n3. Click **Save quotation**.\n\nIt is saved as a **Draft** with its own number and the enquiry becomes **Quoted**. The items cannot be edited afterwards. Closed enquiries cannot be quoted.",
       "links": [
         { "label": "Enquiries", "href": "/dashboard/enquiries" },
         { "label": "Quotations", "href": "/dashboard/quotations" }
@@ -402,7 +402,7 @@
         "How do I create a work order?",
         "What happens when a quotation is accepted?"
       ],
-      "answer": "**On Business Development → Quotations** (Administrator or MIS Manager):\n\n1. For a **Draft**, click **Sent** (or **Rejected**) and confirm.\n2. For a **Sent** quotation, click **Accepted**, **Rejected** or **Expired** and confirm.\n\nA quotation must be sent before it can be accepted.\n\n**When you click Accepted** a **work order** is created automatically (WO-…, status Not Started, same assignee as the enquiry) and the enquiry becomes **Work Confirmed**. Work orders cannot be created any other way.",
+      "answer": "**Each quotation shows its next button** (Administrator or MIS Manager):\n\n1. After you sent it to the client, click **Mark as sent**. The app does not email it.\n2. When the client agrees, click **Client said yes**.\n3. If not, open the quotation, click **Client said no** and choose what happened.\n\n**Client said yes** makes the **work order** by itself (status Not Started, same person as the enquiry) and the enquiry becomes **Work Confirmed**. Work orders cannot be created any other way.",
       "links": [
         { "label": "Quotations", "href": "/dashboard/quotations" },
         { "label": "Work orders", "href": "/dashboard/work" }
@@ -423,7 +423,7 @@
         "work register"
       ],
       "questions": ["How do I mark work as completed?", "How to change a work order status?", "How do I put a job on hold?"],
-      "answer": "**To update status (Administrator, or the Employee assigned to the work):**\n\n1. Open **Business Development → Work orders** and click the order.\n2. In **Set status** choose Not Started, In Progress, On Hold, Completed or Cancelled.\n3. For Completed, enter the **Actual end date** (blank means today).\n4. Click **Save status** and confirm.\n\n**Completed** and **Cancelled** are final – the status can't be changed afterwards. Status changes are kept in the audit log.",
+      "answer": "**To move work along (Administrator, MIS Manager, or the Employee assigned to the work):**\n\n1. Open **Business Development → Work orders**.\n2. Click **Start work**, and later **Work is done**. If you handle invoices, the invoice opens next, already filled in.\n\nFor On Hold or Cancelled, open the work order and click **Change status**.\n\n**Completed** and **Cancelled** are final – the status can't be changed afterwards. Status changes are kept in the audit log.",
       "links": [{ "label": "Work orders", "href": "/dashboard/work" }],
       "permission": "bd:assigned:write"
     },
@@ -433,7 +433,7 @@
       "category": "Business Development",
       "keywords": ["create invoice", "issue invoice", "raise invoice", "new invoice", "bill client", "invoice"],
       "questions": ["How do I create an invoice?", "How to raise an invoice for a work order?", "How can I bill a client?"],
-      "answer": "**To issue an invoice (Administrator or MIS Manager):**\n\n1. Open **Business Development → Work orders** and click the work order (it must be started – not Not Started or Cancelled).\n2. In the invoice section enter **Invoice number** and **Invoice date** (required), and optionally **Due date** and **Amount** (blank = the full agreed amount).\n3. Click **Issue invoice**. It uses the work order's currency and opens **Invoices**.\n\nInvoices cannot be edited or cancelled afterwards, so check the number and amount.",
+      "answer": "**To make an invoice (Administrator or MIS Manager):**\n\n1. Click **Work is done** on the work order and the invoice opens by itself. Or click **Create invoice** on work that is finished, or drag its card on the board to **To collect**.\n2. Amount, number, date and pay-by date are filled in. Change them if you need to; a smaller amount leaves the rest to invoice later.\n3. Click **Create invoice**. On its page you can download the PDF.\n\nAn invoice can be corrected with **Edit** until money is received for it.",
       "links": [
         { "label": "Work orders", "href": "/dashboard/work" },
         { "label": "Invoices", "href": "/dashboard/invoices" }
@@ -450,7 +450,7 @@
         "How to enter a payment received from a client?",
         "How can I allocate a payment to an invoice?"
       ],
-      "answer": "**To record a payment (Administrator or MIS Manager):**\n\n1. Click **Record payment** (on Invoices, a company page or the company balance).\n2. Fill in **Company**, **Payment received date** and **Amount** (required), plus **Currency**, **Method** (bank transfer, UPI, cheque…), **Reference** (unique per company) and **Notes**.\n3. Optionally, under **Allocate to invoices**, pick up to 4 invoices and an **Allocation amount** for each.\n4. Click **Record payment**.\n\n**Rules:** allocations must be the same company and currency, and cannot exceed the payment or the invoice balance. Anything not allocated is kept as an **Unapplied payment** (it can't be allocated later – reverse it and record it again if needed).",
+      "answer": "**To record a payment (Administrator or MIS Manager):**\n\n1. Click **Record payment**. It is at the top of every Business Development page and on every unpaid invoice.\n2. Got a bank SMS or UPI message? **Paste it** and the form fills itself. Or choose **Who paid?** and check the **Amount received**.\n3. **Where this money goes** puts the money on the invoice you chose, then on the oldest ones. Click **Change** to split it yourself.\n4. Click **Record payment**.\n\n**Rules:** the invoice must be of the same company and currency. Money left over is kept as an advance; put it on an invoice later with **Put on invoice** on the **Payments** page.",
       "links": [
         { "label": "Record payment", "href": "/dashboard/payments/new" },
         { "label": "Invoices", "href": "/dashboard/invoices" }
@@ -463,7 +463,7 @@
       "category": "Business Development",
       "keywords": ["reverse payment", "wrong payment", "correct payment", "delete payment", "undo payment", "refund"],
       "questions": ["How do I delete a wrong payment?", "How to reverse a payment?", "I entered the wrong payment amount"],
-      "answer": "Payments are never deleted; you **reverse** them:\n\n1. Open **Business Development → Invoices**.\n2. In **Unapplied payments**, find the payment and type a **Correction reason**.\n3. Click **Reverse** and confirm.\n4. Record the payment again correctly with **Record payment**.\n\nOnly Administrators and MIS Managers can do this. Every reversal is kept in the audit log.",
+      "answer": "Payments are never deleted; you **reverse** them:\n\n1. Open **Business Development → Payments** and find the payment.\n2. Click **Correct**, type **What went wrong?** and click **Reverse payment**.\n3. Record the payment again with **Record payment**.\n\nOnly Administrators and MIS Managers can do this. Every reversal is kept in the audit log.",
       "links": [{ "label": "Invoices", "href": "/dashboard/invoices" }],
       "permission": "bd:finance"
     },
@@ -477,7 +477,7 @@
         "Where is the outstanding balance?",
         "How to check pending payments for a client?"
       ],
-      "answer": "1. Open **Business Development → Companies** and click the company.\n2. Click **Company balance**.\n\nYou'll see **Invoiced**, **Collected** and **Outstanding** per currency, the **Invoice balances** table and any **Unapplied payments**. For all companies at once, see **Invoices** (Outstanding column) or the **Finance by currency** card on the **BD dashboard**.",
+      "answer": "1. Open **Business Development → Companies** and click the company.\n2. Click **What they owe and paid**.\n\nYou'll see what was invoiced, paid and is still to pay per currency, with every invoice and payment. For all companies at once, see **Invoices**, or the **To collect** column of the **BD dashboard**.",
       "links": [
         { "label": "Companies", "href": "/dashboard/companies" },
         { "label": "Invoices", "href": "/dashboard/invoices" }
@@ -489,7 +489,7 @@
       "category": "Business Development",
       "keywords": ["reopen enquiry", "closed enquiry", "not interested", "closed no response", "restart enquiry"],
       "questions": ["How do I reopen an enquiry?", "Can I reopen a closed enquiry?", "Client is interested again, what do I do?"],
-      "answer": "Only an **Administrator** can reopen enquiries that are **Closed - No Response** or **Not Interested**:\n\n1. Open the enquiry.\n2. In **Reopen enquiry**, type the **Reason** (required).\n3. Click **Reopen with audit**.\n\nThe enquiry goes back to **Follow-up Required** and the reason is saved in the audit log.",
+      "answer": "Only an **Administrator** can reopen enquiries that are **Closed - No Response** or **Not Interested**:\n\n1. Open the enquiry and click **Reopen**.\n2. Type **Why?** and click **Reopen enquiry**.\n\nThe enquiry goes back to **Follow-up Required** and the reason is saved in the audit log.",
       "links": [{ "label": "Enquiries", "href": "/dashboard/enquiries" }],
       "permission": "bd:reopen"
     },
@@ -499,7 +499,7 @@
       "category": "Business Development",
       "keywords": ["bd settings", "service type", "add service type", "bd lead source", "add bd source"],
       "questions": ["How do I add a service type?", "How to add a new BD lead source?", "Where are BD settings?"],
-      "answer": "**Administrator only:**\n\n1. Open **Business Development → BD dashboard** and click **Open BD settings**.\n2. Under **Service types** or **Lead sources**, type the new name and click **Add**.\n\nEntries cannot be renamed or deactivated from the screen yet. (Recruitment lead sources and stages are separate – they're in **Administration → Settings**.)",
+      "answer": "**Administrator only:**\n\n1. Open **Business Development → BD dashboard**, open **Figures** and click **Lead sources and service types**.\n2. Under **Service types** or **Lead sources**, type the new name and click **Add**.\n\nEntries cannot be renamed or deactivated from the screen yet. (Recruitment lead sources and stages are separate – they're in **Administration → Settings**.)",
       "links": [{ "label": "BD settings", "href": "/dashboard/business-development/settings" }],
       "permission": "bd:settings"
     },
@@ -519,7 +519,7 @@
         "what is quotation"
       ],
       "questions": ["How does business development work?", "What is a work order?", "Explain the BD process", "What is the BD dashboard?"],
-      "answer": "Business Development follows one path:\n\n1. **Company** – the client (Companies → Add company).\n2. **Enquiry** – a requirement from that company, with an assignee.\n3. **Follow-ups** – calls and next actions recorded on the enquiry.\n4. **Quotation** – the price offered: Draft → Sent → Accepted / Rejected / Expired.\n5. **Work order** – created automatically when a quotation is accepted; tracks the delivery: Not Started → In Progress → Completed.\n6. **Invoice** – issued from the work order.\n7. **Payment** – recorded and allocated to invoices; the remainder is outstanding.\n\nThe **BD dashboard** shows enquiry counts, follow-ups due, quotes, work and money by currency.",
+      "answer": "Business Development follows one path, and every record shows the **next step** as one button:\n\n1. **Enquiry** – somebody asks for something. Its company is added by itself.\n2. **Quotation** – the price: Draft → Sent → Accepted / Rejected / Expired.\n3. **Work order** – made by itself when the client says yes: Not Started → In Progress → Completed.\n4. **Invoice** – opens filled in when the work is done.\n5. **Payment** – put on the invoices; the remainder is still to collect.\n\nThe **BD dashboard** is a board with four columns: **To quote**, **Waiting for yes**, **Doing the work** and **To collect**. Click the button on a card, or drag the card to the next column. **Figures** below the board has the counts, charts and money by currency.",
       "links": [{ "label": "BD dashboard", "href": "/dashboard/business-development" }]
     },
     {
@@ -533,7 +533,7 @@
         "How can I change the target?",
         "How to delete a target?"
       ],
-      "answer": "**Administrator or MIS Manager:**\n\n1. Open **Finance → Income and targets**.\n2. In the **Targets** card click **Set target**.\n3. Choose the **Period** (Month, Quarter or Financial year) and **Any date in the period**.\n4. Choose the **Income type** (Candidate recruitment, Employer recruitment, Other HR services or All income) and **Currency**.\n5. Enter the **Target amount** and click **Save target**.\n\nA target for the same period, type and currency is replaced. To remove one, click its trash icon → **Delete target**.\n\nIf the page is still empty (no income yet), import the first targets with **Data → Excel imports → Targets**.",
+      "answer": "**Administrator or MIS Manager:**\n\n1. Open **Finance → Income and targets** and the **Targets** tab.\n2. Click **Set target**.\n3. Type the **Target amount** and choose the **Income type**, then month, quarter or financial year and any date in it.\n4. Click **Save target**.\n\nA target for the same period, type and currency is replaced. To remove one, click its trash icon → **Delete target**. You can also import targets with **Data → Excel imports → Targets**.",
       "links": [{ "label": "Income and targets", "href": "/dashboard/income" }],
       "permission": "targets:manage"
     },
@@ -543,7 +543,7 @@
       "category": "Finance",
       "keywords": ["income", "add income", "income records", "collected income", "invoiced income", "income page", "revenue"],
       "questions": ["How do I add income?", "Where can I see income?", "How to record recruitment income?"],
-      "answer": "Recruitment income is shown on **Finance → Income and targets**: totals per currency, income by type, income versus target, weekly collections and the **Income records** table (search and filter by status or income type).\n\n**To add income:** use **Add income record** on that page, or import many at once with **Data → Excel imports → Income & Payments**. Required columns: Record ID, Income date, Income type, Status, Amount and Currency.\n\nThe collected income there is recruitment income only. Business Development payments are a separate ledger: the same page lists them in their own table, with a combined total per currency. To get figures, just ask me, e.g. \"Show this month's collected income\".",
+      "answer": "Recruitment income is shown on **Finance → Income and targets**: totals per currency, income by type, income versus target, weekly collections and the **Income records** table (search and filter by status or income type).\n\n**To add income:** use **Add income record** on that page (type the amount; date and record ID are filled in), or import many at once with **Data → Excel imports → Income & Payments**. Required columns: Record ID, Income date, Income type, Status, Amount and Currency.\n\nThe collected income there is recruitment income only. Business Development payments are a separate ledger: the same page lists them in their own table, with a combined total per currency. To get figures, just ask me, e.g. \"Show this month's collected income\".",
       "links": [
         { "label": "Income and targets", "href": "/dashboard/income" },
         { "label": "Excel imports", "href": "/dashboard/imports" }
