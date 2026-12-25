@@ -1,12 +1,12 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { MailIcon, PhoneIcon } from "lucide-react"
 import {
   createEnquiryForCompanyAction,
   enquiryDefaultsAction,
-  readEnquiryAction,
 } from "@/app/(app)/dashboard/business-development/flow-actions"
+import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
 import {
   DateField,
   DuplicateConfirmField,
@@ -22,12 +22,10 @@ import {
 } from "@/components/form/form-kit"
 import { useSubmissionKey } from "@/components/form/submission-key"
 import { FormMore } from "@/components/records/form-more"
-import type { EnquiryAiFields } from "@/lib/business-development/enquiry-ai"
 import type { CompanyChoice } from "@/lib/business-development/flow"
-import { readEnquiry } from "@/lib/business-development/paste"
+import { readEnquiry } from "@/lib/drop-to-fill/readers"
 import { BD_PHONE_TYPING, bdPhoneProblem } from "@/lib/phone"
 import { CompanyField } from "./company-field"
-import { PasteBox } from "./paste-box"
 import { Loaded, Popup } from "./popup"
 
 type Defaults = Extract<Awaited<ReturnType<typeof enquiryDefaultsAction>>, { ok: true }>["data"]
@@ -57,55 +55,27 @@ function EnquiryForm({ defaults, company }: { defaults: Defaults; company?: Comp
 function Fields({ defaults, company }: { defaults: Defaults; company?: CompanyChoice }) {
   const fill = useFormFill()
   const values = useFormValues()
-  const now = useRef(values)
-  useEffect(() => {
-    now.current = values
-  })
   const [picked, setPicked] = useState<CompanyChoice | null>(company ?? null)
-  const [note, setNote] = useState<string>()
-  const pasted = useRef("")
+  const options = (list: { id: string; name: string }[]) => list.map((x) => ({ value: x.id, label: x.name }))
 
   /** Fills only what is still empty: nothing staff typed is replaced. */
   const fillEmpty = (found: FormValues) => {
-    const blank = Object.fromEntries(Object.entries(found).filter(([k, v]) => v && !now.current[k]?.trim()))
+    const blank = Object.fromEntries(Object.entries(found).filter(([k, v]) => v && !values[k]?.trim()))
     if (Object.keys(blank).length) fill(blank)
-    return Object.keys(blank).length
-  }
-
-  async function read(text: string) {
-    const before = pasted.current
-    pasted.current = text
-    const found = readEnquiry(text, defaults) as FormValues
-    // The message is read again on every change, so what came from its earlier text may be replaced.
-    const old: FormValues = before ? (readEnquiry(before, defaults) as FormValues) : {}
-    const next = Object.fromEntries(
-      Object.keys({ ...old, ...found })
-        .filter((k) => (now.current[k]?.trim() ? now.current[k] === old[k] : found[k]))
-        .map((k) => [k, found[k] ?? ""]),
-    )
-    if (company) delete next.company
-    if (Object.keys(next).length) fill(next)
-    if (!text.trim()) return setNote(undefined)
-    setNote("Filled in below. Check it, then press Save enquiry.")
-    if (text.trim().length < 40) return
-    const ai: EnquiryAiFields = await readEnquiryAction(text).catch(() => ({}))
-    if (pasted.current !== text) return
-    fillEmpty({ company: company ? "" : (ai.company ?? ""), contact: ai.contact ?? "" })
-    // The whole message stays in the notes; the one-line summary is what lists show.
-    if (ai.summary && now.current.description === found.description && (now.current.notes ?? "") === (found.notes ?? "")) {
-      fill({ description: ai.summary, notes: text.trim().slice(0, 4000) })
-      setNote("Filled in below. AI wrote the short summary; the full message is kept in the notes. Check it, then save.")
-    }
   }
 
   return (
     <>
       <div className="sm:col-span-2">
-        <PasteBox
-          label="Got a WhatsApp message or email? Paste it here"
-          placeholder="Paste, and the form fills itself"
-          note={note}
-          onText={(t) => void read(t)}
+        <FormDropToFill
+          compact
+          section="enquiry"
+          read={({ text }) => {
+            const found = readEnquiry(text, defaults)
+            // Opened from a company: whose enquiry it is, is known.
+            return company ? { ...found, values: { ...found.values, company: undefined } } : found
+          }}
+          choices={{ serviceTypeId: options(defaults.services), leadSourceId: options(defaults.sources) }}
         />
       </div>
       <input type="hidden" name="companyId" value={picked?.id ?? ""} />
@@ -163,13 +133,13 @@ function Fields({ defaults, company }: { defaults: Defaults; company?: CompanyCh
         <SelectField
           name="leadSourceId"
           label="How did they find us?"
-          options={defaults.sources.map((x) => ({ value: x.id, label: x.name }))}
+          options={options(defaults.sources)}
           placeholder="Choose"
         />
         <SelectField
           name="serviceTypeId"
           label="Service"
-          options={defaults.services.map((x) => ({ value: x.id, label: x.name }))}
+          options={options(defaults.services)}
           placeholder="Choose"
         />
         <SelectField

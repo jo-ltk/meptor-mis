@@ -1,26 +1,16 @@
 /**
  * Reads a pasted enquiry (WhatsApp message, e-mail, ad lead form) into the fields of the HR service form. Client-safe, no network:
  * it runs while the text is being pasted. Every value is copied from the text, or is one of the services in Settings. What it cannot
- * find stays null, and only that is asked of the AI (service.ts).
+ * find stays null, and only that is asked of the AI (drop-to-fill/ask-ai.ts).
  */
 import { EMAIL_RE, findPhone, labelled, PLACES } from "@/lib/cv-autofill/heuristic"
 import { phoneProblem, plainDigits } from "@/lib/phone"
 
-export const ENQUIRY_FIELDS = ["name", "contactPerson", "phone", "email", "serviceType", "location"] as const
+const ENQUIRY_FIELDS = ["name", "contactPerson", "phone", "email", "serviceType", "location"] as const
 export type EnquiryField = (typeof ENQUIRY_FIELDS)[number]
 export type Enquiry = Record<EnquiryField, string | null>
-export const ENQUIRY_LABEL: Record<EnquiryField, string> = {
-  name: "company",
-  contactPerson: "contact person",
-  phone: "phone",
-  email: "email",
-  serviceType: "service",
-  location: "location",
-}
-/** What the AI may be asked for. Phone numbers and e-mail addresses are never sent to it. */
-export const AI_FIELDS = ["name", "contactPerson", "serviceType", "location"] as const satisfies readonly EnquiryField[]
-export type AiField = (typeof AI_FIELDS)[number]
-export const ENQUIRY_MAX = 4000
+/** More than a message holds; the rest of a long document says nothing about who is asking. */
+const ENQUIRY_MAX = 15_000
 
 const NAME = String.raw`\p{Lu}[\p{L}.'’-]*(?:[ \t]+\p{Lu}[\p{L}.'’-]*){0,3}`
 const COMPANY_END = String.raw`(?:Pvt\.?\s*Ltd\.?|Private\s+Limited|Limited|Ltd\.?|LLP|Inc\.?|LLC|Hospitals?|Clinics?|Industries|Enterprises|Solutions|Technologies|Systems|Constructions?|Builders|Group|Associates|Hotels?|Resorts?|Foods|Traders|Exports|Logistics|Textiles|Motors|Pharma|Bank|School|College)`
@@ -126,7 +116,3 @@ export function readEnquiry(raw: string, services: readonly string[]): Enquiry {
     ),
   }
 }
-
-/** The text without phone numbers and e-mail addresses. */
-export const withoutContacts = (text: string) =>
-  text.replace(new RegExp(EMAIL_RE.source, "g"), "[email]").replace(/\+?\(?\d[\d\s().\-/]{6,}\d/g, "[number]")

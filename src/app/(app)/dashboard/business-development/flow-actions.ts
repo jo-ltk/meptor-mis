@@ -2,11 +2,8 @@
 
 import { runAction, runCreateAction } from "@/lib/api"
 import * as bd from "@/lib/business-development/service"
-import { readEnquiryWithAi } from "@/lib/business-development/enquiry-ai"
 import { DuplicateCompanyError } from "@/lib/business-development/rules"
 import { revalidateFigures } from "@/lib/revalidate-figures"
-import { getCurrentUser } from "@/lib/session"
-import { can } from "@/lib/permissions"
 
 /** What the popups open with. Reads only; the service checks who may ask. */
 export async function enquiryDefaultsAction() {
@@ -23,12 +20,6 @@ export async function paymentDefaultsAction(companyId?: string) {
 }
 export async function companyChoicesAction(search: string) {
   return runAction(() => bd.companyChoices(String(search)))
-}
-
-/** Outside any transaction: the model can take seconds, and the form is already filled by the plain rules. */
-export async function readEnquiryAction(text: string) {
-  const user = await getCurrentUser()
-  return user && can(user.role, "bd:manage") ? readEnquiryWithAi(user.id, String(text)) : {}
 }
 
 export async function createEnquiryForCompanyAction(form: FormData) {

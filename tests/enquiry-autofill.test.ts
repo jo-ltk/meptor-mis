@@ -1,10 +1,6 @@
-import { describe, expect, it, vi } from "vitest"
-
-vi.mock("server-only", () => ({}))
-
+import { describe, expect, it } from "vitest"
 import { DEFAULT_LOOKUPS } from "@/lib/config/defaults"
-import { findService, readEnquiry, withoutContacts } from "@/lib/enquiry-autofill/parse"
-import { askForMissing, groundedAnswer } from "@/lib/enquiry-autofill/service"
+import { findService, readEnquiry } from "@/lib/enquiry-autofill/parse"
 
 const SERVICES = DEFAULT_LOOKUPS.hr_service_type
 
@@ -78,32 +74,5 @@ describe("reading a pasted enquiry without AI", () => {
     expect(findService("we need payroll for 60 staff", used)).toBe("Payroll Management")
     expect(findService("we need payroll advisory", used)).toBe("Payroll advisory")
     expect(findService("payroll", ["Payroll audit", "Payroll advisory"])).toBeNull()
-  })
-})
-
-describe("what the AI may add", () => {
-  it("never sees phone numbers or e-mail addresses", () => {
-    const sent = withoutContacts("Call +91 98470 12345 or mail asha@acme.example about 45 staff")
-    expect(sent).toBe("Call [number] or mail [email] about 45 staff")
-  })
-
-  it("only keeps words that are in the message, and services from Settings", () => {
-    const text = "We run Green Leaf in Aluva and want someone to handle wages"
-    expect(
-      groundedAnswer(
-        { name: "Green Leaf", contactPerson: "John Smith", serviceType: "payroll management", location: "Aluva", phone: "123" },
-        ["name", "contactPerson", "serviceType", "location"],
-        text,
-        SERVICES,
-      ),
-    ).toEqual({ name: "Green Leaf", serviceType: "Payroll Management", location: "Aluva" })
-    expect(groundedAnswer({ serviceType: "Astrology" }, ["serviceType"], text, SERVICES)).toEqual({})
-    expect(groundedAnswer("nonsense", ["name"], text, SERVICES)).toEqual({})
-  })
-
-  it("answers nothing, without an error, when no AI is configured", async () => {
-    vi.stubEnv("OPENROUTER_API_KEY", "")
-    expect(await askForMissing("We need help", ["name"], SERVICES)).toEqual({})
-    vi.unstubAllEnvs()
   })
 })

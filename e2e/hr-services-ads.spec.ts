@@ -28,13 +28,13 @@ test.beforeEach(async ({ page }) => {
 })
 
 test("paste an enquiry and save it, with the AI switched off", async ({ page }) => {
-  await page.route("**/api/hr-services/read-enquiry", (route) => route.fulfill({ status: 503, body: "" }))
+  await page.route("**/api/drop-to-fill/ask", (route) => route.fulfill({ status: 503, body: "" }))
   await page.goto("/dashboard/leads/new?type=hr_service")
   await waitForHydration(page, 'input[name="name"]')
-  await expect(page.getByLabel("Paste the enquiry")).toBeFocused()
+  await expect(page.getByLabel(/Or paste the WhatsApp message/)).toBeFocused()
   await shot(page, "01-add-empty")
   await page
-    .getByLabel("Paste the enquiry")
+    .getByLabel(/Or paste the WhatsApp message/)
     .fill(
       `Company name: ${SUNRISE}\nFull name: Ravi Menon\nPhone: +91 98${run}1\nEmail: ravi${run}@sunrise.example\nWe need payroll for 60 staff in Kochi.`,
     )
@@ -60,7 +60,7 @@ test("what somebody typed is never replaced by the pasted message", async ({ pag
   await page.goto("/dashboard/leads/new?type=hr_service")
   await waitForHydration(page, 'input[name="name"]')
   await value(page, "name").fill(HARBOUR)
-  await page.getByLabel("Paste the enquiry").fill("Company name: Somebody Else\nPhone: 9847012345")
+  await page.getByLabel(/Or paste the WhatsApp message/).fill("Company name: Somebody Else\nPhone: 9847012345")
   await expect(value(page, "phone")).toHaveValue(/98470 ?12345/)
   await expect(value(page, "name")).toHaveValue(HARBOUR)
   await page.getByRole("combobox", { name: "Lead source" }).click()

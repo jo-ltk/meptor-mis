@@ -241,7 +241,7 @@ export const SECTIONS = {
     title: "Drop chat screenshot here",
     paste: "Or paste what was said, e.g. “call back on Friday”",
     files: ["image"],
-    labels: { outcome: "what happened", notes: "notes", date: "next date", nextAction: "what to do" },
+    labels: { outcome: "what happened", notes: "notes", date: "next date", scheduledDate: "next date", nextDate: "next date", nextAction: "what to do" },
   },
 } satisfies Record<string, Section>
 

@@ -26,7 +26,7 @@ const GENERIC_PHONE = /\+?\(?\d[\d\s().\-/]{8,}\d/g
 
 const SECTION_RE =
   /^(summary|profile|objective|about|experience|work experience|employment|education|qualifications?|skills?|technical skills|key skills|core competencies|certifications?|languages?|projects?|achievements?|references?|personal details|contact)\b[:\-]?$/i
-const TITLE_WORDS =
+export const TITLE_WORDS =
   /\b(nurse|doctor|engineer|developer|manager|executive|accountant|teacher|driver|technician|supervisor|assistant|analyst|designer|consultant|officer|operator|sales|marketing|hr|human resources|receptionist|pharmacist|electrician|plumber|welder|cook|chef|waiter|cashier|clerk|administrator|coordinator|specialist|lead|head|director|fresher|trainee|intern|caregiver|housekeeping|security guard|data entry|telecaller|customer support|business development|tester|programmer|recruiter|architect|carpenter|mason|painter|mechanic|fitter|helper|packer|storekeeper|surveyor|foreman|lecturer|librarian|physiotherapist|radiographer|counsellor|content writer|graphic artist)\b/i
 const DEGREE_RE =
   /\b(b\.?\s?sc|m\.?\s?sc|b\.?\s?tech|m\.?\s?tech|b\.?\s?com|m\.?\s?com|bba|mba|bca|mca|b\.?\s?a\b|m\.?\s?a\b|diploma|iti|gnm|anm|b\.?\s?pharm|mbbs|bds|ph\.?\s?d|higher secondary|plus two|sslc|hsc|degree|bachelor|master)\b/i
@@ -36,7 +36,7 @@ export const PLACES =
 function cleanLine(l: string) {
   return l.replace(/[|•·]/g, " ").replace(/\s+/g, " ").trim()
 }
-function titleCase(s: string) {
+export function titleCase(s: string) {
   // A reference such as "QA-HUNT-22" keeps its capitals.
   return s === s.toUpperCase() && !/\d/.test(s) ? s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : s
 }
@@ -57,7 +57,7 @@ function isProminentLine(l: string) {
   return !isNotAPerson(l)
 }
 
-function isNameLine(l: string) {
+export function isNameLine(l: string) {
   if (l.length < 3 || l.length > 60) return false
   if (/@|\d|https?:|www\.|linkedin/i.test(l)) return false
   if (isNotAPerson(l) || CV_HEADING.test(l)) return false

@@ -5,7 +5,7 @@
  */
 import { itemName, readEnquiry as readBdEnquiry, readPayment, WHATSAPP } from "@/lib/business-development/paste"
 import { parseNonNegativeMinorAmount, parseQuantity, parseTaxRate, type FollowUpOutcome } from "@/lib/business-development/rules"
-import { heuristicFields, labelled } from "@/lib/cv-autofill/heuristic"
+import { heuristicFields, isNameLine, labelled, TITLE_WORDS, titleCase } from "@/lib/cv-autofill/heuristic"
 import { readEnquiry as readHrEnquiry } from "@/lib/enquiry-autofill/parse"
 import { bdPhoneProblem } from "@/lib/phone"
 import { readVacancy } from "@/lib/recruitment/read-vacancy"
@@ -32,8 +32,24 @@ export function readCandidate(raw: string): Reading {
 /** A visiting card has no "I am …" and no signature: the line shaped like a person's name is the contact. */
 function nameOnCard(text: string, company: string | null | undefined): string | null {
   if (text.length > 500) return null
+  const same = (l: string) => l.toLowerCase() === company?.toLowerCase()
   const name = heuristicFields(text).fields.name
-  return name && name.toLowerCase() !== company?.toLowerCase() ? name : null
+  if (name && !same(name)) return name
+  // The company stands first: the person is the line right above their job title. A slogan or a street has none below it.
+  const lines = text.split("\n").map((l) => l.trim())
+  const person = lines.find((l, i) => {
+    const below = lines[i + 1] ?? ""
+    return !same(l) && isNameLine(l) && below.length <= 80 && TITLE_WORDS.test(below) && !/@|\d{5,}/.test(below)
+  })
+  return person ? titleCase(person) : null
+}
+/** A card often has the company in capitals: the same rules on "Acme Foods Pvt Ltd", the answer as it is written. */
+function companyInCapitals(text: string): string | null {
+  if (text.length > 500) return null
+  const titled = text.replace(/^[^\p{Ll}\n]+$/gmu, (l) => l.toLowerCase().replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase()))
+  const name = readHrEnquiry(titled, []).name
+  const at = name ? titled.indexOf(name) : -1
+  return at < 0 ? null : text.slice(at, at + name!.length)
 }
 const industryIn = (text: string, known: readonly string[]) => {
   const said = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `
@@ -53,10 +69,11 @@ const industryIn = (text: string, known: readonly string[]) => {
 export function readEmployer(text: string, industries: readonly string[]): Reading {
   const who = readHrEnquiry(text, [])
   const job = readVacancy(text)
-  const card = who.contactPerson ? null : nameOnCard(text, who.name)
+  const company = who.name ?? companyInCapitals(text)
+  const card = who.contactPerson ? null : nameOnCard(text, company)
   return {
     values: {
-      name: who.name,
+      name: company,
       contactPerson: who.contactPerson ?? card,
       phone: who.phone,
       email: who.email,
@@ -88,10 +105,11 @@ function addressIn(text: string): string | null {
 
 export function readCompany(text: string): Reading {
   const who = readHrEnquiry(text, [])
-  const card = who.contactPerson ? null : nameOnCard(text, who.name)
+  const company = who.name ?? companyInCapitals(text)
+  const card = who.contactPerson ? null : nameOnCard(text, company)
   return {
     values: {
-      name: who.name,
+      name: company,
       contact: who.contactPerson ?? card,
       phone: who.phone && !bdPhoneProblem(who.phone) ? who.phone : null,
       email: who.email,

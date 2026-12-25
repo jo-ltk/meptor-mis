@@ -1,19 +1,21 @@
 "use client"
 
 /** Create/edit one vacancy. Plain fields staff already know from the employer record. */
-import { useEffect, useRef, useState } from "react"
-import { ChevronDownIcon, SparklesIcon } from "lucide-react"
+import { useRef, useState } from "react"
+import { ChevronDownIcon } from "lucide-react"
 import { toast } from "sonner"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Button } from "@/components/ui/button"
 import { confirmDialog } from "@/components/confirm-dialog"
+import { DropToFill } from "@/components/drop-to-fill/drop-to-fill"
 import { DayInput } from "@/components/form/day-input"
+import { FillTag, markOf, type FillMarks } from "@/components/form/fill-mark"
 import { controlClass, textareaClass } from "@/components/ui/control"
 import { formatDate, today } from "@/lib/dates"
+import { readVacancyText } from "@/lib/drop-to-fill/readers"
 import { useRecordsChanged } from "@/lib/query/records-changed"
-import { readVacancy, type VacancyFields } from "@/lib/recruitment/read-vacancy"
-import { answerOf, useAction } from "@/lib/use-action"
-import { deleteVacancyAction, readVacancyAction, saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
+import { useAction } from "@/lib/use-action"
+import { deleteVacancyAction, saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
 
 export type { VacancyFormValues } from "./vacancy-form-values"
 import { useVacancyLive } from "./vacancy-live"
@@ -118,9 +120,12 @@ export function VacancyDeleteButton({
 }
 
 const LABEL = "grid min-w-0 content-start gap-1.5"
-const Name = ({ children, optional }: { children: React.ReactNode; optional?: boolean }) => (
-  <span className="font-medium text-foreground">
-    {children} {optional && <span className="font-normal text-muted-foreground">(optional)</span>}
+const Name = ({ children, optional, mark }: { children: React.ReactNode; optional?: boolean; mark?: "check" | "filled" }) => (
+  <span className="flex items-baseline justify-between gap-2 font-medium text-foreground">
+    <span>
+      {children} {optional && <span className="font-normal text-muted-foreground">(optional)</span>}
+    </span>
+    {mark && <FillTag mark={mark} />}
   </span>
 )
 
@@ -160,49 +165,19 @@ export function VacancyForm({
   }
   const placeOf = (id: string) => employers.find((x) => x.id === id)?.location ?? ""
 
-  // The fields filled in from the pasted message.
-  const [filled, setFilled] = useState<string[]>([])
-  // What the form holds once a slow AI answer arrives.
-  const now = useRef(v)
-  useEffect(() => {
-    now.current = v
-  }, [v])
-  /** Fills only what is still empty. A place that only followed the employer gives way to the one in the message. */
-  function fillFrom(found: VacancyFields) {
-    const x = now.current
-    const patch: Partial<VacancyFormValues> = {}
-    const names: string[] = []
-    if (found.employerLeadId && !x.employerLeadId) {
-      patch.employerLeadId = found.employerLeadId
-      names.push("employer")
-    }
-    if (found.title && !x.title.trim()) {
-      patch.title = found.title
-      names.push("job title")
-    }
-    if (found.positions && x.positions === 1) {
-      patch.positions = found.positions
-      if (found.positions > 1) names.push("positions")
-    }
-    if (!x.location || x.location === placeOf(x.employerLeadId)) {
-      const location = found.location ?? (patch.employerLeadId && placeOf(patch.employerLeadId))
-      if (location && location !== x.location) {
-        patch.location = location
-        names.push("location")
-      }
-    }
-    if (!names.length) return
-    set(patch)
-    setFilled((all) => [...new Set([...all, ...names])])
-  }
-  async function readMessage(text: string) {
-    if (v.id || text.trim().length < 8) return
-    const found = readVacancy(text, fixedEmployer ? [] : employers)
-    fillFrom(found)
-    if (found.title || now.current.title.trim()) return
-    // The rules could not tell the job. The AI may; without it, or when it is busy, the title is typed as usual.
-    const more = await answerOf(async () => ({ ok: true as const, data: await readVacancyAction(text.slice(0, 4000)) }), 9_000)
-    if (more.ok && now.current.requirements === text) fillFrom(more.data)
+  const [marks, setMarks] = useState<FillMarks>({})
+  // The drop box starts empty again for the next vacancy.
+  const [saves, setSaves] = useState(0)
+  const mark = (name: string, value: string) => markOf(marks, name, value)
+  /** What the box holds for a field: one position is what the form opens with, not something somebody entered. */
+  const current = { ...v, positions: v.positions > 1 || marks.positions ? String(v.positions || "") : "" }
+  function fill(values: Record<string, string>, check: string[], back: Record<string, string>) {
+    const { positions, ...rest } = { ...values, ...back }
+    set({ ...rest, ...(positions === undefined ? {} : { positions: Number(positions) || 1 }) })
+    setMarks((all) => ({
+      ...Object.fromEntries(Object.entries(all).filter(([name]) => !(name in back))),
+      ...Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value, check: check.includes(name) }])),
+    }))
   }
   const positionsNote = positionsWarning(v.positions)
   return (
@@ -221,7 +196,11 @@ export function VacancyForm({
           toast.dismiss("vacancy-validation")
           submissionKey.current = undefined // the next vacancy typed here is a new one
           toast.success(v.id ? "Vacancy updated." : "Vacancy created.")
-          if (!v.id) setV({ ...initial, title: "", requirements: "", location: "" })
+          if (!v.id) {
+            setV({ ...initial, title: "", requirements: "", location: "" })
+            setMarks({})
+            setSaves((n) => n + 1)
+          }
           const vacancy = {
             ...sent,
             id: r.data.id,
@@ -234,44 +213,40 @@ export function VacancyForm({
         })
       }}
     >
-      <label className={`${LABEL} sm:col-span-2`}>
-        <Name optional>What are they looking for?</Name>
+      {!v.id && (
+        <DropToFill
+          key={saves}
+          compact
+          section="vacancy"
+          className="sm:col-span-2"
+          read={({ text }) => {
+            const found = readVacancyText(text, fixedEmployer ? [] : employers)
+            return { ...found, values: { ...found.values, positions: found.values.positions ?? undefined } }
+          }}
+          current={current}
+          // A place that only followed the employer gives way to the one in the message.
+          replaceable={{ location: placeOf(v.employerLeadId) }}
+          onFill={fill}
+        />
+      )}
+      <label data-filled={mark("requirements", v.requirements)} className={`${LABEL} sm:col-span-2`}>
+        <Name optional mark={mark("requirements", v.requirements)}>
+          What are they looking for?
+        </Name>
         <textarea
           aria-label="Requirement details"
           className={textareaClass}
-          rows={v.id ? 3 : 4}
+          rows={3}
           value={v.requirements}
-          onChange={(e) => {
-            const text = e.target.value
-            // A jump in length is a paste or a drop, not typing.
-            const pasted = text.length - v.requirements.length > 15
-            set({ requirements: text })
-            if (pasted) void readMessage(text)
-          }}
-          onBlur={() => !v.title.trim() && void readMessage(v.requirements)}
+          onChange={(e) => set({ requirements: e.target.value })}
           maxLength={4000}
-          placeholder={
-            v.id
-              ? "e.g. BSc Nursing, 2 years ICU experience, Malayalam speaking"
-              : "Paste the employer's WhatsApp or e-mail message here, or type it"
-          }
+          placeholder="e.g. BSc Nursing, 2 years ICU experience, Malayalam speaking"
         />
-        {filled.length ? (
-          <span role="status" className="flex items-start gap-1.5 text-caption text-primary">
-            <SparklesIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-            Filled in from the message: {filled.join(", ")}. Check before you save.
-          </span>
-        ) : (
-          <span className="text-caption text-muted-foreground">
-            {v.id
-              ? "Skills, experience and salary. Used to find good matches."
-              : "The form fills itself from this, and it is used to find good matches."}
-          </span>
-        )}
+        <span className="text-caption text-muted-foreground">Skills, experience and salary. Used to find good matches.</span>
       </label>
       {!fixedEmployer && (
-        <div className={`${LABEL} sm:col-span-2`}>
-          <Name>Which employer is hiring?</Name>
+        <div data-filled={mark("employerLeadId", v.employerLeadId)} className={`${LABEL} sm:col-span-2`}>
+          <Name mark={mark("employerLeadId", v.employerLeadId)}>Which employer is hiring?</Name>
           <AppDropdown
             aria-label="Employer"
             value={v.employerLeadId}
@@ -291,8 +266,8 @@ export function VacancyForm({
           />
         </div>
       )}
-      <label className={LABEL}>
-        <Name>Job title</Name>
+      <label data-filled={mark("title", v.title)} className={LABEL}>
+        <Name mark={mark("title", v.title)}>Job title</Name>
         <input
           aria-label="Vacancy title"
           className={controlClass}
@@ -304,7 +279,7 @@ export function VacancyForm({
           required
         />
       </label>
-      <label className={LABEL}>
+      <label data-filled={mark("positions", current.positions)} className={LABEL}>
         <Name>Positions</Name>
         <input
           aria-label="Positions"
@@ -323,8 +298,10 @@ export function VacancyForm({
           {positionsNote}
         </p>
       )}
-      <label className={`${LABEL} sm:col-span-2`}>
-        <Name optional>Location</Name>
+      <label data-filled={mark("location", v.location)} className={`${LABEL} sm:col-span-2`}>
+        <Name optional mark={mark("location", v.location)}>
+          Location
+        </Name>
         <input
           aria-label="Location"
           className={controlClass}

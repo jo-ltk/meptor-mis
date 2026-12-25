@@ -206,6 +206,12 @@ export function useFormValues() {
   return useSyncExternalStore(store.subscribe, store.get, () => NO_VALUES)
 }
 
+/** For controls that keep their own state (the lines of a quotation): tells the form what they hold, so that it asks before that is lost. */
+export function useReportValue(name: string, value: string) {
+  const { setValue } = useFormCtx()
+  useEffect(() => setValue(name, value), [name, value, setValue])
+}
+
 /** How many of these fields hold a filled-in value that staff should look at. */
 export function useFillsToCheck(names: readonly string[]) {
   const { store, fill } = useFormCtx()
