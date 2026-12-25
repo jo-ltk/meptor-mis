@@ -2,7 +2,18 @@ import ExcelJS from "exceljs"
 import crypto from "node:crypto"
 import { expect, test, type Page } from "@playwright/test"
 import { signInAsFirstAdmin, waitForHydration } from "./first-admin"
-import { acceptAndStart, idFromUrl, logCall, makeQuotation, newCompany, newEnquiryHere, nextStep, openCompanyForm, popup, saveQuotation } from "./bd-steps"
+import {
+  acceptAndStart,
+  idFromUrl,
+  logCall,
+  makeQuotation,
+  newCompany,
+  newEnquiryHere,
+  nextStep,
+  openCompanyForm,
+  popup,
+  saveQuotation,
+} from "./bd-steps"
 
 test.describe.configure({ mode: "serial" })
 
@@ -243,6 +254,7 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
   const originalBody = await originalResponse.body()
   expect(originalBody.byteLength).toBeGreaterThan(0)
   await page.goto("/dashboard?period=last_12_months")
+  await page.getByRole("button", { name: /^Enquiries/ }).click()
   await expect(page.getByText("Candidate enquiries")).toBeVisible()
   await expect(page.locator("[data-slot=card]").filter({ hasText: "Candidate enquiries" }).getByText("4", { exact: true })).toBeVisible()
 })
@@ -377,7 +389,7 @@ test("Viewer role: can read and export, cannot import or administer (enforced on
   await expect(async () => {
     await page.goto("/dashboard")
   }).toPass({ timeout: 60_000 })
-  await expect(page.getByRole("link", { name: "Weekly MIS" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Week", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Excel Imports" })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "User Management" })).toHaveCount(0)
 
@@ -541,7 +553,9 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
     await waitForHydration(page, "main button")
     await nextStep(page, "Create invoice").click()
     await popup(page).getByLabel("Invoice number").fill(number)
-    await popup(page).getByLabel(/^Amount/).fill("5000")
+    await popup(page)
+      .getByLabel(/^Amount/)
+      .fill("5000")
     await popup(page).getByRole("button", { name: "Create invoice" }).click()
     await page.waitForURL(/\/invoices\/[0-9a-f-]{36}/)
     await expect(page.getByTestId("invoice-outstanding")).toHaveText("₹5,000.00")
@@ -581,7 +595,9 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   await page.goto(`/dashboard/invoices/${invoiceId}`)
   await expect(page.getByTestId("invoice-outstanding")).toHaveText("₹4,000.00")
   await page.goto("/dashboard/invoices?status=Partially+paid")
-  await expect(page.getByRole("list", { name: "Invoices" }).getByRole("listitem").filter({ hasText: invoiceNumber })).toContainText("₹4,000.00")
+  await expect(page.getByRole("list", { name: "Invoices" }).getByRole("listitem").filter({ hasText: invoiceNumber })).toContainText(
+    "₹4,000.00",
+  )
   // Over-allocation is refused with a clear message (no allocation is written).
   await page.goto(`/dashboard/payments/new?company=${paymentCompany}`)
   await page.waitForLoadState("networkidle")
@@ -666,15 +682,16 @@ test("Business Development Viewer is read-only on the server", async ({ page }) 
 test("Dashboard (ui-sdk): section tabs, role-filtered Go to menu, definitions dialog and metric tooltips", async ({ page }, testInfo) => {
   await login(page, ADMIN)
   await page.goto("/dashboard?period=last_12_months")
-  await expect(page.getByRole("heading", { name: "Enquiries", exact: true })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Results and income" })).toBeVisible()
+  // The first screen: the goal, the next action and three figures. The rest is closed until asked for.
+  await expect(page.getByRole("region", { name: "This period at a glance" })).toBeVisible()
+  await expect(page.getByRole("tablist", { name: "Dashboard sections" })).toHaveCount(0)
+  for (const section of [/^Enquiries/, /^Results and income/, /^Charts/]) await page.getByRole("button", { name: section }).click()
 
   const tabs = page.getByRole("tablist", { name: "Dashboard sections" })
   await expect(tabs.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true")
   // The selected tab must be visibly filled with --primary (#26565d), not only flagged for assistive tech.
   await expect(tabs.getByRole("tab", { name: "Overview" })).toHaveCSS("background-color", "rgb(38, 86, 93)")
   await expect(tabs.getByRole("tab", { name: "Sources" })).not.toHaveCSS("background-color", "rgb(38, 86, 93)")
-  await expect(page.getByRole("region", { name: "This period at a glance" })).toBeVisible()
   await expect(page.getByText("Enquiry trend", { exact: true })).toBeVisible()
   const trendView = page.getByRole("group", { name: "Enquiry trend view" })
   await expect(trendView.getByRole("button", { name: "By source" })).toHaveAttribute("aria-pressed", "true")
@@ -711,6 +728,7 @@ test("Dashboard (ui-sdk): section tabs, role-filtered Go to menu, definitions di
   ]) {
     await page.setViewportSize(viewport)
     await page.goto("/dashboard?period=last_12_months")
+    await page.getByRole("button", { name: /^Charts/ }).click()
     await expect(page.getByRole("tablist", { name: "Dashboard sections" })).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(overflow, `dashboard overflows by ${overflow}px at ${viewport.width}px`).toBeLessThanOrEqual(1)
@@ -751,10 +769,10 @@ test("slow navigation shows the global loading indicator, then hides it", async 
   await page.goto("/dashboard")
   // Click only after hydration: an early click is a full document load, which the in-app indicator never sees.
   await page.waitForLoadState("networkidle")
-  await waitForHydration(page, '[data-slot="sidebar"] a[href="/dashboard/weekly"]')
+  await waitForHydration(page, 'nav[aria-label="Dashboard"] a[href="/dashboard/weekly"]')
   const indicator = page.locator('[data-slot="navigation-progress"]')
   await expect(indicator.getByRole("status")).toHaveCount(0)
-  await page.locator('[data-slot="sidebar"] a[href="/dashboard/weekly"]').first().click()
+  await page.locator('nav[aria-label="Dashboard"] a[href="/dashboard/weekly"]').click()
   await expect(indicator.getByRole("status")).toHaveText("Loading…")
   await expect(indicator).toHaveAttribute("data-visible", "true")
   await page.waitForURL("**/weekly")
