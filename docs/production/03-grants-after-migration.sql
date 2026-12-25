@@ -81,6 +81,14 @@ END $$;
 
 
 
+-- 0067: the app opens a plan payment and may stop its renewal; it can never write the amount, the payment id or the period.
+DO $$ BEGIN
+  IF to_regclass('public.plan_payments') IS NOT NULL THEN
+    REVOKE ALL ON TABLE public.plan_payments FROM meptor_app;
+    GRANT SELECT, INSERT, UPDATE (status, provider_order_id, cancelled_at) ON TABLE public.plan_payments TO meptor_app;
+  END IF;
+END $$;
+
 -- The verified-identity key is never readable by runtime/auth roles, even after this broad grant pass.
 REVOKE ALL ON TABLE identity_verification_keys FROM PUBLIC, meptor_app, meptor_auth;
 
@@ -122,6 +130,13 @@ DO $$ BEGIN
   REVOKE ALL ON FUNCTION public.app_webhook_apply_subscription_charged(text, text, integer, text, timestamptz, timestamptz, jsonb) FROM PUBLIC, meptor_app;
   REVOKE ALL ON FUNCTION public.app_webhook_apply_payment_captured(text, text, text, integer, text, jsonb) FROM PUBLIC, meptor_app;
   REVOKE ALL ON FUNCTION public.app_webhook_apply_payment_failed(text, text, text, integer, text, text, jsonb) FROM PUBLIC, meptor_app;
+EXCEPTION WHEN undefined_function THEN NULL; END $$;
+
+DO $$ BEGIN
+  REVOKE ALL ON FUNCTION public.app_webhook_plan_payment(text, text, text, text, integer, text, integer, text, text, integer) FROM PUBLIC, meptor_app;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'meptor_webhook') THEN
+    GRANT EXECUTE ON FUNCTION public.app_webhook_plan_payment(text, text, text, text, integer, text, integer, text, text, integer) TO meptor_webhook;
+  END IF;
 EXCEPTION WHEN undefined_function THEN NULL; END $$;
 
 -- Platform-admin (0029): narrow SECURITY DEFINER functions; DB verifies signed identity + platform_admins membership.

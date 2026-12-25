@@ -159,6 +159,9 @@ export function entitlementsOf(l: Pick<LicenceTerms, "edition" | "features" | "m
   return { features: l.features ?? ed.features, maxUsers: l.maxUsers === null ? ed.maxUsers : l.maxUsers }
 }
 
+/** A licence bought as a plan (migration 0067). Only the payment webhook issues this reference. */
+export const isPlanLicence = (l: { ref: string }) => l.ref.startsWith("PLAN-")
+
 /** Human-readable reference shown to people instead of any secret, e.g. MEP-7F3K-92QD-XC4A. */
 export function newLicenceRef(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
   const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"

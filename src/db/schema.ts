@@ -346,6 +346,33 @@ export const licenceEvents = pgTable("licence_events", {
   createdAt: ts("created_at").notNull().defaultNow(),
 })
 
+/** One row per attempt to pay for a plan (migration 0067). Only the signed Razorpay webhook can mark a row paid. */
+export const planPayments = pgTable("plan_payments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organisationId: uuid("organisation_id")
+    .notNull()
+    .references(() => organisations.id, { onDelete: "cascade" }),
+  planCode: text("plan_code").notNull(),
+  planName: text("plan_name").notNull(),
+  edition: text("edition").notNull(),
+  maxUsers: integer("max_users"),
+  months: integer("months").notNull(),
+  amountMinor: integer("amount_minor").notNull(),
+  currency: text("currency").notNull().default("INR"),
+  status: text("status").notNull().default("created"),
+  providerOrderId: text("provider_order_id"),
+  providerPaymentId: text("provider_payment_id"),
+  method: text("method"),
+  failureReason: text("failure_reason"),
+  refundedMinor: integer("refunded_minor").notNull().default(0),
+  periodStart: ts("period_start"),
+  periodEnd: ts("period_end"),
+  paidAt: ts("paid_at"),
+  cancelledAt: ts("cancelled_at"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+})
+
 /**
  * Pipeline stages per lead type. `rank` > 0 for pipeline stages (ordered); side statuses (lost / on hold)
  * have rank NULL. `category`: open | won | lost | on_hold.

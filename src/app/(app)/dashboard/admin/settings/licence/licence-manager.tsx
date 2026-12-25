@@ -60,6 +60,7 @@ export function LicenceManager({
   members,
   enforced,
   trial,
+  paidPlan,
   supportEmail,
   events,
 }: {
@@ -70,6 +71,8 @@ export function LicenceManager({
   enforced: boolean
   /** A trial workspace: what its banner says too. */
   trial: string | null
+  /** The licence was bought as a plan: the plan panel above says what happens next. */
+  paidPlan: boolean
   supportEmail: string | null
   events: EventView[]
 }) {
@@ -137,7 +140,7 @@ export function LicenceManager({
           </div>
           <CardDescription>
             {licence
-              ? (trial ?? STATUS_HELP[licence.status])
+              ? (trial ?? (paidPlan ? "This licence comes with your plan above." : null) ?? STATUS_HELP[licence.status])
               : unrestricted
                 ? "This installation does not require a licence key, so your organisation has every feature and no user limit. If you have been issued a licence key you can still enter it below."
                 : "Enter the licence key issued for this organisation to activate it."}
@@ -167,7 +170,7 @@ export function LicenceManager({
                 }
               />
               <Item label="Seat details" value={seatDetail} />
-              <Item label="Issued by" value={licence.source === "platform" ? "Meptor administrator" : "Signed licence key"} />
+              <Item label="Issued by" value={paidPlan ? "Your plan payment" : licence.source === "platform" ? "Meptor administrator" : "Signed licence key"} />
             </dl>
             {licence.revokedReason && <p className="text-body-sm text-muted-foreground">Reason given: {licence.revokedReason}</p>}
             <div>
@@ -181,7 +184,7 @@ export function LicenceManager({
               </ul>
               <p className="mt-1.5 text-caption text-muted-foreground">{EDITION_DEFINITIONS[licence.edition].description}</p>
             </div>
-            {licence.status === "active" && (
+            {licence.status === "active" && !paidPlan && (
               <Button type="button" variant="outline" size="sm" onClick={deactivate} disabled={pending}>
                 Deactivate licence
               </Button>

@@ -470,6 +470,13 @@
       "when": 1798000000006,
       "tag": "0066_recruiter_role",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798000000007,
+      "tag": "0067_plan_payments",
+      "breakpoints": true
     }
   ]
 }

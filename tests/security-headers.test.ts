@@ -24,6 +24,9 @@ describe("Content-Security-Policy", () => {
     expect(csp).toContain("object-src 'none'")
     expect(csp).toContain("base-uri 'self'")
     expect(csp).toContain("form-action 'self'")
+    // Only Razorpay's payment window may be framed, and only its checkout script loaded from outside.
+    expect(csp).toContain("frame-src 'self' https://*.razorpay.com;")
+    expect(csp).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://checkout.razorpay.com;")
     expect(csp).toContain("connect-src 'self' https://abc.supabase.co")
     expect(csp).toContain("upgrade-insecure-requests")
     // WebAssembly only (the picture reader of Drop-to-Fill), never eval().
@@ -32,7 +35,7 @@ describe("Content-Security-Policy", () => {
     expect(csp).not.toContain("ws:")
   })
   it("ignores a malformed storage URL and allows dev tooling only in development", () => {
-    expect(buildCsp({ NODE_ENV: "production", SUPABASE_URL: "not a url", NEXT_PUBLIC_SENTRY_DSN: "" })).toContain("connect-src 'self';")
+    expect(buildCsp({ NODE_ENV: "production", SUPABASE_URL: "not a url", NEXT_PUBLIC_SENTRY_DSN: "" })).toContain("connect-src 'self' https://*.razorpay.com;")
     expect(buildCsp({ NODE_ENV: "production", NEXT_PUBLIC_SENTRY_DSN: "https://key@o123.ingest.sentry.io/456" })).toContain(
       "connect-src 'self' https://o123.ingest.sentry.io",
     )

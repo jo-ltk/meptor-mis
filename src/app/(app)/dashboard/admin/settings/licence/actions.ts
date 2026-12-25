@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { runAction } from "@/lib/api"
+import { runAction, runLongAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
+import { readPlanPayment, setPlanStopped, startPlanPayment } from "@/lib/billing/plan-payments"
 import { LicenceError } from "@/lib/errors"
 import { activateLicenceToken, changeLicenceStatus } from "@/lib/licence/service"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
@@ -72,6 +73,68 @@ export async function deactivateLicenceAction() {
         entity: "licence",
         entityId: result.licence.id,
         details: { ref: result.licence.ref },
+      },
+      tx,
+    )
+    revalidatePath("/dashboard", "layout")
+    return true
+  })
+}
+
+/** Plan payments: administrators of the organisation only, like every other licence change. */
+async function requirePayer() {
+  const me = await requirePermission("settings:manage")
+  const { membership } = await requireOrganisationPermission("org:settings:manage")
+  return { me, organisationId: membership.organisationId }
+}
+
+export async function startPlanPaymentAction(input: { planCode: string }) {
+  return runLongAction(async (steps) => {
+    const { me, organisationId } = await requirePayer()
+    const { planCode } = z.object({ planCode: z.string().max(64) }).parse(input)
+    await enforceRateLimit(`plan:pay:${organisationId}`, 15, 600)
+    const opened = await startPlanPayment(steps, { organisationId, userId: me.id, planCode })
+    await steps.transaction((tx) =>
+      audit(
+        {
+          userId: me.id,
+          userEmail: me.email,
+          organisationId,
+          action: "plan.payment_started",
+          entity: "licence",
+          entityId: opened.attemptId,
+          details: { planCode, amountMinor: opened.amountMinor },
+        },
+        tx,
+      ),
+    )
+    return opened
+  })
+}
+
+/** Asked every few seconds after the payment window closes; answers from what the signed webhook wrote. */
+export async function planPaymentStatusAction(input: { id: string }) {
+  return runAction(async (tx) => {
+    const { organisationId } = await requirePayer()
+    const { id } = z.object({ id: z.uuid() }).parse(input)
+    return { paid: (await readPlanPayment(tx, organisationId, id))?.status === "paid" }
+  })
+}
+
+export async function setPlanStoppedAction(input: { stopped: boolean }) {
+  return runAction(async (tx) => {
+    const { me, organisationId } = await requirePayer()
+    const { stopped } = z.object({ stopped: z.boolean() }).parse(input)
+    const plan = await setPlanStopped(tx, organisationId, stopped)
+    await audit(
+      {
+        userId: me.id,
+        userEmail: me.email,
+        organisationId,
+        action: stopped ? "plan.stopped" : "plan.kept",
+        entity: "licence",
+        entityId: plan.id,
+        details: { planCode: plan.planCode },
       },
       tx,
     )

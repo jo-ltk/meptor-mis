@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
+import { HoverLink as Link } from "@/components/hover-link"
 import { AppNavbar } from "@/components/app-navbar"
 import { AppSidebar, NavUser, PhoneTabs, SidebarNav } from "@/components/app-sidebar"
 import { BrandingRuntime } from "@/components/branding/branding-runtime"
@@ -28,7 +29,10 @@ import { demoSwitcherRole } from "@/lib/demo-roles"
 import { can } from "@/lib/permissions"
 import { getCurrentUser, type CurrentUser } from "@/lib/session"
 import { trialMessage } from "@/lib/demo/model"
+import { planEndsSoon } from "@/lib/billing/plan-catalogue"
+import { razorpayKeys } from "@/lib/billing/razorpay-keys"
 import { licenceAccessFor } from "@/lib/licence/enforcement"
+import { isPlanLicence } from "@/lib/licence/model"
 import { TrialBanner } from "@/components/trial-banner"
 import { BELL_COOKIE, bellCookieCount } from "@/lib/notifications/badge-cookie"
 import { PATHNAME_HEADER } from "@/lib/request-id"
@@ -177,20 +181,38 @@ async function DemoBanner() {
   )
 }
 
-/** Trial workspace: says so, and when it ends. Decided on the server from the organisation's licence, not from anything the browser sends. */
+/** Trial workspace, or a paid plan that ends soon: says so, and when it ends. Decided on the server from the organisation's licence, not from anything the browser sends. */
 async function DemoWorkspaceBanner() {
   await connection()
   const user = await getCurrentUser()
   if (!user) return null
   const a = await licenceAccessFor(user)
+  const over = !a.writable
+  const licencePage = razorpayKeys() && can(user.role, "settings:manage") && (
+    <Link href="/dashboard/admin/settings/licence" className="font-medium underline underline-offset-4">
+      {a.demo ? "Choose a plan" : "Pay now"}
+    </Link>
+  )
+  if (a.ref && a.expiresAt && isPlanLicence({ ref: a.ref })) {
+    const paidUntil = planEndsSoon(a.expiresAt)
+    if (!paidUntil) return null
+    return (
+      <TrialBanner bannerKey={a.expiresAt.toISOString()} over={over} expiresAt={a.expiresAt.toISOString()} label="PLAN">
+        {over ? "Your plan has ended: read-only." : `Your plan is paid until ${formatDate(paidUntil)}.`} {licencePage}
+      </TrialBanner>
+    )
+  }
   if (!a.demo) return null
   const ends = a.expiresAt ? formatDate(a.expiresAt) : null
-  const over = !a.writable
   const bannerKey = a.expiresAt ? a.expiresAt.toISOString() : "open"
   return (
     <TrialBanner bannerKey={bannerKey} over={over} expiresAt={a.expiresAt?.toISOString()}>
-      <span className="sm:hidden">{over ? "Trial ended: read-only." : ends ? `Trial ends ${ends}` : "On a trial"}</span>
-      <span className="max-sm:hidden">{trialMessage({ writable: a.writable, ends })} Contact us to activate your licence.</span>
+      <span className="sm:hidden">
+        {over ? "Trial ended: read-only." : ends ? `Trial ends ${ends}` : "On a trial"} {licencePage}
+      </span>
+      <span className="max-sm:hidden">
+        {trialMessage({ writable: a.writable, ends })} {licencePage || "Contact us to activate your licence."}
+      </span>
     </TrialBanner>
   )
 }

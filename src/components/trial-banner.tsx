@@ -11,11 +11,13 @@ export function TrialBanner({
   bannerKey,
   over,
   expiresAt,
+  label = "TEST DEMO",
   children,
 }: {
   bannerKey: string
   over: boolean
   expiresAt?: string | null
+  label?: string
   children: React.ReactNode
 }) {
   const [visible, setVisible] = useState(false)
@@ -54,13 +56,13 @@ export function TrialBanner({
     >
       <Badge variant="outline" className="shrink-0 gap-1 bg-card font-semibold">
         <FlaskConicalIcon />
-        TEST DEMO
+        {label}
       </Badge>
       <span>{children}</span>
       <button
         type="button"
         onClick={dismiss}
-        aria-label="Dismiss test demo reminder"
+        aria-label="Dismiss this reminder"
         className="absolute top-1/2 right-1 inline-flex size-7 -translate-y-1/2 sm:right-2 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <XIcon className="size-4" aria-hidden />

@@ -27,12 +27,20 @@ export function buildCsp(env: { NODE_ENV?: string; SUPABASE_URL?: string; NEXT_P
   }
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
-    "script-src": ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", ...(dev ? ["'unsafe-eval'"] : [])],
+    "script-src": ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", "https://checkout.razorpay.com", ...(dev ? ["'unsafe-eval'"] : [])],
     "style-src": ["'self'", "'unsafe-inline'"],
-    "img-src": ["'self'", "data:", "blob:"],
+    "img-src": ["'self'", "data:", "blob:", "https://*.razorpay.com"],
     "font-src": ["'self'", "data:"],
     // Sentry event ingest (browser and server SDKs post events directly to this origin).
-    "connect-src": ["'self'", ...(storageOrigin ? [storageOrigin] : []), ...(sentryOrigin ? [sentryOrigin] : []), ...(dev ? ["ws:"] : [])],
+    "connect-src": [
+      "'self'",
+      ...(storageOrigin ? [storageOrigin] : []),
+      ...(sentryOrigin ? [sentryOrigin] : []),
+      "https://*.razorpay.com",
+      ...(dev ? ["ws:"] : []),
+    ],
+    // Razorpay's payment window (plan payments) is a frame from its own site.
+    "frame-src": ["'self'", "https://*.razorpay.com"],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'"],

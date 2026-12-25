@@ -25,7 +25,7 @@ import { orgRenderContext } from "@/lib/org-render-context"
 import type { ModuleId } from "@/lib/modules/registry"
 import { MODULE_IDS } from "@/lib/modules/registry"
 import { isDemoLicence } from "@/lib/demo/model"
-import { isModuleFeature, isWritable, type Edition, type Feature, type LicenceStatus } from "./model"
+import { isModuleFeature, isPlanLicence, isWritable, type Edition, type Feature, type LicenceStatus } from "./model"
 import type { LicenceRecord } from "./service"
 
 export function licenceEnforced(env: Record<string, string | undefined> = process.env): boolean {
@@ -99,7 +99,8 @@ const lookup = cache(async (userId: string, sessionOrg: string, contextOrg: stri
   // per read-only request only; writes (no request memo scope) always read the licence afresh.
   const record = (await orgRenderContext(userId, organisationId)).licence
   if (enforced) return accessFromRecord(record, true)
-  return record && isDemoLicence(record) ? accessFromRecord(record, true) : accessFromRecord(null, false)
+  // The same for a paid plan: when it ends unpaid, the workspace must not become unrestricted.
+  return record && (isDemoLicence(record) || isPlanLicence(record)) ? accessFromRecord(record, true) : accessFromRecord(null, false)
 })
 
 export function licenceAccessFor(user: UserRef): Promise<LicenceAccess> {

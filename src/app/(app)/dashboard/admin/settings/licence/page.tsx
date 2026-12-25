@@ -5,13 +5,16 @@ import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { SettingsNav } from "@/components/settings/settings-nav"
 import { countSeats, licenceAccessFor } from "@/lib/licence/enforcement"
+import { readPlan } from "@/lib/billing/plan-payments"
+import { razorpayKeys } from "@/lib/billing/razorpay-keys"
 import { formatDate } from "@/lib/dates"
 import { trialMessage } from "@/lib/demo/model"
-import { entitlementsOf } from "@/lib/licence/model"
+import { entitlementsOf, isPlanLicence } from "@/lib/licence/model"
 import { readLicence, readLicenceEvents } from "@/lib/licence/service"
 import { organisationPageData, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { requirePage } from "@/lib/session"
 import { LicenceManager, type LicenceView } from "./licence-manager"
+import { PlanPanel, type PlanView } from "./plan-panel"
 
 export const metadata: Metadata = { title: "Licence" }
 
@@ -27,14 +30,16 @@ async function Content() {
   const user = await requirePage("settings:manage")
   const active = await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null)
   if (!active) return null
-  const { licence, events, members } = await organisationPageData("licence", user, [], async (tx) => {
+  const { licence, events, members, plan } = await organisationPageData("licence", user, [], async (tx) => {
     const licence = await readLicence(tx, active.organisationId)
     const events = licence ? await readLicenceEvents(tx, active.organisationId) : []
     // The one seat count shared with enforcement and the setup Team step (src/lib/licence/enforcement.ts).
+    const plan = razorpayKeys() ? await readPlan(tx, active.organisationId, licence) : null
     const seats = await countSeats(tx, active.organisationId)
     return {
       licence,
       events,
+      plan,
       members: { active: seats.active, deactivated: seats.deactivated, invited: seats.invited },
     }
   })
@@ -56,6 +61,23 @@ async function Content() {
         revokedReason: licence.status === "revoked" ? licence.revokedReason : null,
       }
     : null
+  const planView: PlanView | null = plan && {
+    state: plan.state,
+    planCode: plan.current?.planCode ?? null,
+    planName: plan.current?.planName ?? null,
+    paidUntil: plan.current?.periodEnd?.toISOString() ?? null,
+    worksUntil: licence?.expiresAt?.toISOString() ?? null,
+    payments: plan.payments.map((r) => ({
+      id: r.id,
+      planName: r.planName,
+      amountInr: r.amountMinor / 100,
+      status: r.status,
+      refunded: r.refundedMinor > 0,
+      failure: r.failureReason,
+      method: r.method,
+      at: (r.paidAt ?? r.createdAt).toISOString(),
+    })),
+  }
   return (
     <PageContainer>
       <PageHero
@@ -85,7 +107,11 @@ async function Content() {
         }
       />
       <SettingsNav current="licence" />
+      <div className="max-w-4xl space-y-4">
+        <PlanPanel view={planView} payer={{ name: user.name, email: user.email }} />
+      </div>
       <LicenceManager
+        paidPlan={!!licence && isPlanLicence(licence)}
         licence={view}
         organisation={{ id: active.organisationId, name: active.name }}
         members={members}

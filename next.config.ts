@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
     "/**": ["./drizzle/**/*"],
     "/api/business-development/invoices/*/pdf": ["./assets/fonts/inter/*.ttf", "./assets/brand/*"],
     "/api/business-development/quotations/*/pdf": ["./assets/fonts/inter/*.ttf", "./assets/brand/*"],
+    "/api/organisations/current/billing/receipts/*": ["./assets/fonts/inter/*.ttf"],
     "/invoices/*": ["./assets/brand/*"],
   },
   // Function Storage: keep local-only/heavy files out of every Vercel function.
@@ -82,7 +83,8 @@ const nextConfig: NextConfig = {
           // Browsers ignore this over plain http, so it is harmless locally. No includeSubDomains/preload on purpose.
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
           { key: "Content-Security-Policy", value: buildCsp() },
-          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          // allow-popups: a bank's login page opens in its own window during a payment and has to report back.
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
         ],
       },
     ]

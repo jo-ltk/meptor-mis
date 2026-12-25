@@ -14,6 +14,7 @@
 import { sql, type SQL } from "drizzle-orm"
 import { z } from "zod"
 import { getDb } from "@/db"
+import { PLAN_GRACE_DAYS } from "./plan-catalogue"
 
 export type SubscriptionStatus = "trialing" | "active" | "past_due" | "suspended" | "cancelled" | "expired"
 
@@ -85,6 +86,9 @@ type RazorpaySubscriptionEntity = z.infer<typeof subscriptionEntitySchema>
 
 const paymentEntitySchema = z.looseObject({
   id: z.unknown().optional(),
+  order_id: z.unknown().optional(),
+  method: z.unknown().optional(),
+  amount_refunded: z.unknown().optional(),
   subscription_id: z.unknown().optional(),
   invoice_id: z.unknown().optional(),
   amount: z.unknown().optional(),
@@ -107,6 +111,7 @@ const webhookEnvelopeSchema = z.looseObject({
     .looseObject({
       subscription: z.unknown().optional(),
       payment: z.unknown().optional(),
+      order: z.unknown().optional(),
     })
     .nullish()
     .catch(undefined),
@@ -127,6 +132,10 @@ function entityOf(value: unknown): unknown {
   const parsed = z.looseObject({ entity: z.unknown().optional() }).safeParse(value)
   return parsed.success ? (parsed.data.entity ?? value) : value
 }
+
+/** Who paid and with which card, UPI ID or bank account is never stored: the event log keeps only what is needed to trace a payment. */
+const PERSONAL = new Set(["email", "contact", "vpa", "upi", "card", "card_id", "bank", "wallet", "acquirer_data", "customer_id", "token_id", "customer_details"])
+const withoutPersonalDetails = (payload: unknown) => JSON.stringify(payload, (key, value) => (PERSONAL.has(key) ? undefined : value))
 
 /** Epoch-seconds field to Date; missing/zero/non-numeric values stay null, as before. */
 function epochDate(value: unknown): Date | null {
@@ -243,7 +252,7 @@ export async function processRazorpayWebhookEvent(params: {
 
   const claimRows = (await run(
     db,
-    sql`select id, claim from public.app_webhook_claim_event('razorpay', ${eventId}, ${eventType}, ${JSON.stringify(payload)}::jsonb)`,
+    sql`select id, claim from public.app_webhook_claim_event('razorpay', ${eventId}, ${eventType}, ${withoutPersonalDetails(payload)}::jsonb)`,
   )) as unknown as Array<{ id: string; claim: string }>
   const claim = claimRows[0]
   if (!claim || !claim.id || claim.claim === "duplicate") {
@@ -303,7 +312,16 @@ async function dispatchRazorpayEvent(db: ReturnType<typeof getDb>, payload: unkn
       await handlePaymentCaptured(db, entityOf(payloadEntity.payment))
       break
 
+    case "order.paid":
+      await handlePlanPayment(db, "paid", entityOf(payloadEntity.payment), entityOf(payloadEntity.order))
+      break
+
+    case "refund.processed":
+      await handlePlanPayment(db, "refunded", entityOf(payloadEntity.payment))
+      break
+
     case "payment.failed":
+      await handlePlanPayment(db, "failed", entityOf(payloadEntity.payment))
       await handlePaymentFailed(db, entityOf(payloadEntity.payment))
       break
 
@@ -313,9 +331,25 @@ async function dispatchRazorpayEvent(db: ReturnType<typeof getDb>, payload: unkn
   }
 }
 
+const text = (value: unknown) => (typeof value === "string" && value ? value : null)
+
+/** A plan payment (Razorpay order). The database function finds the attempt, checks the amount and changes the licence in one step. */
+async function handlePlanPayment(db: ReturnType<typeof getDb>, event: "paid" | "failed" | "refunded", paymentValue: unknown, orderValue?: unknown) {
+  const payment = parsePayment(paymentValue)
+  const orderId = text(payment?.order_id)
+  if (!payment || !orderId) return
+  const receipt = text(z.looseObject({ receipt: z.unknown() }).safeParse(orderValue).data?.receipt)
+  await run(
+    db,
+    sql`select public.app_webhook_plan_payment(${event}, ${orderId}, ${receipt}, ${text(payment.id)}, ${Number(payment.amount ?? 0)}::int, ${text(payment.currency)}, ${Number(payment.amount_refunded ?? 0)}::int, ${text(payment.method)}, ${text(payment.error_description) ?? "Payment failed"}, ${PLAN_GRACE_DAYS}::int)`,
+  )
+}
+
 async function run(db: ReturnType<typeof getDb>, query: SQL) {
   try {
-    return await db.execute(query)
+    const result: unknown = await db.execute(query)
+    // PGlite (local) answers { rows }, postgres.js the rows themselves.
+    return Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])
   } catch (e: unknown) {
     const cause = (e as { cause?: unknown } | null)?.cause
     if (cause && typeof cause === "object" && "message" in cause && typeof cause.message === "string") throw cause
