@@ -45,14 +45,13 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
     const organisationId = requireCurrentOrgId()
     const { settings } = await orgRenderContext(user.id, organisationId)
     const scope = { organisationId, isDemo: settings.dataMode === "demo" }
-    const mine = (x: { owners: string[] }) => [...new Set([...x.owners, user.name])]
     if (type === "hr_service") {
       const used = await hrServiceSuggestions(tx, scope)
-      return { config, own: { type, suggestions: { services: used.services, owners: mine(used) } } as const }
+      return { config, own: { type, suggestions: used } as const }
     }
     const used = await employerSuggestions(tx, scope)
     const withVacancies = (await featureSchemaStatus(tx)).vacancies === "ready"
-    return { config, own: { type, suggestions: { industries: used.industries, owners: mine(used) }, withVacancies } as const }
+    return { config, own: { type, suggestions: used, withVacancies } as const }
   })
   const sources = config.sourceRows.filter((x) => x.isActive)
   return (
@@ -71,7 +70,8 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
         stages={config.stageRows.filter((x) => x.leadType === type && x.isActive).map((x) => ({ value: String(x.id), label: x.label }))}
         sources={sources.map((x) => ({ value: String(x.id), label: x.name }))}
         today={today("Asia/Kolkata")}
-        defaultOwner={user.name}
+        // Someone who is not in the team themselves (a role preview) starts with nobody chosen.
+        defaultOwner={own.suggestions.team.find((x) => x === user.name.trim())}
         // Opened from an Ads page: the source is already known.
         defaultSource={query.platform && String(sources.find((x) => x.platform === query.platform)?.id ?? "")}
       />

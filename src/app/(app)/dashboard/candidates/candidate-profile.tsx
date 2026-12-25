@@ -1,6 +1,7 @@
 "use client"
 
 import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
+import { teamOptions } from "@/components/records/assignee-field"
 import { CandidateJobs } from "@/components/recruitment/candidate-jobs"
 import { readCandidate } from "@/lib/drop-to-fill/readers"
 import type { CandidateRow } from "@/lib/recruitment/candidate-view"
@@ -38,7 +39,7 @@ export function CandidateProfile({
       ]}
       fields={(p) => (
         <>
-          <FormDropToFill compact section="candidate" read={({ text }) => readCandidate(text)} choices={{ sourceId: p.sources }} />
+          <FormDropToFill compact section="candidate" read={({ text }) => readCandidate(text)} choices={{ sourceId: p.sources, assignedTo: teamOptions(suggestions.team) }} />
           <CandidateFields {...p} suggestions={suggestions} />
         </>
       )}

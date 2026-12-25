@@ -1,7 +1,8 @@
 "use client"
 
-import { BriefcaseIcon, MailIcon, MapPinIcon, PhoneIcon, UserRoundCheckIcon } from "lucide-react"
+import { BriefcaseIcon, MailIcon, MapPinIcon, PhoneIcon } from "lucide-react"
 import { DateField, SelectField, TextareaField, TextField, validators, type Option } from "@/components/form/form-kit"
+import { AssigneeField } from "@/components/records/assignee-field"
 import { FormMore } from "@/components/records/form-more"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { MilestoneDates, unchanged } from "../leads/lead-field-parts"
@@ -22,7 +23,7 @@ export type CandidateValues = {
   stageId: number | null
   dates: Record<string, string | null>
 }
-export type CandidateSuggestions = { jobRoles: string[]; owners: string[] }
+export type CandidateSuggestions = { jobRoles: string[]; team: string[] }
 
 const MORE = ["email", "location", "followUpDate", "notes"]
 
@@ -102,17 +103,7 @@ export function CandidateFields({
           requiredMessage="Choose the candidate's current stage."
           defaultValue={values ? String(values.stageId ?? "") : stages[0]?.value}
         />
-        <TextField
-          name="assignedTo"
-          label="Assigned to"
-          icon={UserRoundCheckIcon}
-          maxLength={180}
-          autoComplete="off"
-          placeholder="Who looks after this candidate?"
-          suggestions={suggestions?.owners}
-          defaultValue={values?.assignedTo ?? ""}
-          className="sm:col-span-2"
-        />
+        <AssigneeField team={suggestions?.team} value={values?.assignedTo} className="sm:col-span-2" />
       </div>
 
       <FormMore

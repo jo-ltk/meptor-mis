@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import type { EmployerRow, EmployerView } from "./employer-view"
-import { leadList, leadOwners, liveLeads, remembered, type LeadListInput } from "./lead-list"
+import { leadList, liveLeads, remembered, type LeadListInput } from "./lead-list"
+import { teamNames } from "./team"
 import { vacanciesReady } from "./service"
 
 export { LEAD_PAGE_SIZE as EMPLOYER_PAGE_SIZE } from "./lead-list"
@@ -45,9 +46,9 @@ export async function employerList(db: DbOrTx, input: LeadListInput<EmployerView
   return { ...list, withVacancies }
 }
 
-/** Industries and assigned people already in use, offered while typing. */
+/** Industries already in use, offered while typing, and the team. */
 export const employerSuggestions = remembered(async (db, scope) => {
   const live = liveLeads("employer", scope)
   const industries = await db.selectDistinct({ name: industry }).from(s.leads).where(live).orderBy(industry).limit(100)
-  return { industries: industries.flatMap((x) => (x.name ? [x.name] : [])), owners: await leadOwners(db, live) }
+  return { industries: industries.flatMap((x) => (x.name ? [x.name] : [])), team: await teamNames(db, scope.organisationId) }
 })

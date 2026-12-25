@@ -3,7 +3,8 @@ import { and, asc, eq, isNotNull, sql } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import type { HrServiceRow, HrView } from "./hr-service-view"
-import { leadList, leadOwners, liveLeads, remembered, type LeadListInput } from "./lead-list"
+import { leadList, remembered, type LeadListInput } from "./lead-list"
+import { teamNames } from "./team"
 
 const ofService = (column: "service_type" | "follow_up_date") =>
   sql`(SELECT h.${sql.raw(column)} FROM ${s.hrServiceLeads} h WHERE h.lead_id = ${s.leads.id})`
@@ -47,5 +48,5 @@ export const hrServiceSuggestions = remembered(async (db, scope) => {
     const text = name?.trim()
     if (text && !seen.has(text.toLowerCase())) seen.set(text.toLowerCase(), text)
   }
-  return { services: [...seen.values()], owners: await leadOwners(db, liveLeads("hr_service", scope)) }
+  return { services: [...seen.values()], team: await teamNames(db, scope.organisationId) }
 })

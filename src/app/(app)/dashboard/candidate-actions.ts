@@ -23,6 +23,7 @@ import { submissionRecordId } from "@/lib/submission-id"
 import { featureSchemaStatus } from "@/db/schema-requirements"
 import { withIndustry } from "@/lib/recruitment/employer-view"
 import { vacancyInputSchema } from "@/lib/recruitment/model"
+import { assigneeFor, NOT_IN_TEAM } from "@/lib/recruitment/team"
 import { saveVacancy } from "@/lib/recruitment/service"
 
 const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
@@ -165,6 +166,8 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
       if (!chosenStage?.isActive || chosenStage.leadType !== "candidate")
         return { error: "Choose an active candidate stage.", fields: { stageId: "Choose an active candidate stage." } }
       if (!source?.isActive) return { error: "Choose an active lead source.", fields: { sourceId: "Choose an active lead source." } }
+      const assignedTo = await assigneeFor(tx, orgId, parsed.data.assignedTo)
+      if (assignedTo === undefined) return { error: NOT_IN_TEAM, fields: { assignedTo: NOT_IN_TEAM } }
       const stage = await stageForMilestones(tx, orgId, "candidate", chosenStage, dates)
 
       // Duplicate gate: same phone (last 10 digits) or e-mail as an existing candidate needs an explicit confirmation.
@@ -201,7 +204,7 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
           email: parsed.data.email || null,
           jobRole: parsed.data.jobRole || null,
           location: parsed.data.location || null,
-          assignedTo: parsed.data.assignedTo || null,
+          assignedTo,
           notes: parsed.data.notes || null,
           nextFollowUpDate: parsed.data.followUpDate || null,
           isDemo,
@@ -351,6 +354,8 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
       if (!chosenStage?.isActive || chosenStage.leadType !== p.data.leadType)
         return { error: "Choose an active stage.", fields: { stageId: "Choose an active stage." } }
       if (!source?.isActive) return { error: "Choose an active source.", fields: { sourceId: "Choose an active source." } }
+      const assignedTo = await assigneeFor(tx, orgId, p.data.assignedTo)
+      if (assignedTo === undefined) return { error: NOT_IN_TEAM, fields: { assignedTo: NOT_IN_TEAM } }
       const stage = await stageForMilestones(tx, orgId, p.data.leadType, chosenStage, dates)
       const phone = phoneKey(p.data.phone)
       const email = emailKey(p.data.email)
@@ -395,7 +400,7 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
           positionsRequired: p.data.leadType === "employer" && p.data.positionsRequired ? Number(p.data.positionsRequired) : null,
           paymentModel: p.data.paymentModel || null,
           feeDiscussion: p.data.feeDiscussion || null,
-          assignedTo: p.data.assignedTo || null,
+          assignedTo,
           recruitmentStatus: p.data.leadType === "employer" ? p.data.recruitmentStatus || null : null,
           placementStatus: p.data.leadType === "employer" ? p.data.placementStatus || null : null,
           isDemo,

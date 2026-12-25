@@ -69,6 +69,7 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { createCandidateAction, createRecruitmentLeadAction } from "@/app/(app)/dashboard/candidate-actions"
+import { updateRecruitmentLead } from "@/app/(app)/dashboard/leads-actions"
 import { deleteTarget, recordIncomePayment, saveIncomeRecord, saveTarget } from "@/app/(app)/dashboard/income/actions"
 import { duplicateContactCondition, lockContacts } from "@/lib/contact-keys"
 import { candidateInput, emailProblem, entryDbErrorMessage, incomeRecordSchema, saveFailureMessage } from "@/lib/entry-validation"
@@ -162,7 +163,7 @@ beforeAll(async () => {
   await ensureTestUserWithOrg(db, admin)
   await ensureTestUserWithOrg(db, viewer)
   await ensureTestOrganisation(db, [], { id: ORG_B, name: "Entry Org B", slug: "entry-org-b" })
-  await ensureTestUserWithOrg(db, outsider, ORG_B)
+  await ensureTestUserWithOrg(db, { ...outsider, name: "Outsider" }, ORG_B)
   const [cStage] = await db
     .insert(s.stageDefinitions)
     .values({
@@ -195,6 +196,38 @@ beforeAll(async () => {
 afterAll(async () => {
   setDbForTests(undefined)
   await client.close()
+})
+
+describe("assigned to", () => {
+  const edit = async (name: string, assignedTo: string) => {
+    const [lead] = await leadsNamed(name)
+    const f = candidateForm({ name, assignedTo, id: lead.id, leadType: "candidate", version: lead.updatedAt.toISOString() })
+    return updateRecruitmentLead(f)
+  }
+  it("refuses a name that is not in the team, on every form, and saves nothing", async () => {
+    actAs(admin)
+    for (const save of [createCandidateAction, createRecruitmentLeadAction]) {
+      const name = `Typed ${uniq()}`
+      // Outsider is a real user, of another organisation.
+      for (const assignedTo of ["Demo", "Outsider"]) {
+        const f = save === createCandidateAction ? candidateForm({ name, assignedTo }) : employerForm({ name, assignedTo })
+        expect((await save(f))?.fields?.assignedTo).toBe("Choose someone from your team.")
+      }
+      expect(await leadsNamed(name)).toHaveLength(0)
+    }
+  })
+  it("saves a member under their own spelling; an old imported name survives an edit but cannot be typed anew", async () => {
+    actAs(admin)
+    const name = `Assigned ${uniq()}`
+    await redirectOf(createCandidateAction(candidateForm({ name, assignedTo: " admin " })))
+    expect((await leadsNamed(name))[0].assignedTo).toBe("Admin")
+    expect(await edit(name, "Demo")).toMatchObject({ ok: false })
+    await db.update(s.leads).set({ assignedTo: "Old Import" }).where(eq(s.leads.name, name))
+    expect(await edit(name, "Old Import")).toMatchObject({ ok: true })
+    expect((await leadsNamed(name))[0].assignedTo).toBe("Old Import")
+    expect(await edit(name, "")).toMatchObject({ ok: true })
+    expect((await leadsNamed(name))[0].assignedTo).toBeNull()
+  })
 })
 
 describe("candidate entry", () => {

@@ -1,7 +1,8 @@
 "use client"
 
-import { BriefcaseIcon, Building2Icon, MailIcon, MapPinIcon, PhoneIcon, UserIcon, UserRoundCheckIcon } from "lucide-react"
+import { BriefcaseIcon, Building2Icon, MailIcon, MapPinIcon, PhoneIcon, UserIcon } from "lucide-react"
 import { DateField, SelectField, TextareaField, TextField, validators, type Option, type Validator } from "@/components/form/form-kit"
+import { AssigneeField } from "@/components/records/assignee-field"
 import { FormMore } from "@/components/records/form-more"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { industryOf } from "@/lib/recruitment/employer-view"
@@ -28,7 +29,7 @@ export type EmployerValues = {
   dates: Record<string, string | null>
   extra: Record<string, unknown>
 }
-export type EmployerSuggestions = { industries: string[]; owners: string[] }
+export type EmployerSuggestions = { industries: string[]; team: string[] }
 
 const MORE = ["followUpDate", "paymentModel", "feeDiscussion", "recruitmentStatus", "placementStatus", "notes"]
 
@@ -68,7 +69,7 @@ export function EmployerFields({
   today: string
   suggestions?: EmployerSuggestions
   values?: EmployerValues
-  /** New employers belong to the person adding them unless someone else is typed. */
+  /** New employers belong to the person adding them unless someone else is chosen. */
   defaultOwner?: string
   defaultSource?: string
   /** Adding: the first role can be entered here and becomes a vacancy. */
@@ -187,16 +188,7 @@ export function EmployerFields({
       </Group>
 
       <Group title="Ownership">
-        <TextField
-          name="assignedTo"
-          label="Assigned to"
-          icon={UserRoundCheckIcon}
-          maxLength={180}
-          autoComplete="off"
-          placeholder="Who looks after this employer?"
-          suggestions={suggestions?.owners}
-          defaultValue={values ? (values.assignedTo ?? "") : defaultOwner}
-        />
+        <AssigneeField team={suggestions?.team} value={values ? values.assignedTo : defaultOwner} />
         <SelectField
           name="sourceId"
           label="Lead source"

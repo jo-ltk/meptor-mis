@@ -92,11 +92,11 @@ async function NewCandidateForm({ searchParams }: { searchParams: Query }) {
         .where(inCurrentOrg(s.leadSources.organisationId))
         .orderBy(asc(s.leadSources.sortOrder))
       const { settings } = await orgRenderContext(user.id, requireCurrentOrgId())
-      const { jobRoles, owners } = await candidateSuggestions(tx, {
+      const suggestions = await candidateSuggestions(tx, {
         organisationId: requireCurrentOrgId(),
         isDemo: settings.dataMode === "demo",
       })
-      return [stages, sources, { jobRoles, owners: [...new Set([...owners, user.name])] } as CandidateSuggestions] as const
+      return [stages, sources, suggestions satisfies CandidateSuggestions] as const
     })
   } catch (error) {
     if (!isTransientDbError(error)) throw error

@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { PlusIcon } from "lucide-react"
+import { PlusIcon, UploadIcon } from "lucide-react"
 import { BdCursorPager } from "@/components/business-development/shared"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
@@ -118,17 +118,24 @@ export async function LeadDesk({
     canEdit,
     canArchive: can(user.role, "records:archive"),
   }
-  const owners = [...new Set([...(loaded.used?.owners ?? []), user.name])]
+  const team = loaded.used?.team ?? []
   const slots = {
     // Statistics, import and export all need the report permissions: nothing is left in the menu without them.
     menu: can(user.role, "reports:view") && (
+      <>
+        {shared.links.import && (
+          <Link href={shared.links.import} className={buttonVariants({ variant: "outline", size: "lg" })}>
+            <UploadIcon />
+            Import
+          </Link>
+        )}
       <LeadsMenu
         links={{
           statistics: `${page}/statistics${platform ? `?tab=${type}` : ""}`,
-          import: shared.links.import,
           export: can(user.role, "reports:export") ? `/api/exports/leads?type=${type}${only && `&${only}`}&format=xlsx` : null,
         }}
       />
+      </>
     ),
     pager: (
       <BdCursorPager
@@ -155,7 +162,7 @@ export async function LeadDesk({
           query={loaded.query}
           rows={loaded.list.rows}
           archived={loaded.list.archived.slice(0, ARCHIVED_MATCH_LIMIT)}
-          suggestions={{ jobRoles: loaded.used?.jobRoles ?? [], owners }}
+          suggestions={{ jobRoles: loaded.used?.jobRoles ?? [], team }}
         />
       )
     case "employer":
@@ -167,7 +174,7 @@ export async function LeadDesk({
           query={loaded.query}
           rows={loaded.list.rows}
           archived={loaded.list.archived.slice(0, ARCHIVED_MATCH_LIMIT)}
-          suggestions={{ industries: loaded.used?.industries ?? [], owners }}
+          suggestions={{ industries: loaded.used?.industries ?? [], team }}
           withVacancies={loaded.list.withVacancies}
           // The two workflows keep separate records; this only offers to look the company up there.
           showBusinessDevelopment={
@@ -184,7 +191,7 @@ export async function LeadDesk({
           query={loaded.query}
           rows={loaded.list.rows}
           archived={loaded.list.archived.slice(0, ARCHIVED_MATCH_LIMIT)}
-          suggestions={{ services: loaded.used?.services ?? [], owners }}
+          suggestions={{ services: loaded.used?.services ?? [], team }}
         />
       )
   }

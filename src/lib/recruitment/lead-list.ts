@@ -107,8 +107,8 @@ export function remembered<T>(read: (db: DbOrTx, scope: LeadScope) => Promise<T>
   }
 }
 
-/** People records are assigned to, for the filter and as suggestions. */
-export async function leadOwners(db: DbOrTx, live: SQL | undefined) {
+/** The names on the records, for the filter only: older imports can hold people who are not in the team. */
+async function leadOwners(db: DbOrTx, live: SQL | undefined) {
   const rows = await db
     .selectDistinct({ name: s.leads.assignedTo })
     .from(s.leads)

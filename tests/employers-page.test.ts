@@ -309,7 +309,7 @@ describe("employerList", () => {
     expect((await list({ search: "mine" })).archived.map((x) => x.name)).toEqual(["Gone mine"])
     expect(await employerSuggestions(db, { organisationId: TEST_ORG_ID, isDemo: false })).toEqual({
       industries: ["Retail"],
-      owners: ["Meera"],
+      team: ["Admin"],
     })
   })
 })

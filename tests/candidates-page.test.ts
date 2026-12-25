@@ -214,13 +214,14 @@ describe("candidateList", () => {
     expect((await list({ search: "mine" })).archived.map((x) => x.name)).toEqual(["Gone mine"])
   })
 
-  it("suggests positions and people already in use, each once", async () => {
+  it("suggests positions in use, each once, and only the real team to assign to", async () => {
     await add("A", { jobRole: "Nurse", assignedTo: "Meera" })
     await add("B", { jobRole: " nurse " })
     await add("C", { jobRole: "Driver", organisationId: ORG_B, stageId: byCategory("open", stagesB)[0].id })
     const r = await candidateSuggestions(db, { organisationId: TEST_ORG_ID, isDemo: false })
     expect(r.jobRoles.map((x) => x.toLowerCase())).toEqual(["nurse"])
-    expect(r.owners).toEqual(["Meera"])
+    expect(r.team).toContain("Admin")
+    expect(r.team).not.toContain("Meera")
   })
 })
 

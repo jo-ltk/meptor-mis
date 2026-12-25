@@ -1,14 +1,15 @@
 "use client"
 
-import { BriefcaseIcon, Building2Icon, MailIcon, MapPinIcon, PhoneIcon, UserIcon, UserRoundCheckIcon } from "lucide-react"
+import { BriefcaseIcon, Building2Icon, MailIcon, MapPinIcon, PhoneIcon, UserIcon } from "lucide-react"
 import { DateField, SelectField, TextareaField, TextField, validators, type Option } from "@/components/form/form-kit"
+import { AssigneeField } from "@/components/records/assignee-field"
 import { FormMore } from "@/components/records/form-more"
 import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import type { LeadDetail } from "../leads/lead-detail"
 import { MilestoneDates, unchanged } from "../leads/lead-field-parts"
 
-export type HrServiceSuggestions = { services: string[]; owners: string[] }
+export type HrServiceSuggestions = { services: string[]; team: string[] }
 
 const STATUSES = [
   ["consultationStatus", "Consultation status", HR_CONSULTATION_STATUSES],
@@ -37,7 +38,7 @@ export function HrServiceFields({
   today: string
   suggestions?: HrServiceSuggestions
   values?: LeadDetail["lead"]
-  /** New enquiries belong to the person adding them unless someone else is typed. */
+  /** New enquiries belong to the person adding them unless someone else is chosen. */
   defaultOwner?: string
   defaultSource?: string
   focus?: string
@@ -121,16 +122,7 @@ export function HrServiceFields({
           requiredMessage="Choose where this enquiry came from."
           defaultValue={String(values?.sourceId ?? defaultSource)}
         />
-        <TextField
-          name="assignedTo"
-          label="Assigned to"
-          icon={UserRoundCheckIcon}
-          maxLength={180}
-          autoComplete="off"
-          placeholder="Who looks after this enquiry?"
-          suggestions={suggestions?.owners}
-          defaultValue={values ? (values.assignedTo ?? "") : defaultOwner}
-        />
+        <AssigneeField team={suggestions?.team} value={values ? values.assignedTo : defaultOwner} />
         <TextareaField
           name="notes"
           label="Notes"

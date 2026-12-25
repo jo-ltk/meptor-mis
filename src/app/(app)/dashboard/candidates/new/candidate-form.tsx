@@ -3,6 +3,7 @@
 import { CancelButton, DuplicateConfirmField, SubmitButton, ValidatedForm, type Option } from "@/components/form/form-kit"
 import { useSubmissionKey } from "@/components/form/submission-key"
 import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
+import { teamOptions } from "@/components/records/assignee-field"
 import { takeOver } from "@/lib/drop-to-fill/handoff"
 import { readCandidate } from "@/lib/drop-to-fill/readers"
 import { createCandidateAction } from "../../candidate-actions"
@@ -31,7 +32,7 @@ export function CandidateForm({
       <FormDropToFill
         section="candidate"
         read={({ text }) => readCandidate(text)}
-        choices={{ sourceId: sources }}
+        choices={{ sourceId: sources, assignedTo: teamOptions(suggestions.team) }}
         waiting={() => takeOver("candidate")}
       />
       <CandidateFields sources={sources} stages={stages} today={today} suggestions={suggestions} defaultSource={defaultSource} />

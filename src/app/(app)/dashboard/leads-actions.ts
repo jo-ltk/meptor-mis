@@ -22,6 +22,7 @@ import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
 import { recordIntermediateStages, recordMilestoneEvents, stageForMilestones } from "@/lib/lead-milestones-db"
 import { dedupeStageEvents } from "@/lib/stage-history"
 import { closePendingSubmissions, closeVacanciesOfEmployer, reopenVacanciesOfEmployer } from "@/lib/recruitment/service"
+import { assigneeFor, NOT_IN_TEAM } from "@/lib/recruitment/team"
 import { inTurn } from "@/lib/in-turn"
 import { industryOf, withIndustry } from "@/lib/recruitment/employer-view"
 
@@ -238,6 +239,8 @@ export async function updateRecruitmentLead(form: FormData) {
       // must not block editing the rest of the record.
       const phoneMessage = p.phone !== (lead.phone ?? "").trim() ? phoneProblem(p.phone) : null
       if (phoneMessage) throw new EntryFieldError("Some fields need attention.", { phone: phoneMessage })
+      const assignedTo = await assigneeFor(db, orgId, p.assignedTo, lead.assignedTo)
+      if (assignedTo === undefined) throw new EntryFieldError("Some fields need attention.", { assignedTo: NOT_IN_TEAM })
       // Independent validation reads in parallel (was 3 sequential round trips on every save).
       const [[chosenStage], [source], [hrBefore], [oldStage]] = await inTurn(
         () => db
@@ -364,7 +367,7 @@ export async function updateRecruitmentLead(form: FormData) {
               p.leadType === "employer" ? (p.positionsRequired ? Number(p.positionsRequired) : null) : lead.positionsRequired,
             paymentModel: p.leadType === "employer" ? p.paymentModel || null : lead.paymentModel,
             feeDiscussion: p.leadType === "employer" ? p.feeDiscussion || null : lead.feeDiscussion,
-            assignedTo: p.assignedTo || null,
+            assignedTo,
             // A caller without the field leaves the date alone; a terminal stage clears it.
             ...(terminal ? { nextFollowUpDate: null } : form.has("followUpDate") ? { nextFollowUpDate: p.followUpDate || null } : {}),
             recruitmentStatus: p.leadType === "employer" ? p.recruitmentStatus || null : lead.recruitmentStatus,

@@ -197,7 +197,7 @@ describe("R4-09 candidate name", () => {
           links: { page: "/x", clear: "/x", anyDate: "/x", add: "/x", import: "/x" },
           today: "2026-12-22",
           overdueIncludesOnHold: false,
-          suggestions: { jobRoles: [], owners: [] },
+          suggestions: { jobRoles: [], team: [] },
           canEdit: false,
           canArchive: false,
           menu: null,
