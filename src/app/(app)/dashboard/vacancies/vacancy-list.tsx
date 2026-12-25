@@ -407,7 +407,7 @@ export function VacancyItem({
             waiting={next.waiting}
             disabled={pending}
             onClick={() => (next.kind === "close" ? void change() : onOpen(row))}
-            className={cn("max-lg:min-h-11 max-lg:w-full", next.waiting && "lg:-ms-2.5")}
+            className="max-lg:min-h-11 max-lg:w-full"
           />
         ) : (
           <span className="line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">{next.text}</span>

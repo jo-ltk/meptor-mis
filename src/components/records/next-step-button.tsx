@@ -30,7 +30,7 @@ export function NextStepButton({
       className={cn(
         buttonVariants({ size: "sm", variant: waiting ? "ghost" : "outline" }),
         "relative z-10 h-auto min-h-8 max-w-full justify-between rounded-2xl py-1 text-left whitespace-normal",
-        waiting && "font-normal text-muted-foreground",
+        waiting && "border-0 px-0 font-normal text-muted-foreground hover:bg-transparent hover:underline",
         late && "text-destructive",
         className,
       )}

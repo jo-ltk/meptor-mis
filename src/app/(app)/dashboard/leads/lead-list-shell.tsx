@@ -297,7 +297,7 @@ function NextCell({ row, due, step, run }: { row: LeadRow; due: boolean; step: R
         waiting={step.waiting}
         late={due}
         onClick={run}
-        className={cn("@max-4xl:min-h-10 @max-4xl:w-full", step.waiting && "@4xl:-ms-2.5")}
+        className="@max-4xl:min-h-10 @max-4xl:w-full"
       />
       {step.kind !== "follow-up" && row.nextFollowUp && (
         <p className="mt-0.5 text-caption text-muted-foreground">Follow-up {formatDate(row.nextFollowUp)}</p>

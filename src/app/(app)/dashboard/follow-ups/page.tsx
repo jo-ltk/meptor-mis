@@ -221,10 +221,10 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         className="py-4 sm:py-4 lg:py-4"
         subtitle={
           !ctx
-            ? "Your Business Development enquiries whose next follow-up date has passed or is coming up"
+            ? "The Business Development enquiries to follow up, day by day."
             : bd
-              ? "Recruitment leads and Business Development enquiries whose next follow-up date has passed or is coming up"
-              : "Open leads whose next follow-up date has passed or is coming up"
+              ? "Who to contact in Recruitment and Business Development, day by day."
+              : "Who to contact, day by day."
         }
         chips={ctx && <DataFreshness imports={ctx.imports} today={today} activityDate={ctx.engine.latestActivityDate()} />}
       />
