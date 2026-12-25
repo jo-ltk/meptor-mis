@@ -167,8 +167,8 @@ next follow-up.
 
 - **Find someone:** type a name, part of a phone number, a position or a place. Use **Follow-up due**,
   **Active**, **Joined** and **Closed**, or filter by stage and assigned person.
-- **Move the stage:** select the stage in the list, choose the new one and save.
-- **Follow up:** select **Plan follow-up**, or the date already planned to complete or move it.
+- **Move the stage:** choose the new stage in the list, check the date and save.
+- **Follow up:** select the date to complete or move it. A dash (—) means nothing is planned; select it to plan one.
 - **See everything:** select the name. **Overview** has the details, **CVs & vacancies** the matching
   vacancies and CVs shared, and **History** every stage change.
 - **Change details:** open the candidate and select **Edit**. An administrator can archive from the

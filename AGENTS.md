@@ -8,6 +8,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## UI rule
+
+UI RULE: All new UI must use @ui-sdk/react (@ui-sdk/core) only - tables, tabs, badges, dialogs, inputs, buttons AND dropdowns. Dropdowns: always use the shared wrapper src/components/ui/app-dropdown.tsx, which is built on the UI SDK dropdown/select component with our styling. Never use native <select> and never create a new dropdown implementation in a page; import and reuse that one component.
+
 ## ui-sdk
 
 Before using ui-sdk, follow the ui-sdk skill if it's installed, and read `node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` by heading, and read `rendering.md` next to it.
