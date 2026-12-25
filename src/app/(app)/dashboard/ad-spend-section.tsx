@@ -6,15 +6,8 @@ import { Button } from "@ui-sdk/react/button"
 import { HandCoinsIcon, PlusIcon, TrophyIcon, UsersIcon, WalletMinimalIcon } from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { adMetrics, spendInRange } from "@/lib/ads/spend"
-import {
-  applySpendChanges,
-  monthLabel,
-  pendingSpendChanges,
-  recentMonths,
-  type SpendChanges,
-  type SpendEntry,
-} from "@/lib/ads/spend-changes"
-import { formatRangeShort, today, type Range } from "@/lib/dates"
+import { applySpendChanges, pendingSpendChanges, recentMonths, type SpendChanges, type SpendEntry } from "@/lib/ads/spend-changes"
+import { formatMonth, formatRangeShort, today, type Range } from "@/lib/dates"
 import { formatInt, formatMoney } from "@/lib/format"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { cn } from "@/lib/utils"
@@ -131,7 +124,7 @@ export function AdSpendSection({
               const entry = byMonth.get(month)
               const body = (
                 <>
-                  <span className="text-caption text-muted-foreground">{monthLabel(month)}</span>
+                  <span className="text-caption text-muted-foreground">{formatMonth(month)}</span>
                   <span
                     className={cn(
                       "truncate font-semibold tabular-nums",

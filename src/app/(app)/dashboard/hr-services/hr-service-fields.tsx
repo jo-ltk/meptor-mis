@@ -30,7 +30,7 @@ export function HrServiceFields({
   values,
   defaultOwner = "",
   defaultSource = "",
-  focus = "name",
+  focus,
 }: {
   sources: Option[]
   stages: Option[]

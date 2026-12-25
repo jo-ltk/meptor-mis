@@ -8,8 +8,8 @@ import { toast } from "sonner"
 import { RecordDialog } from "@/components/records/record-dialog"
 import { buttonVariants } from "@/components/ui/button"
 import type { ReportMonth } from "@/lib/ads/report"
-import { monthLabel, type SpendEntry } from "@/lib/ads/spend-changes"
-import { formatRangeShort } from "@/lib/dates"
+import type { SpendEntry } from "@/lib/ads/spend-changes"
+import { formatMonth, formatRangeShort } from "@/lib/dates"
 import { formatMoney } from "@/lib/format"
 import { answerOf } from "@/lib/use-action"
 import { readAdsReportFile, saveAdsReport } from "./ad-spend-actions"
@@ -61,7 +61,7 @@ export function AdReportDrop({
     setFound(null)
     toast.success(
       months.length === 1
-        ? `${label} spend for ${monthLabel(months[0].month, "long")} saved.`
+        ? `${label} spend for ${formatMonth(months[0].month)} saved.`
         : `${label} spend saved for ${months.length} months.`,
     )
   }
@@ -123,7 +123,7 @@ export function AdReportDrop({
                 return (
                   <li key={m.month} className="flex flex-wrap items-baseline justify-between gap-x-4 px-3.5 py-2.5">
                     <span>
-                      {monthLabel(m.month, "long")}
+                      {formatMonth(m.month)}
                       {m.part && <span className="block text-caption text-warning">Only {formatRangeShort(m.part)}</span>}
                     </span>
                     <span className="text-right tabular-nums">
