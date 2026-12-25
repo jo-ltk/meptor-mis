@@ -11,6 +11,7 @@ import { audit } from "@/lib/audit"
 import { submissionRecordId } from "@/lib/submission-id"
 import { fiscalYearStart, formatDate, isISODate, monthStart, quarterRange, today } from "@/lib/dates"
 import { requirePermission } from "@/lib/session"
+import { MONEY_MAX, moneyTooLarge } from "@/lib/money-input"
 import { getSettings } from "@/lib/settings"
 import { EntryFieldError, incomeRecordSchema, parseEntry, paymentSchema, targetSchema } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
@@ -486,7 +487,7 @@ const consultantSchema = z.object({
   periodStart: z.string().refine(isISODate, "Choose the month."),
   currency: z.string().length(3),
   budgetAmount: z
-    .union([z.literal(""), z.coerce.number().min(0, "Budget cannot be negative.").max(1e12)])
+    .union([z.literal(""), z.coerce.number().min(0, "Budget cannot be negative.").max(MONEY_MAX, moneyTooLarge())])
     .optional()
     .nullable(),
   feedback: z.string().trim().max(4000, "Keep the feedback under 4000 characters."),

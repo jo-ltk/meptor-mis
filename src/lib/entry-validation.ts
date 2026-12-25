@@ -10,7 +10,7 @@ import { z } from "zod"
 import { transientKind } from "@/lib/db-transient"
 import { isISODate, today } from "@/lib/dates"
 import { HR_CONSULTATION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
-import { MONEY_DECIMALS_MESSAGE } from "@/lib/money-input"
+import { MONEY_DECIMALS_MESSAGE, MONEY_MAX, moneyTooLarge } from "@/lib/money-input"
 import { phoneProblem } from "@/lib/phone"
 import { isStaleServerAction, STALE_ACTION_MESSAGE } from "@/lib/stale-action"
 
@@ -110,7 +110,7 @@ const moneyAmount = (message: string) =>
     // Plain decimal digits only: Number() alone would also take "0x10" (16), "1e3" (1000) or " " (0).
     .preprocess((v) => (typeof v === "string" ? (/^\s*(\d+\.?\d*|\.\d+)\s*$/.test(v) ? Number(v) : Number.NaN) : v), z.number({ error: message }))
     .refine((v) => Number.isFinite(v) && v > 0, message)
-    .refine((v) => v <= 1e12, "That amount is too large. Check for an extra digit.")
+    .refine((v) => v <= MONEY_MAX, moneyTooLarge())
     .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, MONEY_DECIMALS_MESSAGE)
 
 const currency = z

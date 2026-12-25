@@ -1,3 +1,5 @@
+import { MONEY_MAX, moneyTooLarge } from "@/lib/money-input"
+
 /** A validation/business-rule failure whose message is safe and meant for the user. */
 export class BusinessRuleError extends Error {
   constructor(message: string) {
@@ -101,7 +103,8 @@ export function parseMinorAmount(value: string) {
   if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) throw new BusinessRuleError("Enter a positive amount with up to two decimal places.")
   const [whole, fraction = ""] = normalized.split(".")
   const minor = Number(whole) * 100 + Number(fraction.padEnd(2, "0"))
-  if (!Number.isSafeInteger(minor) || minor <= 0) throw new BusinessRuleError("Amount is outside the supported range.")
+  if (minor <= 0) throw new BusinessRuleError("Amount is outside the supported range.")
+  if (minor > MONEY_MAX * 100) throw new BusinessRuleError(moneyTooLarge())
   return minor
 }
 
@@ -143,7 +146,7 @@ export function parseNonNegativeMinorAmount(value: string) {
   if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) throw new BusinessRuleError("Enter an amount with up to two decimal places.")
   const [whole, fraction = ""] = normalized.split(".")
   const minor = Number(whole) * 100 + Number(fraction.padEnd(2, "0"))
-  if (!Number.isSafeInteger(minor)) throw new BusinessRuleError("Amount is outside the supported range.")
+  if (minor > MONEY_MAX * 100) throw new BusinessRuleError(moneyTooLarge())
   return minor
 }
 
@@ -193,6 +196,7 @@ export function computeQuoteTotals(inputs: QuoteLineInput[]) {
     totalMinor = sum((l) => l.totalMinor)
   if (![subtotalMinor, discountMinor, taxMinor, totalMinor].every(Number.isSafeInteger))
     throw new BusinessRuleError("Quotation total is outside the supported range.")
+  if (totalMinor > MONEY_MAX * 100) throw new BusinessRuleError(moneyTooLarge())
   if (totalMinor <= 0) throw new BusinessRuleError("The quotation total must be greater than zero.")
   return { lines, subtotalMinor, discountMinor, taxMinor, totalMinor }
 }

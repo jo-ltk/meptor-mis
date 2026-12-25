@@ -5,12 +5,14 @@ import { Button } from "@ui-sdk/react/button"
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input"
 import { FileSpreadsheetIcon, LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
+import { confirmLargeMoney } from "@/components/form/confirm-large-money"
 import { RecordDialog } from "@/components/records/record-dialog"
 import { buttonVariants } from "@/components/ui/button"
 import type { ReportMonth } from "@/lib/ads/report"
 import type { SpendEntry } from "@/lib/ads/spend-changes"
 import { formatMonth, formatRangeShort } from "@/lib/dates"
 import { formatMoney } from "@/lib/format"
+import { LARGE_AD_SPEND } from "@/lib/money-input"
 import { answerOf } from "@/lib/use-action"
 import { readAdsReportFile, saveAdsReport } from "./ad-spend-actions"
 import { Buttons, Problem } from "./leads/lead-dialogs"
@@ -50,6 +52,7 @@ export function AdReportDrop({
     else setProblem(r.error)
   }
   async function save(months: ReportMonth[]) {
+    if (!(await confirmLargeMoney(months.map((m) => m.amount), LARGE_AD_SPEND))) return
     setSaving(true)
     setProblem(null)
     const r = await answerOf(() =>

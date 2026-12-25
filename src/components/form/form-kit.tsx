@@ -55,6 +55,7 @@ import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText,
 import { Textarea } from "@ui-sdk/react/textarea"
 import { Button } from "@/components/ui/button"
 import { confirmDialog } from "@/components/confirm-dialog"
+import { confirmLargeMoney, moneyIn } from "@/components/form/confirm-large-money"
 import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 import { useRecordsChanged } from "@/lib/query/records-changed"
@@ -442,7 +443,8 @@ export function ValidatedForm({
       plainInvalid.reportValidity()
       return
     }
-    const data = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const data = new FormData(form)
     const startPath = pathname
     const alive = () => mounted.current && window.location.pathname === startPath
     // Saved, and `to` is opening. A redirect back to this same page keeps the form in use.
@@ -462,6 +464,7 @@ export function ValidatedForm({
     void (async () => {
       let result
       try {
+        if (!(await confirmLargeMoney(moneyIn(form)))) return
         if (beforeSubmit && !(await beforeSubmit(data))) return
         // Never stuck on "Saving…", and never a false failure: on timeout an idempotent save (BD create /
         // payment forms carry a dedupe key) is re-sent once to verify whether it landed before any error shows.
@@ -767,6 +770,7 @@ export function TextField({
   value: controlledValue,
   onTextChange,
   suggestions,
+  warn,
   ...input
 }: FieldRules & {
   name: string
@@ -782,6 +786,8 @@ export function TextField({
   allowMessage?: string
   /** Values already in use, offered while typing; anything else may still be typed. */
   suggestions?: readonly string[]
+  /** Something to look at that does not stop the save; shown in place of the hint. */
+  warn?: (value: string) => string | null | undefined
   type?: "text" | "email" | "tel" | "url" | "password"
   placeholder?: string
   maxLength?: number
@@ -800,12 +806,13 @@ export function TextField({
   const inputRef = useRef<HTMLInputElement>(null)
   const listId = useId()
   useAdoptTypedValue(inputRef, f.value)
+  const warning = warn?.(f.value)
   return (
     <FieldShell
       name={name}
       label={label}
       required={required}
-      hint={input.maxLength && f.value.length >= input.maxLength ? `Maximum ${input.maxLength} characters reached — extra text was not added.` : hint}
+      hint={warning ? <span className="text-warning">{warning}</span> : input.maxLength && f.value.length >= input.maxLength ? `Maximum ${input.maxLength} characters reached — extra text was not added.` : hint}
       error={f.error}
       mark={f.mark}
       className={className}
@@ -818,6 +825,7 @@ export function TextField({
       <div className="relative">
         <Input
           {...input}
+          data-money={money ? defaultValue : undefined}
           list={suggestions?.length ? listId : undefined}
           ref={inputRef}
           type={type}

@@ -6,12 +6,14 @@ import { Input } from "@ui-sdk/react/input"
 import { Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { confirmDialog } from "@/components/confirm-dialog"
+import { confirmLargeMoney } from "@/components/form/confirm-large-money"
 import { MonthInput } from "@/components/form/day-input"
 import { RecordDialog } from "@/components/records/record-dialog"
 import { buttonVariants } from "@/components/ui/button"
 import { controlClass } from "@/components/ui/control"
 import { deleteSpend, spendProblem, submitSpend, type SpendEntry } from "@/lib/ads/spend-changes"
 import { formatMonth, today } from "@/lib/dates"
+import { LARGE_AD_SPEND } from "@/lib/money-input"
 import { answerOf } from "@/lib/use-action"
 import { deleteAdSpend, saveAdSpend } from "./ad-spend-actions"
 import { Buttons, Optional, Problem, useLeave } from "./leads/lead-dialogs"
@@ -59,6 +61,7 @@ export function AdSpendDialog({
     submitSpend(form, {
       save: (values) => answerOf(() => saveAdSpend({ platform, ...values })),
       invalid: setProblem,
+      confirm: (value) => confirmLargeMoney(entry?.amount === value ? [] : [value], LARGE_AD_SPEND),
       failed: setProblem,
       saved: (saved, values) => {
         onChanged(saved, values)

@@ -10,6 +10,16 @@ export const moneyNumber = (v: string) => Number(v.replace(/,/g, ""))
 export const MONEY_DECIMALS_MESSAGE = "Enter an amount with up to 2 decimal places."
 export const MONEY_DIGITS_MESSAGE = "Enter the amount in numbers only, like 1,000.50."
 
+/** The most any amount can be: 100 crore. More is a typing mistake, and one such row would swamp every total. */
+export const MONEY_MAX = 1_000_000_000
+/** From here a form asks "is this right?" before saving: 1 crore. */
+export const LARGE_MONEY = 10_000_000
+/** One month of one ads account: at most 10 crore, asked about from 10 lakh. */
+export const AD_SPEND_MAX = 100_000_000
+export const LARGE_AD_SPEND = 1_000_000
+export const moneyTooLarge = (max = MONEY_MAX) =>
+  `That amount is too large. The most is ${max / 10_000_000} crore (${max.toLocaleString("en-IN")}). Check for an extra digit.`
+
 /** Why this text cannot stand in an amount box, or null when it can. Digits and a dot are never called unsupported characters. */
 export function moneyTypingProblem(text: string): string | null {
   const t = text.trim()
@@ -21,7 +31,7 @@ export function moneyTypingProblem(text: string): string | null {
 export const withMoneyCheck =
   <A>(validate?: (v: string, all: A) => string | null | undefined) =>
   (v: string, all: A): string | null =>
-    moneyTypingProblem(v) ?? validate?.(v, all) ?? null
+    moneyTypingProblem(v) ?? (moneyNumber(v) > MONEY_MAX ? moneyTooLarge() : null) ?? validate?.(v, all) ?? null
 
 /** The amount in the box, or why there is none. Never rounds or cuts: what is saved is exactly what was typed. */
 export function parseMoney(text: string): { ok: true; amount: number } | { ok: false; error: string } {

@@ -452,13 +452,7 @@ export function IncomeTable({
               label="Total amount"
               inputMode="decimal"
               allow={MONEY_TYPING}
-              validate={(v) =>
-                moneyNumber(v) > 1e12
-                  ? "That amount is too large. Check for an extra digit."
-                  : moneyNumber(v) > 0
-                    ? null
-                    : "Enter an amount above 0."
-              }
+              validate={(v) => (moneyNumber(v) > 0 ? null : "Enter an amount above 0.")}
               required
               defaultValue={String(record?.amount ?? "")}
             />

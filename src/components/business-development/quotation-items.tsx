@@ -6,6 +6,7 @@ import { useReportValue } from "@/components/form/form-kit"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { cn } from "@/lib/utils"
 import { useMemo, useState } from "react"
+import { LARGE_MONEY } from "@/lib/money-input"
 import { itemsFromTable, MAX_ITEMS, readItems, type Item } from "@/lib/drop-to-fill/readers"
 import {
   computeQuoteLine,
@@ -23,9 +24,6 @@ const cell =
   "h-9 w-full rounded-md border border-input bg-input-background px-2 text-sm outline-none hover:border-input-hover focus-visible:ring-2 focus-visible:ring-ring"
 
 const link = "rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-
-/** One crore in major units: not a limit, only a prompt to look again. */
-const LARGE_QUOTE_MINOR = 1_000_000_000
 
 /**
  * Quotation line-item editor. Live totals use the same integer minor-unit rules as the server (rules.ts); the server
@@ -93,6 +91,8 @@ export function QuotationItemsEditor({
 
   return (
     <div className="grid gap-3" data-testid="quotation-items">
+      {/* Read by the form before it saves (confirm-large-money.ts). */}
+      <input type="hidden" data-money="" value={sum((l) => l.totalMinor) / 100} readOnly />
       <DropToFill
         compact
         section="quotation"
@@ -244,7 +244,7 @@ export function QuotationItemsEditor({
           <dd data-testid="quote-grand-total">{fmt(sum((l) => l.totalMinor))}</dd>
         </div>
       </dl>
-      {sum((l) => l.totalMinor) >= LARGE_QUOTE_MINOR && (
+      {sum((l) => l.totalMinor) >= LARGE_MONEY * 100 && (
         <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
           This quotation is very large ({fmt(sum((l) => l.totalMinor))}). Check the quantities and unit prices before saving.
         </p>

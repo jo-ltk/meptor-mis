@@ -12,7 +12,7 @@ import { runAction, runCreateAction, runLongAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { isISODate, monthStart } from "@/lib/dates"
-import { MONEY_DECIMALS_MESSAGE } from "@/lib/money-input"
+import { AD_SPEND_MAX, MONEY_DECIMALS_MESSAGE, moneyTooLarge } from "@/lib/money-input"
 import { revalidateFigures } from "@/lib/revalidate-figures"
 import { requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -26,7 +26,7 @@ const month = z.object({
   amount: z.coerce
     .number()
     .positive(SPEND_ABOVE_ZERO)
-    .max(1e12, "That amount is too large.")
+    .max(AD_SPEND_MAX, moneyTooLarge(AD_SPEND_MAX))
     .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, MONEY_DECIMALS_MESSAGE),
 })
 const spendSchema = month.extend({
