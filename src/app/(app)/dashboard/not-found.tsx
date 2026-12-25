@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { Button } from "@/components/ui/button"
 import { Mascot } from "@/components/fun/mascot"
 import { ReloadButton } from "@/components/reload-button"

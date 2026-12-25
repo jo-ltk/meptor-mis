@@ -6,21 +6,13 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import type { ChartConfig } from "@/components/ui/chart"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
 export type ChartState = "ready" | "loading" | "empty" | "error"
 
-export type ChartPeriod = {
-  value: string
-  options: { value: string; label: string }[]
-  onValueChange: (value: string) => void
-  label?: string
-}
-
 /**
- * A Card holding one official shadcn chart: title · one-line description · optional period select /
+ * A Card holding one official shadcn chart: title · one-line description · optional
  * action · the plot (ChartContainer + Recharts) · legend below (only with 2+ series).
  * States: loading = skeleton at plot height · empty = "No data for this period" · error = inline Alert + Retry.
  */
@@ -29,7 +21,6 @@ export function ChartCard({
   description,
   config,
   children,
-  period,
   action,
   state = "ready",
   emptyMessage = "No data for this period",
@@ -47,8 +38,7 @@ export function ChartCard({
   config: ChartConfig
   /** The plot: an element that takes the container's className/style (see Plot in components/charts). */
   children: React.ReactElement<{ className?: string; style?: React.CSSProperties }>
-  period?: ChartPeriod
-  /** Alternative to `period` – any compact control (currency select …). */
+  /** Any compact control (currency select …). */
   action?: React.ReactNode
   state?: ChartState
   emptyMessage?: string
@@ -73,27 +63,13 @@ export function ChartCard({
   const hStyle = typeof height === "number" ? { height } : undefined
   return (
     <Card className={cn("h-full min-w-0", className)}>
-      {/* Phones: the action / period control drops below the title and description instead of squeezing them. */}
+      {/* Phones: the action drops below the title and description instead of squeezing them. */}
       <CardHeader className="max-sm:grid-cols-1!">
         <CardTitle>{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
-        {(period || action) && (
+        {action && (
           <CardAction className="flex items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:mt-2 max-sm:w-full max-sm:justify-self-stretch">
             {action}
-            {period && (
-              <Select value={period.value} onValueChange={(v) => period.onValueChange(v as string)}>
-                <SelectTrigger size="sm" className="rounded-full" aria-label={period.label ?? `${title} period`}>
-                  <SelectValue>{period.options.find((o) => o.value === period.value)?.label}</SelectValue>
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {period.options.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
           </CardAction>
         )}
       </CardHeader>

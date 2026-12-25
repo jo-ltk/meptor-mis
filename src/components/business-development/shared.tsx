@@ -1,6 +1,6 @@
 import { formatDateTime } from "@/lib/dates"
 import { pagerLabel } from "@/lib/format"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { HoverLink } from "@/components/hover-link"
 import { Button } from "@/components/ui/button"
 import { PlusIcon } from "lucide-react"

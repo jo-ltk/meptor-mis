@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { ChartColumnIcon, ChevronDownIcon, DownloadIcon, MoreHorizontalIcon, UploadIcon } from "lucide-react"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu"
 import { MENU_ITEM, POPUP } from "@/components/sdk/styles"

@@ -87,7 +87,7 @@ export function PageSkeleton({
 function HeroSkeleton({ phoneBar }: { phoneBar: boolean }) {
   return (
     <>
-      {phoneBar && <div className="hero-surface h-14 shrink-0 rounded-2xl md:hidden" />}
+      {phoneBar && <div className="hero-surface relative isolate h-14 shrink-0 overflow-hidden rounded-2xl md:hidden" />}
       <div
         className={cn(
           "hero-surface hero-scope relative isolate overflow-hidden rounded-2xl px-4 pt-5 pb-5 sm:px-6 sm:pt-6 sm:pb-6 lg:pt-8",

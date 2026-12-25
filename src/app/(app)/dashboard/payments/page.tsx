@@ -1,5 +1,5 @@
 import { Suspense } from "react"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { BdList, BdStatus } from "@/components/business-development/bd-list"

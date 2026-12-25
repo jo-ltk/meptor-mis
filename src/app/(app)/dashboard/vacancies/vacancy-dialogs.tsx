@@ -1,11 +1,12 @@
 "use client"
 
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { RecordDialog } from "@/components/records/record-dialog"
 import { buttonVariants } from "@/components/ui/button"
 import { useLeave } from "../leads/lead-dialogs"
 import type { VacancyFormValues } from "./vacancy-form-values"
-import { VacancyForm, type EmployerChoice } from "./vacancy-forms"
+import { VacancyForm } from "./vacancy-form"
+import type { EmployerChoice } from "./vacancy-forms"
 import type { VacancySummary } from "./vacancy-live-state"
 
 /** Add a vacancy, or change one (`initial.id`). */

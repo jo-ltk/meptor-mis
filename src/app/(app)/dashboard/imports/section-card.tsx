@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { showValue } from "@/lib/dates"
 import { formatInt } from "@/lib/format"
 import { answerOf } from "@/lib/use-action"
@@ -339,27 +339,21 @@ export function SectionCard({
                   const key = `${u.kind}:${u.value}`
                   const options =
                     u.kind === "stage"
-                      ? stages.filter((s) => s.leadType === type).map((s) => ({ id: s.id, label: s.label }))
-                      : sources.map((s) => ({ id: s.id, label: s.name }))
+                      ? stages.filter((s) => s.leadType === type).map((s) => ({ value: String(s.id), label: s.label }))
+                      : sources.map((s) => ({ value: String(s.id), label: s.name }))
                   return (
                     <div key={key} className="grid items-center gap-2 sm:grid-cols-2">
                       <span>
                         &quot;{u.value}&quot; <span className="text-muted-foreground">({u.rows})</span>
                       </span>
-                      <Select value={words[key] ?? ""} onValueChange={(v) => setWords((m) => ({ ...m, [key]: v as string }))}>
-                        <SelectTrigger className="min-h-11 w-full" aria-label={`Meaning of ${u.value}`}>
-                          <SelectValue placeholder="Means…">
-                            {options.find((o) => String(o.id) === words[key])?.label ?? "Means…"}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {options.map((o) => (
-                            <SelectItem key={o.id} value={String(o.id)}>
-                              {o.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <AppDropdown
+                        aria-label={`Meaning of ${u.value}`}
+                        value={words[key] ?? ""}
+                        options={options}
+                        placeholder="Means…"
+                        onChange={(v) => setWords((m) => ({ ...m, [key]: v }))}
+                        className="min-h-11"
+                      />
                     </div>
                   )
                 })}

@@ -4,7 +4,6 @@ import { ThemeProvider } from "next-themes"
 import { ConfirmDialogHost } from "@/components/confirm-dialog"
 import { LiveValidation } from "@/components/form/live-validation"
 import { Toaster } from "@/components/ui/sonner"
-import { TooltipProvider } from "@/components/ui/tooltip"
 import { BRANDING_BOOT } from "@/components/branding/branding-cache"
 import "./globals.css"
 
@@ -23,7 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-full">
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
-          <TooltipProvider>{children}</TooltipProvider>
+          {children}
           <Suspense fallback={null}><Toaster richColors position="top-right" /></Suspense>
           <ConfirmDialogHost />
           <LiveValidation />

@@ -15,7 +15,7 @@ const loadProfile = () => import("./hr-service-profile")
 const HrServiceProfile = lazy(() => loadProfile().then((m) => ({ default: m.HrServiceProfile })))
 
 const GRID =
-  "@4xl:grid @4xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1.05fr)_minmax(0,1.05fr)_minmax(0,1.5fr)_minmax(0,0.75fr)_minmax(0,0.85fr)_2.5rem] @4xl:items-center @4xl:gap-4"
+  "@4xl:grid @4xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1.05fr)_minmax(0,1.05fr)_minmax(0,1.5fr)_minmax(8rem,0.75fr)_minmax(0,0.85fr)_2.5rem] @4xl:items-center @4xl:gap-4"
 const VIEWS = HR_VIEWS.map((value) => ({ value, label: HR_VIEW_LABEL[value] }))
 const UNKNOWN = "Service not recorded"
 

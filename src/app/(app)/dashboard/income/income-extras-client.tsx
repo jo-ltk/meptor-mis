@@ -1,34 +1,20 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { useRouter } from "next/navigation"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { confirmDialog } from "@/components/confirm-dialog"
-import { Popup } from "@/components/business-development/popup"
-import {
-  DateField,
-  MONEY_TYPING,
-  moneyNumber,
-  SelectField,
-  SubmitButton,
-  TextareaField,
-  TextField,
-  useFormFill,
-  useFormValue,
-  ValidatedForm,
-} from "@/components/form/form-kit"
-import type { DropdownSearch } from "@/components/ui/app-dropdown"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { MonthInput } from "@/components/form/day-input"
 import { formatDate, formatMonth } from "@/lib/dates"
 import { formatMoney, formatPct } from "@/lib/format"
 import { useConfirmedChanges } from "@/lib/use-confirmed-changes"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { incomeAfterPayment, withPayment, type LiveIncome } from "@/lib/income-live"
 import { inRange } from "@/lib/dates"
+import { moneyNumber } from "@/lib/money-input"
 import { INCOME_TYPE_LABEL, type IncomeType } from "@/lib/domain"
 import { answerOf } from "@/lib/use-action"
 import { useIncomeLive, WhileIncomePending } from "./income-live"
@@ -36,6 +22,13 @@ import { deleteConsultantBudget, findOpenIncome, recordIncomePayment, saveConsul
 import { applyTargetChanges } from "@/lib/target-changes"
 import { useTargetLive } from "./target-live"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
+
+/** The forms are only downloaded when somebody goes to open one. */
+const loadForms = () => import("./income-forms")
+const NoIncomeYet = lazy(() => loadForms().then((m) => ({ default: m.NoIncomeYet })))
+const PaymentForm = lazy(() => loadForms().then((m) => ({ default: m.PaymentForm })))
+const ReasonsForm = lazy(() => loadForms().then((m) => ({ default: m.ReasonsForm })))
+const ConsultantForm = lazy(() => loadForms().then((m) => ({ default: m.ConsultantForm })))
 
 // ───────────────────────────── record a payment received
 export type OpenIncome = LiveIncome & {
@@ -107,84 +100,28 @@ export function PaymentsCard({
   }
   return (
     <>
-      <Button onClick={() => setOpen(true)} className={className}>
+      <Button onPointerEnter={() => void loadForms()} onFocus={() => void loadForms()} onClick={() => setOpen(true)} className={className}>
         <PlusIcon />
         Add money
       </Button>
       {open && !entries.length && (
-        <Popup title="Add money" onClose={() => setOpen(false)}>
-          <p className="text-body-sm">
-            Nobody owes money here right now. First press <b>Add income record</b> in the list, then come back and add the money you got.
-          </p>
-        </Popup>
+        <Suspense fallback={null}>
+          <NoIncomeYet onClose={() => setOpen(false)} />
+        </Suspense>
       )}
       {open && !!entries.length && (
-        <Popup
-          title="Add money"
-          description="Money you got for an income record"
-          onSaved={() => setOpen(false)}
-          onClose={() => setOpen(false)}
-        >
-          <ValidatedForm action={submit} errorTitle="Payment not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-            <PaymentFields entries={entries} search={more ? search : undefined} today={today} />
-            <SubmitButton className="sm:col-span-2">Save payment</SubmitButton>
-          </ValidatedForm>
-        </Popup>
+        <Suspense fallback={null}>
+          <PaymentForm entries={entries} search={more ? search : undefined} today={today} action={submit} onClose={() => setOpen(false)} />
+        </Suspense>
       )}
     </>
   )
 }
 
-const dueOn = (e: OpenIncome) => Math.max(Math.round((e.amount - e.paid) * 100) / 100, 0)
-
-const openOption = (e: OpenIncome) => ({
+export const openOption = (e: OpenIncome) => ({
   value: e.id,
   label: `${e.externalId} · ${INCOME_TYPE_LABEL[e.type as IncomeType] ?? e.type}${e.related ? ` · ${e.related}` : ""} · ${formatMoney(e.amount - e.paid, e.currency)} due`,
 })
-
-function PaymentFields({ entries, search, today }: { entries: OpenIncome[]; search?: DropdownSearch; today: string }) {
-  const fill = useFormFill()
-  const only = entries.length === 1 ? entries[0] : undefined
-  const chosen = useFormValue("incomeEntryId")
-  const picked = entries.find((e) => e.id === chosen)
-  const due = picked ? dueOn(picked) : 0
-  const id = picked?.id
-  // Usually the whole amount was paid, so it is filled in.
-  useEffect(() => {
-    if (id) fill({ amount: due.toFixed(2) })
-  }, [id, due, fill])
-  return (
-    <>
-      <SelectField
-        name="incomeEntryId"
-        label="Which income?"
-        required
-        placeholder="Choose a record"
-        options={entries.map(openOption)}
-        search={search}
-        defaultValue={only?.id ?? ""}
-        className="sm:col-span-2"
-      />
-      <TextField
-        name="amount"
-        label={`Amount received${picked ? ` (${picked.currency})` : ""}`}
-        required
-        inputMode="decimal"
-        allow={MONEY_TYPING}
-        validate={(v) =>
-          moneyNumber(v) > 0
-            ? picked && moneyNumber(v) > due
-              ? `Only ${formatMoney(due, picked.currency)} is still due.`
-              : null
-            : "Enter an amount above 0."
-        }
-        hint={picked ? `Still due: ${formatMoney(due, picked.currency)}` : undefined}
-      />
-      <DateField name="paymentDate" label="Received on" required max={today} defaultValue={today} />
-      <TextField name="reference" label="Reference (receipt, UTR)" maxLength={180} className="sm:col-span-2" />
-    </>
-  )
-}
 
 // ───────────────────────────── target reasons and suggestions
 export type TargetProgressRow = {
@@ -285,18 +222,9 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
         )}
       </CardContent>
       {edit && (
-        <Popup
-          title="Reason and suggestion"
-          description={`${edit.incomeLabel} · ${edit.periodType === "month" ? formatMonth(edit.periodStart) : formatDate(edit.periodStart)} · ${formatPct(edit.achievement)} achieved`}
-          onSaved={() => setEdit(null)}
-          onClose={() => setEdit(null)}
-        >
-          <ValidatedForm action={submit} errorTitle="Not saved" className="grid gap-4">
-            <TextareaField name="reason" label="Why was the goal not reached?" rows={3} maxLength={2000} defaultValue={edit.reason ?? ""} />
-            <TextareaField name="suggestion" label="What could help?" rows={3} maxLength={2000} defaultValue={edit.suggestion ?? ""} />
-            <SubmitButton>Save</SubmitButton>
-          </ValidatedForm>
-        </Popup>
+        <Suspense fallback={null}>
+          <ReasonsForm edit={edit} action={submit} onClose={() => setEdit(null)} />
+        </Suspense>
       )}
     </Card>
   )
@@ -525,46 +453,16 @@ export function ConsultantsCard({
         )}
       </CardContent>
       {canManage && (open || edit) && (
-        <Popup
-          title={edit ? "Edit consultant entry" : "Consultant budget and feedback"}
-          description="One entry per consultant, month and currency. Saving again replaces it"
-          onSaved={close}
-          onClose={close}
-        >
-          <ValidatedForm key={edit?.id ?? "new"} action={submit} errorTitle="Not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-            <SelectField
-              name="consultantId"
-              label="Consultant"
-              required
-              placeholder="Choose a user"
-              defaultValue={edit?.consultantId ?? ""}
-              options={consultants.map((c) => ({ value: c.id, label: c.name }))}
-              className="sm:col-span-2"
-            />
-            <label className="grid content-start gap-1.5 text-label">
-              Month
-              <MonthInput name="month" required defaultValue={edit?.periodStart.slice(0, 7) ?? defaultMonth} />
-            </label>
-            <SelectField
-              name="currency"
-              label="Currency"
-              defaultValue={edit?.currency ?? currencies[0]}
-              options={currencies.map((c) => ({ value: c, label: c }))}
-            />
-            <TextField
-              name="budgetAmount"
-              label="Budget estimate (optional)"
-              inputMode="decimal"
-              allow={MONEY_TYPING}
-              validate={(v) => (!v || moneyNumber(v) >= 0 ? null : "Enter 0 or more.")}
-              defaultValue={edit?.budget === null || edit?.budget === undefined ? "" : String(edit.budget)}
-              className="sm:col-span-2"
-            />
-            <TextareaField name="feedback" label="Feedback from the consultant" rows={3} maxLength={4000} defaultValue={edit?.feedback ?? ""} className="sm:col-span-2" />
-            <TextareaField name="suggestions" label="Anything to improve?" rows={3} maxLength={4000} defaultValue={edit?.suggestions ?? ""} className="sm:col-span-2" />
-            <SubmitButton className="sm:col-span-2">Save</SubmitButton>
-          </ValidatedForm>
-        </Popup>
+        <Suspense fallback={null}>
+          <ConsultantForm
+            edit={edit}
+            consultants={consultants}
+            currencies={currencies}
+            defaultMonth={defaultMonth}
+            action={submit}
+            onClose={close}
+          />
+        </Suspense>
       )}
     </Card>
   )

@@ -1,5 +1,5 @@
 import { Suspense } from "react"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import {
   ArrowRightIcon,
   CircleCheckIcon,

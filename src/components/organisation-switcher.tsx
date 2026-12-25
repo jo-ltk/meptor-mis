@@ -48,10 +48,10 @@ export function OrganisationMenuItems({
           return (
             <DropdownMenuItem
               key={org.organisationId}
-              closeOnClick={false}
+              closeOnSelect={false}
               disabled={switching}
               aria-current={isActive || undefined}
-              onClick={() => handleSwitch(org.organisationId)}
+              onSelect={() => void handleSwitch(org.organisationId)}
               className="justify-between"
               data-testid={`org-option-${org.slug}`}
             >

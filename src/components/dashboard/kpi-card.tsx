@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { ArrowUpRightIcon } from "lucide-react"
 import { DeltaPill } from "@/components/dashboard/delta-pill"
 import { CountUp } from "@/components/fun/count-up"

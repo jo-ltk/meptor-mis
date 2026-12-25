@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { classifyDbError, errorRef, newRequestId } from "@/lib/db-errors"
-import { entryDbErrorMessage, saveFailureMessage } from "@/lib/entry-validation"
+import { saveFailureMessage } from "@/lib/entry-rules"
+import { entryDbErrorMessage } from "@/lib/entry-validation"
 import { isTransientDbError, withTransientDbRetry } from "@/lib/db-retry"
 
 const pg = (code: string) => Object.assign(new Error("db"), { cause: Object.assign(new Error("pg"), { code }) })

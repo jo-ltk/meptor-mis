@@ -12,6 +12,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { StepButton, StepHost } from "@/components/business-development/steps"
 import { OverdueBadge } from "@/components/sdk/overdue-badge"
+import { BdStatus } from "@/components/business-development/bd-list"
 import { StageBadge } from "@/components/sdk/stage-badge"
 import { Notice, SectionHeading } from "@/components/sdk/surface"
 import { RecordAvatar } from "@/components/records/record-parts"
@@ -29,7 +30,7 @@ import { formatInt } from "@/lib/format"
 import { clientProfile } from "@/lib/client-profile"
 import { can, leadPermission } from "@/lib/permissions"
 import { bdFollowUpKey, leadFollowUpKey } from "@/lib/follow-up-figures"
-import { CompleteFollowUp } from "./complete-follow-up"
+import { CompleteFollowUpButton } from "./complete-follow-up-button"
 import { FollowUpCount, FollowUpGate, FollowUpPager, FollowUpSection, FollowUpsLeft, FollowUpsLive } from "./follow-ups-live"
 import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 
@@ -163,7 +164,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         state: <StageBadge label={stage?.label ?? "?"} category={stage?.category} />,
         owner: l.assignedTo,
         action: canComplete && (
-          <CompleteFollowUp key={l.nextFollowUp} target={{ kind: "lead", id: l.id, date: l.nextFollowUp! }} name={l.name} today={today} />
+          <CompleteFollowUpButton key={l.nextFollowUp} target={{ kind: "lead", id: l.id, date: l.nextFollowUp! }} name={l.name} today={today} />
         ),
       }
     })
@@ -176,10 +177,10 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       phone: company.phone,
       href: `/dashboard/enquiries/${enquiry.id}`,
       about: [task.nextAction || "No next action written"],
-      state: <StageBadge label={enquiry.status} />,
+      state: <BdStatus status={enquiry.status} />,
       owner: assignee,
       action: canCompleteBd && (
-        <CompleteFollowUp
+        <CompleteFollowUpButton
           target={{ kind: "bd", enquiryId: enquiry.id, taskId: task.id, date: task.scheduledDate }}
           name={company.name}
           today={today}

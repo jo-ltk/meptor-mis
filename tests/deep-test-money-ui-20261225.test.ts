@@ -168,7 +168,7 @@ describe("amounts", () => {
     expect(invoiceAmountProblem(1, 0, "INR")).toContain("Nothing is left")
     // Editing: the invoice's own amount is free again.
     expect((await invoiceDetail(invoiceId))!.editableUpToMinor).toBe(15_000)
-    for (const f of ["src/components/business-development/steps.tsx", "src/app/(app)/dashboard/invoices/[id]/invoice-edit-form.tsx"])
+    for (const f of ["src/components/business-development/step-popups.tsx", "src/app/(app)/dashboard/invoices/[id]/invoice-edit-form.tsx"])
       expect(read(f)).toContain("validate={(v) => invoiceAmountProblem(")
   })
 })

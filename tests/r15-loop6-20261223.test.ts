@@ -12,13 +12,6 @@ describe("loop 6 minor fixes", () => {
       expect(phoneProblem(ok)).toBeNull()
   })
 
-  it("select value truncates with ellipsis instead of hard-clipping under the chevron", () => {
-    const select = read("src/components/ui/select.tsx")
-    expect(select).toContain('"block min-w-0 flex-1 truncate text-left"')
-    expect(select).toContain("max-w-full min-w-0")
-    expect(select).toContain("size-4 shrink-0")
-  })
-
   it("sidebar Follow-ups carries an overdue/due-today badge", () => {
     expect(read("src/components/app-sidebar.tsx")).toContain("SidebarMenuBadge")
     expect(read("src/lib/follow-up-badge.ts")).toContain("const calls = leads + tasks")

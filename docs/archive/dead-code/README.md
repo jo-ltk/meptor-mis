@@ -38,3 +38,9 @@ Also listed (zero imports anywhere, copies not yet archived):
 Correction: `src/components/pending-submit.tsx` is **live** again
 (`usePendingStall` is imported by
 `src/components/business-development/form-controls.tsx`) — do not delete it.
+
+## Moved 2026-12-26 (speed pass)
+
+The originals of everything listed above are now out of `src/` (`alert-dialog.tsx` stays: `confirm-dialog.tsx` uses it).
+`pending-submit.tsx` had no importer left. Also moved, zero imports: `blocking-overlay`, `sdk/owner-chip`, `sdk/source-badge`,
+`ui/radio-group`, `lib/assistant/race.ts`; and the Base UI `ui/select` and `ui/collapsible`, replaced by `ui/app-dropdown` and `@ui-sdk/react/collapsible`.

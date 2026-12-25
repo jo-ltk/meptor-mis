@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { HeroFiltersSheet } from "@/components/page-hero-client"
 import { cn } from "@/lib/utils"
 
@@ -173,7 +173,7 @@ export function PageHero({
                   <div className="hidden min-w-0 flex-wrap items-center gap-2 md:flex">{filters}</div>
                   <HeroFiltersSheet count={filterCount} className="md:hidden" label={inMore ? "More" : undefined}>
                     {inMore && (
-                      <div className="hero-surface hero-scope grid gap-2 rounded-xl p-4 text-base">
+                      <div className="hero-surface hero-scope relative isolate overflow-hidden grid gap-2 rounded-xl p-4 text-base">
                         {subtitle}
                         <div className="flex flex-wrap gap-2">{chips}</div>
                       </div>

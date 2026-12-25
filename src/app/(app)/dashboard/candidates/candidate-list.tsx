@@ -14,7 +14,7 @@ const loadProfile = () => import("./candidate-profile")
 const CandidateProfile = lazy(() => loadProfile().then((m) => ({ default: m.CandidateProfile })))
 
 const GRID =
-  "@4xl:grid @4xl:grid-cols-[minmax(0,1.6fr)_minmax(9.5rem,1fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_2.5rem] @4xl:items-center @4xl:gap-4"
+  "@4xl:grid @4xl:grid-cols-[minmax(0,1.6fr)_minmax(9.5rem,1fr)_minmax(0,1.1fr)_minmax(8rem,0.9fr)_minmax(0,1.4fr)_2.5rem] @4xl:items-center @4xl:gap-4"
 const VIEWS = CANDIDATE_VIEWS.map((value) => ({ value, label: CANDIDATE_VIEW_LABEL[value] }))
 const about = (x: { jobRole: string | null }) => x.jobRole || "No position added"
 

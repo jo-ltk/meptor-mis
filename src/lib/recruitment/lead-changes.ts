@@ -17,8 +17,9 @@ import { leadPermission } from "@/lib/permissions"
 import { requireLeadTypeModule, requirePermission } from "@/lib/session"
 import { addConversation, isFinished, LEAD_WORDS, NOTES_MAX, stageQuestion, type Question } from "./lead-view"
 import { datesAfterMove, sharesFollowStage } from "./stage-sync"
+import { assigneeFor, NOT_IN_TEAM } from "./team"
 
-/** The two quick changes staff make all day, with the same rules for candidates, employers and HR service enquiries. */
+/** The quick changes staff make all day, with the same rules for candidates, employers and HR service enquiries. */
 
 const token = {
   type: z.enum(LEAD_TYPES),
@@ -45,6 +46,12 @@ const followUpInput = z.object({
   note,
   nextDate,
 })
+const assigneeInput = z.object({
+  ...token,
+  /** A name from the team; empty = nobody. */
+  assignedTo: z.string().trim().max(180, NOT_IN_TEAM),
+})
+export type AssigneeInput = z.input<typeof assigneeInput>
 export type StageInput = z.input<typeof stageInput>
 export type FollowUpInput = z.input<typeof followUpInput>
 
@@ -267,5 +274,37 @@ export async function saveLeadFollowUp(input: FollowUpInput) {
     )
     revalidateLead(p.type)
     return { nextFollowUp: next, version: updatedAt.toISOString() }
+  })
+}
+
+/** Gives a record to someone in the team, or to nobody, from its row in the list. */
+export async function saveLeadAssignee(input: AssigneeInput) {
+  return runAction(async (tx) => {
+    const p = parse(assigneeInput, input)
+    const user = await requirePermission(leadPermission(p.type, "edit"))
+    await requireLeadTypeModule(p.type)
+    const orgId = requireCurrentOrgId()
+    const { lead } = await lockLead(tx, p)
+    const assignedTo = await assigneeFor(tx, orgId, p.assignedTo, lead.assignedTo)
+    if (assignedTo === undefined) throw new BusinessRuleError(NOT_IN_TEAM)
+    if (assignedTo === lead.assignedTo) return { assignedTo, version: lead.updatedAt.toISOString() }
+    const updatedAt = nextVersion(lead.updatedAt)
+    await tx
+      .update(s.leads)
+      .set({ assignedTo, updatedAt })
+      .where(and(eq(s.leads.id, lead.id), eq(s.leads.organisationId, orgId)))
+    await audit(
+      {
+        userId: user.id,
+        userEmail: user.email,
+        action: `${p.type}.update.manual`,
+        entity: "lead",
+        entityId: lead.id,
+        details: { before: { assignedTo: lead.assignedTo }, after: { assignedTo } },
+      },
+      tx,
+    )
+    revalidateLead(p.type)
+    return { assignedTo, version: updatedAt.toISOString() }
   })
 }

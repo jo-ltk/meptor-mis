@@ -24,7 +24,7 @@ describe("T1 every quotation transition refreshes in-page", () => {
     expect(read("src/app/(app)/dashboard/quotations/[id]/quotation-decision-form.tsx")).toContain(
       'quotationStatusChanged(id, String(form.get("status") ?? ""))',
     )
-    expect(read("src/components/business-development/steps.tsx")).toContain('quotationStatusChanged(quotationId, "Accepted")')
+    expect(read("src/components/business-development/step-popups.tsx")).toContain('quotationStatusChanged(quotationId, "Accepted")')
     expect(read("src/app/(app)/dashboard/quotations/quotation-status.tsx")).toContain("useRefreshUntilConfirmed(router, shown !== status)")
     // Same-page saves are drawn by the save's own answer, asked for again only if that never lands (page-drawn.ts).
     expect(read("src/components/form/form-kit.tsx")).toContain("useRedrawAfterSave()")

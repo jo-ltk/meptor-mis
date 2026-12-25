@@ -1,18 +1,15 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { lazy, Suspense, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import { toast } from "sonner"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
-import { Popup } from "@/components/business-development/popup"
-import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
 import { EmptyState } from "@/components/empty-state"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
 import { FilterButton } from "@/components/records/filter-button"
-import { FormMore } from "@/components/records/form-more"
 import { ListSearch, ShowMore } from "@/components/records/list-parts"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { BarsChart, IncomeVsTargetChart } from "@/components/charts"
@@ -24,11 +21,11 @@ import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import { formatDate, formatMonth, today } from "@/lib/dates"
-import { readIncome } from "@/lib/drop-to-fill/readers"
 import { paidPartsAfterSave } from "@/lib/income-live"
 import { answerOf } from "@/lib/use-action"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney } from "@/lib/format"
+import { moneyNumber } from "@/lib/money-input"
 import { cn } from "@/lib/utils"
 import { useSubmissionKey } from "@/components/form/submission-key"
 import { deleteIncomeRecord, deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
@@ -36,18 +33,12 @@ import { withPayment } from "@/lib/income-live"
 import { SAVED_ROW_MS, useIncomeLive } from "./income-live"
 import { INCOME_PAGE, INCOME_SORTS, type IncomeQuery } from "./income-query"
 import { useTargetLive } from "./target-live"
-import {
-  ChoiceField,
-  DateField,
-  SelectField,
-  SubmitButton,
-  TextareaField,
-  TextField,
-  ValidatedForm,
-  MONEY_TYPING,
-  moneyNumber,
-} from "@/components/form/form-kit"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
+
+/** The forms are only downloaded when somebody goes to open one. */
+const loadForms = () => import("./income-forms")
+const IncomeForm = lazy(() => loadForms().then((m) => ({ default: m.IncomeForm })))
+const GoalForm = lazy(() => loadForms().then((m) => ({ default: m.GoalForm })))
 
 export type IncomeRow = {
   id: string
@@ -360,7 +351,11 @@ export function IncomeTable({
     return { error: res.error, fields: res.fields }
   }
   return (
-    <section aria-label="Income records" className="min-w-0 rounded-2xl border border-border bg-card shadow-card">
+    <section
+      aria-label="Income records"
+      className="min-w-0 rounded-2xl border border-border bg-card shadow-card"
+      onPointerEnter={() => void loadForms()}
+    >
       <div className="flex flex-wrap gap-2 border-b border-border p-4 sm:p-5">
         {any && (
           <>
@@ -425,82 +420,17 @@ export function IncomeTable({
         />
       )}
       {canManage && (creating || record) && (
-        <Popup
-          title={record ? "Edit income record" : "Add income record"}
-          description={record ? "Payments already received are kept" : "Money you expect or have invoiced"}
-          onSaved={close}
-          onClose={close}
-        >
-          <ValidatedForm
-            key={record?.id ?? "new"}
+        <Suspense fallback={null}>
+          <IncomeForm
+            record={record}
+            types={typeOptions}
+            currencies={currencies}
+            consultants={consultants}
+            nextId={nextId}
             action={sendOnce}
-            errorTitle="Income record not saved"
-            className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
-          >
-            {!record && (
-              <FormDropToFill
-                compact
-                section="income"
-                className="sm:col-span-2"
-                read={({ text, picture }) => readIncome(text, today(), { picture })}
-                replaceable={{ incomeDate: today(), externalId: nextId, currency: currencies[0] }}
-                choices={{ currency: currencies.map((c) => ({ value: c, label: c })) }}
-              />
-            )}
-            <TextField
-              name="amount"
-              label="Total amount"
-              inputMode="decimal"
-              allow={MONEY_TYPING}
-              validate={(v) => (moneyNumber(v) > 0 ? null : "Enter an amount above 0.")}
-              required
-              defaultValue={String(record?.amount ?? "")}
-            />
-            <DateField name="incomeDate" label="Income date" required defaultValue={record?.incomeDate ?? today()} />
-            {typeOptions.length > 1 ? (
-              <SelectField
-                name="incomeType"
-                label="Type"
-                options={typeOptions.map((t) => ({ value: t, label: INCOME_TYPE_LABEL[t] }))}
-                defaultValue={record?.type ?? typeOptions[0]}
-              />
-            ) : (
-              <input type="hidden" name="incomeType" value={record?.type ?? typeOptions[0]} />
-            )}
-            <SelectField
-              name="status"
-              label="Status"
-              options={Object.entries(INCOME_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
-              defaultValue={record?.status ?? "proposed"}
-            />
-            <FormMore
-              title="More details"
-              description="Record ID, invoice date, candidate or employer, consultant, notes"
-              names={["invoiceDate", "relatedExternalId", "consultantId", "notes"]}
-              defaultOpen={!!record || !nextId}
-              className="sm:col-span-2"
-            >
-              <TextField name="externalId" label="Record ID" required maxLength={180} defaultValue={record?.externalId ?? nextId} />
-              <SelectField
-                name="currency"
-                label="Currency"
-                options={currencies.map((value) => ({ value, label: value }))}
-                defaultValue={record?.currency ?? currencies[0]}
-              />
-              <DateField name="invoiceDate" label="Invoice date" defaultValue={record?.invoiceDate ?? ""} />
-              <TextField name="relatedExternalId" label="Related candidate/employer ID" maxLength={180} defaultValue={record?.related ?? ""} />
-              <SelectField
-                name="consultantId"
-                label="Consultant (HR service income only)"
-                options={[{ value: "", label: "No consultant assigned" }, ...consultants.map((c) => ({ value: c.id, label: c.name }))]}
-                defaultValue={record?.consultantId ?? ""}
-                className="sm:col-span-2"
-              />
-              <TextareaField name="notes" label="Notes" maxLength={4000} defaultValue={record?.notes ?? ""} className="sm:col-span-2" />
-            </FormMore>
-            <SubmitButton className="sm:col-span-2">{record ? "Save changes" : "Add income"}</SubmitButton>
-          </ValidatedForm>
-        </Popup>
+            onClose={close}
+          />
+        </Suspense>
       )}
     </section>
   )
@@ -558,12 +488,6 @@ function IncomeItem({ row, busy, onEdit, onDelete }: { row: IncomeRow; busy: boo
     </li>
   )
 }
-
-const PERIODS = [
-  { value: "month", label: "Month" },
-  { value: "quarter", label: "Quarter (financial year)" },
-  { value: "year", label: "Financial year" },
-]
 
 export function TargetsCard({
   data,
@@ -760,40 +684,9 @@ export function TargetsCard({
         )}
       </CardHeader>
       {(open || editing) && (
-        <Popup
-          title={editing ? "Edit goal" : "Set a goal"}
-          description={editing ? undefined : "A goal that exists for the same period, type and currency is replaced"}
-          onSaved={close}
-          onClose={close}
-        >
-          <ValidatedForm key={editing?.id ?? "new"} action={save} errorTitle="Goal not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-            <TextField
-              name="targetAmount"
-              label="Goal amount"
-              required
-              inputMode="decimal"
-              allow={MONEY_TYPING}
-              validate={(v) => (moneyNumber(v) > 0 ? null : "Enter a goal amount above 0. To remove a goal, delete it.")}
-              defaultValue={editing ? String(editing.amount) : ""}
-            />
-            <SelectField
-              name="incomeType"
-              label="Income type"
-              options={targetTypes.map((t) => ({ value: t, label: INCOME_TYPE_LABEL[t] }))}
-              defaultValue={editing?.incomeType ?? targetTypes[0]}
-            />
-            <ChoiceField name="periodType" label="For a" options={PERIODS} defaultValue={editing?.periodType ?? "month"} className="sm:col-span-2" />
-            <DateField name="periodStart" label="Any date in the period" required defaultValue={editing?.periodStart ?? today ?? ""} />
-            <SelectField
-              name="currency"
-              label="Currency"
-              options={currencies.map((value) => ({ value, label: value }))}
-              defaultValue={editing?.currency ?? currencies[0]}
-            />
-            <TextareaField name="notes" label="Notes (optional)" rows={2} defaultValue={editing?.notes ?? ""} className="sm:col-span-2" />
-            <SubmitButton className="sm:col-span-2">{editing ? "Save changes" : "Save goal"}</SubmitButton>
-          </ValidatedForm>
-        </Popup>
+        <Suspense fallback={null}>
+          <GoalForm editing={editing} types={targetTypes} currencies={currencies} today={today} action={save} onClose={close} />
+        </Suspense>
       )}
       <CardContent>
         <DataTable

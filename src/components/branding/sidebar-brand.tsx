@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { BrandMark } from "@/components/brand-mark"
 import { getActiveBranding } from "@/lib/branding/current"
 import { assetUrl, type Branding } from "@/lib/branding/model"

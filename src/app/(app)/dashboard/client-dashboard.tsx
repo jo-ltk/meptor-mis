@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import {
   BriefcaseBusinessIcon,
   CalendarClockIcon,
@@ -18,6 +18,7 @@ import { PeriodFilter } from "@/components/period-filter"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { RecordAvatar } from "@/components/records/record-parts"
+import { StageBadge } from "@/components/sdk/stage-badge"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -446,7 +447,9 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                                   : (l.source ?? PLATFORM_LABEL.other)}
                             </Badge>
                           </TableCell>
-                          <TableCell>{l.stage}</TableCell>
+                          <TableCell>
+                            <StageBadge label={l.stage} />
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

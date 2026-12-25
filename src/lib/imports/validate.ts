@@ -16,7 +16,8 @@ import {
   type StageCategory,
 } from "@/lib/domain"
 import { FIELDS, NAME_FIELD, type FieldDef } from "./fields"
-import { emailProblem, incomeRecordSchema, paymentSchema, positionsProblem, targetSchema } from "@/lib/entry-validation"
+import { emailProblem, positionsProblem } from "@/lib/entry-rules"
+import { incomeRecordSchema, paymentSchema, targetSchema } from "@/lib/entry-validation"
 import { phoneProblem, phoneShapeProblem, plainDigits } from "@/lib/phone"
 
 /** Same limit as the manual candidate / lead forms. */

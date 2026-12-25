@@ -1,7 +1,7 @@
 "use client"
 
-import { lazy, Suspense } from "react"
-import Link from "next/link"
+import { lazy, Suspense, useState } from "react"
+import { HoverLink as Link } from "@/components/hover-link"
 import { Button } from "@ui-sdk/react/button"
 import {
   CalendarClockIcon,
@@ -15,6 +15,7 @@ import {
   UserRoundIcon,
   XIcon,
 } from "lucide-react"
+import { toast } from "sonner"
 import { ListSearch } from "@/components/records/list-parts"
 import { EmptyState } from "@/components/empty-state"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
@@ -30,7 +31,9 @@ import { formatInt } from "@/lib/format"
 import { isFinished, LEAD_SORT_LABEL, LEAD_SORTS, LEAD_WORDS, UNASSIGNED, type LeadRow } from "@/lib/recruitment/lead-view"
 import type { RowStep } from "@/lib/recruitment/next-step"
 import { foundIn } from "@/lib/search-match"
+import { useAction } from "@/lib/use-action"
 import { cn } from "@/lib/utils"
+import { changeLeadAssignee } from "./lead-changes-actions"
 import type { LeadListState } from "./use-lead-list"
 
 // Downloaded when one is opened. lazy() forgets that they are generic, hence the types.
@@ -305,8 +308,48 @@ function NextCell({ row, due, step, run }: { row: LeadRow; due: boolean; step: R
   )
 }
 
+/** Who looks after the record: picking a name saves it at once. */
+function AssigneeCell<R extends LeadRow, S extends { team: string[] }>({ list, row }: { list: LeadListState<R, S>; row: R }) {
+  const [pending, run] = useAction()
+  const [picked, setPicked] = useState("")
+  const now = row.assignedTo?.trim() ?? ""
+  const shown = pending ? picked : now
+  const { team } = list.suggestions
+  // An older import can name someone who is not in the team.
+  const names = now && !team.includes(now) ? [now, ...team] : team
+
+  function assign(name: string) {
+    if (name === now) return
+    setPicked(name)
+    void run(async () => {
+      const r = await changeLeadAssignee({ type: list.type, id: row.id, version: row.version, assignedTo: name })
+      if (!r.ok) return void toast.error(r.error, { id: "lead-saved" })
+      list.savedQuick({ ...row, ...r.data })
+      toast.success(r.data.assignedTo ? `${row.name} assigned to ${r.data.assignedTo}.` : `${row.name} is not assigned to anyone now.`, {
+        id: "lead-saved",
+      })
+    })
+  }
+
+  return (
+    <AppDropdown
+      aria-label={`Assign ${row.name}. Now: ${shown || "Not assigned"}`}
+      value={shown}
+      onChange={assign}
+      disabled={pending}
+      options={[{ value: "", label: "Not assigned" }, ...names.map((x) => ({ value: x, label: x }))]}
+      className={cn(
+        ABOVE,
+        THUMB,
+        "h-9 w-auto max-w-full gap-1 rounded-full border-transparent bg-transparent px-2.5 text-sm shadow-none hover:bg-accent sm:h-8 @max-4xl:max-w-44 @4xl:-ms-2.5",
+        !shown && "text-muted-foreground",
+      )}
+    />
+  )
+}
+
 /** One row: the same cells in the same places for every type. `contact`, `before` and `after` the stage are the type's own. */
-export function LeadItem<R extends LeadRow, S>({
+export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
   list,
   row,
   canEdit,
@@ -404,8 +447,14 @@ export function LeadItem<R extends LeadRow, S>({
 
       <div className="flex min-w-0 items-center gap-1.5 @max-4xl:order-6 @max-4xl:justify-end">
         <UserRoundIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground @4xl:hidden" />
-        <span className="sr-only">Assigned to </span>
-        <span className={cn("truncate", !row.assignedTo && "text-muted-foreground")}>{row.assignedTo || "Not assigned"}</span>
+        {canEdit ? (
+          <AssigneeCell list={list} row={row} />
+        ) : (
+          <>
+            <span className="sr-only">Assigned to </span>
+            <span className={cn("truncate", !row.assignedTo && "text-muted-foreground")}>{row.assignedTo || "Not assigned"}</span>
+          </>
+        )}
       </div>
 
       <div className="min-w-0 @max-4xl:order-8 @max-4xl:col-span-2">

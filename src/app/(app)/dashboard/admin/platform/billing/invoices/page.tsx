@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { formatDate } from "@/lib/dates"
 
 type Invoice = {

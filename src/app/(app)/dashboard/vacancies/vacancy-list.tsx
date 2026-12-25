@@ -1,7 +1,7 @@
 "use client"
 
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
-import Link from "next/link"
+import { HoverLink as Link } from "@/components/hover-link"
 import { useRouter } from "next/navigation"
 import { Building2Icon, EyeIcon, LockIcon, LockOpenIcon, PencilIcon, PlusIcon } from "lucide-react"
 import { EmptyState } from "@/components/empty-state"
@@ -30,7 +30,6 @@ import {
 } from "@/lib/recruitment/vacancy-view"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { cn } from "@/lib/utils"
-import { VacancyEditor } from "./vacancy-dialogs"
 import { editValues, emptyVacancy } from "./vacancy-form-values"
 import { employerOption, findEmployers, useVacancyStatus, type EmployerChoice } from "./vacancy-forms"
 import { useVacancyLive } from "./vacancy-live"
@@ -38,6 +37,8 @@ import { FilledBar, VacancyStatePill, type VacancyRow } from "./vacancy-parts"
 
 const loadJob = () => import("@/components/recruitment/job-dialog")
 const JobDialog = lazy(() => loadJob().then((m) => ({ default: m.JobDialog })))
+const loadEditor = () => import("./vacancy-dialogs")
+const VacancyEditor = lazy(() => loadEditor().then((m) => ({ default: m.VacancyEditor })))
 
 const PATH = "/dashboard/vacancies"
 const COLUMNS = "lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.5fr)_2.5rem] lg:items-center lg:gap-5"
@@ -190,7 +191,11 @@ export function VacancyList({
   const empty = emptyText !== null && !rows.length && !added.length
 
   return (
-    <section aria-label="Vacancies" className="rounded-2xl border border-border bg-card shadow-card">
+    <section
+      aria-label="Vacancies"
+      className="rounded-2xl border border-border bg-card shadow-card"
+      onPointerEnter={() => void loadEditor()}
+    >
       {(!empty || filtered) && (
         <div className="grid gap-3 border-b border-border p-4 sm:p-5">
           <div className="flex gap-2">
@@ -312,21 +317,23 @@ export function VacancyList({
         </Suspense>
       )}
       {editing && (
-        <VacancyEditor
-          employers={employers}
-          // Editing may move a vacancy to any employer; adding stays with the employer the page is narrowed to.
-          moreEmployers={moreEmployers || (editing !== "add" && !!employerId)}
-          initial={editing === "add" ? emptyVacancy(employers.length === 1 && !moreEmployers ? employers[0].id : "") : editValues(editing)}
-          employerName={editing === "add" ? undefined : editing.employerName}
-          noEmployer={noEmployer}
-          onClose={closeEditor}
-          onSaved={(vacancy) => {
-            const before = editing === "add" ? { employerArchived: false, candidates: [] } : editing
-            closeEditor()
-            // Straight to its board, where the matching candidates are.
-            open({ ...before, ...vacancy })
-          }}
-        />
+        <Suspense fallback={null}>
+          <VacancyEditor
+            employers={employers}
+            // Editing may move a vacancy to any employer; adding stays with the employer the page is narrowed to.
+            moreEmployers={moreEmployers || (editing !== "add" && !!employerId)}
+            initial={editing === "add" ? emptyVacancy(employers.length === 1 && !moreEmployers ? employers[0].id : "") : editValues(editing)}
+            employerName={editing === "add" ? undefined : editing.employerName}
+            noEmployer={noEmployer}
+            onClose={closeEditor}
+            onSaved={(vacancy) => {
+              const before = editing === "add" ? { employerArchived: false, candidates: [] } : editing
+              closeEditor()
+              // Straight to its board, where the matching candidates are.
+              open({ ...before, ...vacancy })
+            }}
+          />
+        </Suspense>
       )}
     </section>
   )
@@ -336,7 +343,7 @@ export function VacancyList({
 export function AddVacancyButton() {
   const live = useVacancyLive()
   return (
-    <Button size="lg" onClick={() => live?.setAdding(true)}>
+    <Button size="lg" onPointerEnter={() => void loadEditor()} onFocus={() => void loadEditor()} onClick={() => live?.setAdding(true)}>
       <PlusIcon />
       Add vacancy
     </Button>
@@ -390,7 +397,7 @@ export function VacancyItem({
       </div>
 
       <div className="min-w-0 max-lg:order-4 max-lg:min-w-24">
-        <FilledBar joined={counts.joined} positions={row.positions} />
+        <FilledBar counts={counts} positions={row.positions} />
       </div>
 
       <div className="min-w-0 max-lg:order-5 max-lg:col-span-2">

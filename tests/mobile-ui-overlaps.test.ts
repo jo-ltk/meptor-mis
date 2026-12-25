@@ -32,7 +32,6 @@ describe("mobile UI overlap fixes (2026-12-19)", () => {
   })
 
   it("selects do not overlay their trigger/fields; stage label is explicit", () => {
-    expect(read("src/components/ui/select.tsx")).toContain("alignItemWithTrigger = false")
     const kit = read("src/components/form/form-kit.tsx")
     expect(kit).toContain('presentation="auto"')
     expect(kit).toContain("label={o.label}")

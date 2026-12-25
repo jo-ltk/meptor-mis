@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { showValue } from "@/lib/dates"
 import { FIELDS } from "@/lib/imports/fields"
 import { answerOf } from "@/lib/use-action"
@@ -15,6 +15,7 @@ import { saveColumnMapping } from "./actions"
 import type { DateOrder, Section } from "./import-sections"
 
 const NONE = "__none__"
+const NOT_CHOSEN = { value: NONE, label: "Not chosen" }
 const DATE_LABEL: Record<DateOrder, string> = {
   DMY: "Day/Month/Year (18/11/2026)",
   MDY: "Month/Day/Year (11/18/2026)",
@@ -79,19 +80,13 @@ export function ColumnEditor({
                     <span className="font-medium">{f.label}</span>
                     {example !== undefined && <span className="block truncate text-xs text-muted-foreground">{showValue(example)}</span>}
                   </div>
-                  <Select value={header ?? NONE} onValueChange={(v) => choose(f.key, v === NONE ? null : (v as string))}>
-                    <SelectTrigger className="min-h-11 w-full" aria-label={`Column for ${f.label}`}>
-                      <SelectValue>{header ?? "Not chosen"}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>Not chosen</SelectItem>
-                      {headers.map((h) => (
-                        <SelectItem key={h} value={h}>
-                          {h}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <AppDropdown
+                    aria-label={`Column for ${f.label}`}
+                    value={header ?? NONE}
+                    options={[NOT_CHOSEN, ...headers.map((h) => ({ value: h, label: h }))]}
+                    onChange={(v) => choose(f.key, v === NONE ? null : v)}
+                    className="min-h-11"
+                  />
                 </li>
               )
             })}
@@ -103,36 +98,25 @@ export function ColumnEditor({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel>How dates are written</FieldLabel>
-            <Select value={dateFormat} onValueChange={(v) => setDateFormat(v as DateOrder)}>
-              <SelectTrigger className="min-h-11 w-full" aria-label="How dates are written">
-                <SelectValue>{DATE_LABEL[dateFormat]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(DATE_LABEL) as DateOrder[]).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {DATE_LABEL[k]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <AppDropdown
+              aria-label="How dates are written"
+              value={dateFormat}
+              options={(Object.keys(DATE_LABEL) as DateOrder[]).map((k) => ({ value: k, label: DATE_LABEL[k] }))}
+              onChange={(v) => setDateFormat(v as DateOrder)}
+              className="min-h-11"
+            />
             <FieldDescription>Real Excel dates are always read correctly.</FieldDescription>
           </Field>
           {money && (
             <Field>
               <FieldLabel>Currency when the file has none</FieldLabel>
-              <Select value={currency ?? NONE} onValueChange={(v) => setCurrency(v === NONE ? null : (v as string))}>
-                <SelectTrigger className="min-h-11 w-full" aria-label="Currency when the file has none">
-                  <SelectValue>{currency ?? "Not chosen"}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Not chosen</SelectItem>
-                  {currencies.map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {c}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <AppDropdown
+                aria-label="Currency when the file has none"
+                value={currency ?? NONE}
+                options={[NOT_CHOSEN, ...currencies.map((c) => ({ value: c, label: c }))]}
+                onChange={(v) => setCurrency(v === NONE ? null : v)}
+                className="min-h-11"
+              />
             </Field>
           )}
         </div>

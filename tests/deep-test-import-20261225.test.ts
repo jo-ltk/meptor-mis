@@ -168,7 +168,7 @@ describe("N2 employer positions: one rule for add, edit and import", () => {
     const { readFileSync } = await import("node:fs")
     for (const f of ["src/app/(app)/dashboard/leads-actions.ts", "src/app/(app)/dashboard/employers/employer-fields.tsx"]) {
       const code = readFileSync(f, "utf8")
-      expect(code, f).toMatch(/import \{[^}]*positionsProblem[^}]*\} from "@\/lib\/entry-validation"/)
+      expect(code, f).toMatch(/import \{[^}]*positionsProblem[^}]*\} from "@\/lib\/entry-rules"/)
       expect(code, f).not.toContain("const positionsProblem")
     }
   })

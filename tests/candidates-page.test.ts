@@ -31,7 +31,7 @@ vi.mock("server-only", () => ({}))
 import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
-import { changeLeadFollowUp, changeLeadStage } from "@/app/(app)/dashboard/leads/lead-changes-actions"
+import { changeLeadAssignee, changeLeadFollowUp, changeLeadStage } from "@/app/(app)/dashboard/leads/lead-changes-actions"
 import { addDays, today as todayFn } from "@/lib/dates"
 import { CANDIDATE_PAGE_SIZE, candidateList, candidateSuggestions } from "@/lib/recruitment/candidate-list"
 import { candidateQuery, UNASSIGNED } from "@/lib/recruitment/candidate-view"
@@ -303,6 +303,38 @@ describe("the CV share shown on a row", () => {
     expect(shares[busy.id]).toMatchObject({ interviewStage: "interview_scheduled", interviewDate: addDays(today, -1) })
     expect(shares[over.id]).toBeNull()
     expect(shares[plain.id]).toBeNull()
+  })
+})
+
+describe("changeLeadAssignee", () => {
+  const assign = (lead: { id: string }, version: string, assignedTo: string) =>
+    changeLeadAssignee({ type: "candidate", id: lead.id, version, assignedTo })
+
+  it("assigns to someone in the team and back to nobody, and keeps who changed it", async () => {
+    const lead = await add("Assign me")
+    const r = await assign(lead, version(lead), "Admin")
+    if (!r.ok) throw new Error(r.error)
+    const now = await read(lead.id)
+    expect(now.assignedTo).toBe("Admin")
+    expect(r.data).toEqual({ assignedTo: "Admin", version: version(now) })
+    const logged = await db.select().from(s.auditLogs).where(eq(s.auditLogs.entityId, lead.id))
+    expect(logged).toMatchObject([{ userId: admin.id, details: { before: { assignedTo: null }, after: { assignedTo: "Admin" } } }])
+    expect((await assign(lead, r.data.version, "")).ok).toBe(true)
+    expect((await read(lead.id)).assignedTo).toBeNull()
+  })
+
+  it("refuses a stranger, an old copy, a viewer, another organisation and an archived candidate", async () => {
+    const lead = await add("Protected", { assignedTo: "Meera" })
+    expect(await failure(assign(lead, version(lead), "Nobody Known"))).toMatch(/from your team/i)
+    expect(await failure(assign(lead, addDays(today, -1) + "T00:00:00.000Z", "Admin"))).toMatch(/someone else changed/i)
+    for (const user of [viewer, outsider]) {
+      authState.currentUser = user
+      await failure(assign(lead, version(lead), ""))
+    }
+    authState.currentUser = admin
+    const gone = await add("Archived", { archivedAt: new Date(), archivedBy: admin.id, archiveReason: "test" })
+    expect(await failure(assign(gone, version(gone), "Admin"))).toMatch(/archived/i)
+    expect((await read(lead.id)).assignedTo).toBe("Meera")
   })
 })
 

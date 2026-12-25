@@ -1,6 +1,6 @@
 "use client"
 
-import { positionsProblem } from "@/lib/entry-validation"
+import { positionsProblem } from "@/lib/entry-rules"
 import { BriefcaseIcon, Building2Icon, MailIcon, MapPinIcon, PhoneIcon, UserIcon } from "lucide-react"
 import { DateField, SelectField, TextareaField, TextField, validators, type Option, type Validator } from "@/components/form/form-kit"
 import { AssigneeField } from "@/components/records/assignee-field"
