@@ -155,7 +155,7 @@ export async function POST(req: Request) {
   const getEngine = () =>
     (enginePromise ??= withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
       loadEngine(getDb(), {
-        cacheScope: engineCacheScope(user.id, getCurrentOrgId() ?? user.activeOrganisationId ?? "", user.orgRole ?? "", user.platformRole ?? user.role),
+        cacheScope: engineCacheScope(getCurrentOrgId() ?? user.activeOrganisationId ?? "", user.orgRole ?? "", user.platformRole ?? user.role),
       }),
     ))
 

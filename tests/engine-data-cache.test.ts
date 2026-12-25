@@ -19,7 +19,7 @@ import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 const TODAY = "2026-11-20"
 const RANGE = { from: "2026-10-01", to: "2026-11-30" }
-const SCOPE = engineCacheScope("mgr", TEST_ORG_ID, "admin", "manager")
+const SCOPE = engineCacheScope(TEST_ORG_ID, "admin", "manager")
 let client: PGlite
 let db: Db
 let settings: AppSettings
@@ -99,8 +99,7 @@ describe("reporting-history cache", () => {
     const exec = vi.spyOn(db, "execute")
     const second = await load(SCOPE)
     expect(exec).toHaveBeenCalledTimes(1) // fingerprint only
-    expect(second).not.toBe(first) // a new engine per request
-    expect(second.leadsOf({})[0]).not.toBe(first.leadsOf({})[0]) // with new lead objects
+    expect(second).toBe(first) // shared: an engine never changes
     await expectFresh(second)
   })
 
@@ -138,13 +137,12 @@ describe("reporting-history cache", () => {
     }
   })
 
-  it("never shares rows between scopes (user, organisation or roles)", async () => {
+  it("never shares rows between scopes (organisation or roles)", async () => {
     await load(SCOPE)
     for (const other of [
-      engineCacheScope("someone-else", TEST_ORG_ID, "admin", "manager"),
-      engineCacheScope("mgr", "00000000-0000-0000-0000-000000000002", "admin", "manager"),
-      engineCacheScope("mgr", TEST_ORG_ID, "member", "manager"),
-      engineCacheScope("mgr", TEST_ORG_ID, "admin", "viewer"),
+      engineCacheScope("00000000-0000-0000-0000-000000000002", "admin", "manager"),
+      engineCacheScope(TEST_ORG_ID, "member", "manager"),
+      engineCacheScope(TEST_ORG_ID, "admin", "viewer"),
     ]) {
       const exec = vi.spyOn(db, "execute")
       await load(other)
@@ -170,13 +168,13 @@ describe("reporting-history cache", () => {
     await load(SCOPE)
     expect(historyReads(exec)).toBe(1) // expired: read again
     exec.mockRestore()
-    for (let i = 0; i < 8; i++) await load(engineCacheScope(`user-${i}`, TEST_ORG_ID, "admin", "manager"))
+    for (let i = 0; i < 8; i++) await load(engineCacheScope(TEST_ORG_ID, `role-${i}`, "manager"))
     exec = vi.spyOn(db, "execute")
     await load(SCOPE) // the oldest entry was evicted by the 8 newer ones
     expect(historyReads(exec)).toBe(1)
     exec.mockRestore()
     exec = vi.spyOn(db, "execute")
-    await load(engineCacheScope("user-7", TEST_ORG_ID, "admin", "manager")) // a recent one is still there
+    await load(engineCacheScope(TEST_ORG_ID, "role-7", "manager")) // a recent one is still there
     expect(exec).toHaveBeenCalledTimes(1)
     expect(historyReads(exec)).toBe(0)
   })

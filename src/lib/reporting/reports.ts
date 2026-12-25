@@ -29,6 +29,18 @@ import {
 } from "@/lib/domain"
 import { MisEngine, pct, type RLead, type RStage } from "./engine"
 
+/** An engine never changes and is shared between requests (load.ts), so the same figures for the same period are worked out once. Read only. */
+function oncePerEngine<A extends unknown[], T>(fn: (m: MisEngine, ...args: A) => T): (m: MisEngine, ...args: A) => T {
+  const done = new WeakMap<MisEngine, Map<string, T>>()
+  return (m, ...args) => {
+    const known = done.get(m) ?? new Map<string, T>()
+    done.set(m, known)
+    const key = JSON.stringify(args)
+    if (!known.has(key)) known.set(key, fn(m, ...args))
+    return known.get(key)!
+  }
+}
+
 export type Fmt = "int" | "money" | "pct" | "text"
 
 // ───────────────────────────── helpers
@@ -143,7 +155,7 @@ export function moneyByCurrency(m: MisEngine, r: Range): MoneyByCurrency[] {
  * Dashboard headline figures (KPIs, money). Cheap: used by every dashboard render. The charts are a separate
  * `dashboardCharts()` so a hidden "Charts and analysis" widget costs nothing; `dashboard()` returns both, unchanged.
  */
-export function dashboardSummary(m: MisEngine, r: Range) {
+export const dashboardSummary = oncePerEngine(function dashboardSummary(m: MisEngine, r: Range) {
   const prev = previousRange(r)
   const count = (rr: Range) => {
     const cand = m.enquiries(rr, { type: "candidate" }).length
@@ -183,11 +195,11 @@ export function dashboardSummary(m: MisEngine, r: Range) {
     basis: m.dataBasis(r),
     hasData: m.leads.length > 0 || m.income.length > 0 || m.targets.length > 0,
   }
-}
+})
 export type DashboardSummary = ReturnType<typeof dashboardSummary>
 
 /** The "Charts and analysis" widget: trends, funnels, source conversion and monthly income. */
-export function dashboardCharts(m: MisEngine, r: Range) {
+export const dashboardCharts = oncePerEngine(function dashboardCharts(m: MisEngine, r: Range) {
   const prev = previousRange(r)
   const buckets = bucketRanges(r, m.settings.weekStartDay)
   const enquiryTrend = buckets.map((b) => ({
@@ -246,7 +258,7 @@ export function dashboardCharts(m: MisEngine, r: Range) {
     services,
     incomeTrend,
   }
-}
+})
 
 /** Months of the income trend: always monthly, covering the selected range (at least 6 months for context). */
 export const incomeTrendMonths = (r: Range): Range[] =>
@@ -297,7 +309,7 @@ export type RateBasis = "period" | "same-week"
  * the numbers always agree with those reports.
  */
 /** `prev` defaults to the same-length range before `r`; the Monthly MIS passes the previous calendar month. */
-export function platformSummary(m: MisEngine, r: Range, prev: Range = previousRange(r), basis: RateBasis = "period") {
+export const platformSummary = oncePerEngine(function platformSummary(m: MisEngine, r: Range, prev: Range = previousRange(r), basis: RateBasis = "period") {
   const figures = (platform: Platform | null): PlatformFigures => {
     const f = { platform }
     const enq = (rr: Range) => m.enquiries(rr, f).length
@@ -318,7 +330,7 @@ export function platformSummary(m: MisEngine, r: Range, prev: Range = previousRa
   const total = figures(null)
   const other = platforms.find((p) => p.platform === "other")!
   return { range: r, previous: prev, platforms, total, otherShare: pct(other.enquiries.value, total.enquiries.value) }
-}
+})
 export type PlatformSummary = ReturnType<typeof platformSummary>
 
 export function hrServicePerformance(m: MisEngine, r: Range, basis: RateBasis = "period") {

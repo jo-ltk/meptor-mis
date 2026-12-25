@@ -7,7 +7,7 @@ import { today as todayFn } from "@/lib/dates"
 import type { EventSource, IncomeStatus, IncomeType, LeadType, Platform, StageCategory } from "@/lib/domain"
 import { getDataMode, getSettings } from "@/lib/settings"
 import type { AppSettings } from "@/lib/config/defaults"
-import { MisEngine, type RLead } from "./engine"
+import { MisEngine, type EngineSettings, type RLead } from "./engine"
 import type { ConsultantBudgetInput } from "./client"
 
 export type LoadEngineOptions = {
@@ -34,7 +34,7 @@ export type LoadEngineOptions = {
    */
   dateRange?: { from: string; to: string }
   /**
-   * Reuse the loaded history across requests for this caller: `user|organisation|roles` (see `engineCacheScope`).
+   * Reuse the loaded history across requests for this caller: `organisation|roles` (see `engineCacheScope`).
    * Every request still runs a cheap fingerprint query inside its own RLS transaction; the stored rows are used only when
    * nothing in any reporting table changed since they were read. Omit it (exports, the assistant) to always read afresh.
    */
@@ -46,7 +46,8 @@ type BatchRow = {
   leadRows: (typeof s.leads.$inferSelect)[]
   hrRows: (typeof s.hrServiceLeads.$inferSelect)[]
   sources: (typeof s.leadSources.$inferSelect)[]
-  events: (typeof s.leadStageEvents.$inferSelect)[]
+  /** Lead id → its events in order, each "stage,source,date,observed from": a sixth of the size of one object per event. */
+  events: Record<string, string> | null
   income: (typeof s.incomeEntries.$inferSelect)[]
   payments: (typeof s.incomePayments.$inferSelect)[]
   targets: (typeof s.targets.$inferSelect)[]
@@ -61,16 +62,15 @@ type BatchRow = {
 
 /*
  * Reporting-history cache. The full history (every lead and stage event of the organisation) is ~3.6 MB / ~350 ms for 6,000
- * leads and was read again on every report page, search and paging click. It is now kept per caller scope + load variant,
- * and reused only while the data fingerprint below is unchanged.
+ * leads and was read again on every report page, search and paging click. The engine built from it is now kept per organisation, role
+ * and load variant, shared by everyone with that role, and reused only while the data fingerprint below is unchanged.
  *
  * Fingerprint: per table, the visible row count and the sum of the row versions (xmin). Any insert, update or delete gives
  * the changed row a new xmin or changes the count, so the fingerprint changes and the next request reads afresh. It is
  * taken inside the caller's RLS transaction (only this organisation's rows) and BEFORE the data, so a write racing with a
  * read can only make the stored copy newer than its fingerprint (the next request re-reads), never older.
  *
- * The rows are never handed out: every request builds new lead/event/income objects and a new engine from them, with its
- * own date and settings. Bounded: at most ENGINE_DATA_MAX entries, each dropped after ENGINE_DATA_TTL_MS.
+ * An engine is never changed after it is built, so requests can share it; its date and settings are part of the key. Bounded: at most ENGINE_DATA_MAX entries, each dropped after ENGINE_DATA_TTL_MS.
  * Off switch: MIS_ENGINE_CACHE=off.
  */
 const REPORT_TABLES = [
@@ -87,11 +87,10 @@ const REPORT_TABLES = [
 ] as const
 const ENGINE_DATA_TTL_MS = 5 * 60_000
 const ENGINE_DATA_MAX = 8
-const engineData = new Map<string, { fingerprint: string; batch: BatchRow; expires: number }>()
+const engineData = new Map<string, { fingerprint: string; engine: MisEngine; expires: number }>()
 
-/** Cache scope for one caller: the data a user can read depends on the organisation and on both roles (RLS). */
-export const engineCacheScope = (userId: string, organisationId: string, orgRole: string, platformRole: string) =>
-  [userId, organisationId, orgRole, platformRole].join("|")
+/** Cache scope: what a caller can read of the reporting tables depends on the organisation and on both roles (RLS), never on the user. */
+export const engineCacheScope = (organisationId: string, orgRole: string, platformRole: string) => [organisationId, orgRole, platformRole].join("|")
 
 /**
  * Only this organisation's rows. RLS already guarantees that; repeating it as a plain comparison lets PostgreSQL drop other
@@ -116,8 +115,8 @@ export async function reportDataFingerprint(db: DbOrTx): Promise<string> {
   return String(row.fp)
 }
 
-async function cachedBatch(db: DbOrTx, variant: string | null, read: () => Promise<BatchRow>): Promise<BatchRow> {
-  if (!variant || process.env.MIS_ENGINE_CACHE === "off") return read()
+async function cachedEngine(db: DbOrTx, variant: string | null, read: () => Promise<{ fp: string; engine: MisEngine }>): Promise<MisEngine> {
+  if (!variant || process.env.MIS_ENGINE_CACHE === "off") return (await read()).engine
   const now = Date.now()
   const hit = engineData.get(variant)
   // The fingerprint reads every row once; without a usable stored copy there is nothing to compare, and the batch brings its own.
@@ -126,14 +125,14 @@ async function cachedBatch(db: DbOrTx, variant: string | null, read: () => Promi
     if (hit.expires > now && hit.fingerprint === (await reportDataFingerprint(db))) {
       engineData.set(variant, hit) // most recently used last
       if (process.env.MIS_QUERY_LOG === "1") console.log("[engine-cache] hit")
-      return hit.batch
+      return hit.engine
     }
   }
   if (process.env.MIS_QUERY_LOG === "1") console.log("[engine-cache] miss")
-  const batch = await read()
-  engineData.set(variant, { fingerprint: batch.fp, batch, expires: now + ENGINE_DATA_TTL_MS })
+  const { fp, engine } = await read()
+  engineData.set(variant, { fingerprint: fp, engine, expires: now + ENGINE_DATA_TTL_MS })
   while (engineData.size > ENGINE_DATA_MAX) engineData.delete(engineData.keys().next().value!)
-  return batch
+  return engine
 }
 
 /** Tests only. */
@@ -181,10 +180,18 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
     ? sql`${baseLeads} AND enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}`
     : baseLeads
   const baselineWhere = sql`AND lead_id IN (SELECT id FROM r_leads WHERE ${baselineLeads})`
+  const today = opts.today ?? todayFn(settings.timeZone)
+  const engineSettings: EngineSettings = {
+    baseCurrency: settings.baseCurrency,
+    currencies: settings.currencies,
+    overdueIncludesOnHold: settings.overdueIncludesOnHold,
+    weekStartDay: settings.weekStartDay,
+    fyStartMonth: settings.fyStartMonth,
+  }
   const variant = opts.cacheScope
-    ? `${opts.cacheScope}\n${JSON.stringify([demoFlag, scope, types, loadMoney, opts.dateRange ?? null])}`
+    ? `${opts.cacheScope}\n${JSON.stringify([demoFlag, scope, types, loadMoney, opts.dateRange ?? null, today, engineSettings])}`
     : null
-  const batch = await cachedBatch(db, variant, async () => {
+  return cachedEngine(db, variant, async () => {
     const res = await db.execute(sql`
     WITH ${sql.join(
       // Each table is read once: every read of a table runs the RLS policy functions for each of its rows.
@@ -216,11 +223,11 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, name FROM r_lead_sources
       ) t) AS sources,
-      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
-        SELECT lead_id AS "leadId", stage_id AS "stageId", event_source AS "eventSource", event_date AS "eventDate", observed_from AS "observedFrom"
+      (SELECT json_object_agg(lead_id, list) FROM (
+        SELECT lead_id, string_agg(concat_ws(',', stage_id, event_source, event_date, observed_from), ';' ORDER BY id) AS list
         FROM r_lead_stage_events
         ${eventsWhere}
-        ORDER BY id
+        GROUP BY lead_id
       ) t) AS events,
       (SELECT count(*)::int FROM r_lead_stage_events WHERE event_source = 'baseline' ${baselineWhere}) AS "baselineEvents",
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
@@ -267,8 +274,12 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
         GROUP BY data_type
       ) t) AS imports
   `)
-    return (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BatchRow
+    const batch = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BatchRow
+    return { fp: batch.fp, engine: buildEngine(batch, scope, engineSettings, today) }
   })
+}
+
+function buildEngine(batch: BatchRow, scope: Platform | null, settings: EngineSettings, today: string) {
   const { stages, leadRows, hrRows, sources, events, income, payments, targets, fx, lastImportDate, latestActivityDate, baselineEvents, imports } = batch
   const last = { d: lastImportDate }
   const hr = new Map(hrRows.map((h) => [h.leadId, h]))
@@ -315,15 +326,14 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
       isActive: x.isActive,
     })),
     leads,
-    events: events
-      .filter((e) => !scope || leadIds.has(e.leadId))
-      .map((e) => ({
-        leadId: e.leadId,
-        stageId: e.stageId,
-        source: e.eventSource as EventSource,
-        date: e.eventDate,
-        observedFrom: e.observedFrom,
-      })),
+    events: Object.entries(events ?? {}).flatMap(([leadId, list]) =>
+      scope && !leadIds.has(leadId)
+        ? []
+        : list.split(";").map((e) => {
+            const [stageId, source, date, observedFrom] = e.split(",")
+            return { leadId, stageId: Number(stageId), source: source as EventSource, date, observedFrom: observedFrom ?? null }
+          }),
+    ),
     income: income.map((i) => ({
       id: i.id,
       externalId: i.externalId,
@@ -354,14 +364,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
       verified: r.verified,
       source: r.source,
     })),
-    settings: {
-      baseCurrency: settings.baseCurrency,
-      currencies: settings.currencies,
-      overdueIncludesOnHold: settings.overdueIncludesOnHold,
-      weekStartDay: settings.weekStartDay,
-      fyStartMonth: settings.fyStartMonth,
-    },
-    today: opts.today ?? todayFn(settings.timeZone),
+    settings,
+    today,
     lastImportDate: last?.d ?? null,
     baselineEventCount: Number(baselineEvents),
     // Freshness per data type rides this batch (fingerprint covers import_batches), so report pages

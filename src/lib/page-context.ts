@@ -51,7 +51,7 @@ export async function reportContext(
         const today = todayFn(settings.timeZone)
         const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth, opts.fallback)
         // The history is reused across requests only while its data fingerprint is unchanged (see loadEngine's cacheScope).
-        const cacheScope = membership ? engineCacheScope(user.id, membership.organisationId, membership.role, user.role) : undefined
+        const cacheScope = membership ? engineCacheScope(membership.organisationId, membership.role, user.role) : undefined
         const engine = await loadEngine(getDb(), {
           today,
           settings,

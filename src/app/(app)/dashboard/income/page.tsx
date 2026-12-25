@@ -111,7 +111,7 @@ async function Content({ searchParams }: Props) {
             today,
             settings,
             dataMode,
-            cacheScope: membership ? engineCacheScope(user.id, membership.organisationId, membership.role, user.role) : undefined,
+            cacheScope: membership ? engineCacheScope(membership.organisationId, membership.role, user.role) : undefined,
           }),
           () => db.execute(sql`
         SELECT
