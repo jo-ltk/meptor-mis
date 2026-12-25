@@ -1,5 +1,5 @@
 /** Records for the Ctrl+K palette: recruitment leads and BD records (companies, enquiries, quotations, work orders, invoices, payments), matched by name, number, ID, phone or e-mail. */
-import { and, desc, eq, inArray, lte, or, sql, type AnyColumn } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, lte, or, sql, type AnyColumn } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { contactSearchKeys } from "@/lib/contact-search"
@@ -50,8 +50,6 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
   const text = (column: AnyColumn) => sql`lower(coalesce(${column}, '')) LIKE ${like}`
   const contact = (emailColumn: AnyColumn, phoneColumn: AnyColumn) =>
     email ? sql`${emailKeySql(emailColumn)} = ${email}` : phone ? sql`${phoneKeySql(phoneColumn)} = ${phone}` : undefined
-  // Works before and after the BD archive columns exist (migration 0056).
-  const live = (table: { archivedAt: unknown }) => sql`to_jsonb(${table as never}) ->> 'archived_at' IS NULL`
   const found: SearchRecord[] = []
 
   if (scope.leadTypes.length) {
@@ -100,7 +98,7 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .where(
         and(
           eq(s.bdCompanies.organisationId, scope.organisationId),
-          live(s.bdCompanies),
+          isNull(s.bdCompanies.archivedAt),
           // Employees only see companies with an enquiry assigned to them (as on the Companies page).
           scope.bd.assigneeId
             ? sql`EXISTS (SELECT 1 FROM bd_enquiries e WHERE e.company_id = ${s.bdCompanies.id} AND e.assignee_id = ${scope.bd.assigneeId} AND e.archived_at IS NULL)`
@@ -133,8 +131,8 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .where(
         and(
           eq(s.bdEnquiries.organisationId, scope.organisationId),
-          live(s.bdEnquiries),
-          live(s.bdCompanies),
+          isNull(s.bdEnquiries.archivedAt),
+          isNull(s.bdCompanies.archivedAt),
           scope.bd.assigneeId ? eq(s.bdEnquiries.assigneeId, scope.bd.assigneeId) : undefined,
           or(
             text(s.bdCompanies.name),
@@ -172,9 +170,9 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .where(
         and(
           eq(s.bdQuotations.organisationId, scope.organisationId),
-          live(s.bdQuotations),
-          live(s.bdCompanies),
-          live(s.bdEnquiries),
+          isNull(s.bdQuotations.archivedAt),
+          isNull(s.bdCompanies.archivedAt),
+          isNull(s.bdEnquiries.archivedAt),
           scope.bd.assigneeId ? eq(s.bdEnquiries.assigneeId, scope.bd.assigneeId) : undefined,
           or(text(s.bdQuotations.quoteNumber), text(s.bdCompanies.name), text(s.bdQuotations.description), text(s.bdQuotations.status)),
         ),
@@ -207,8 +205,8 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .where(
         and(
           eq(s.bdWorkOrders.organisationId, scope.organisationId),
-          live(s.bdWorkOrders),
-          live(s.bdCompanies),
+          isNull(s.bdWorkOrders.archivedAt),
+          isNull(s.bdCompanies.archivedAt),
           scope.bd.assigneeId ? eq(s.bdWorkOrders.assigneeId, scope.bd.assigneeId) : undefined,
           or(text(s.bdWorkOrders.orderNumber), text(s.bdCompanies.name), text(s.bdWorkOrders.description), text(s.bdWorkOrders.status)),
         ),
@@ -244,9 +242,9 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .where(
         and(
           eq(s.bdInvoices.organisationId, scope.organisationId),
-          live(s.bdInvoices),
-          live(s.bdCompanies),
-          live(s.bdWorkOrders),
+          isNull(s.bdInvoices.archivedAt),
+          isNull(s.bdCompanies.archivedAt),
+          isNull(s.bdWorkOrders.archivedAt),
           scope.bd.assigneeId ? eq(s.bdWorkOrders.assigneeId, scope.bd.assigneeId) : undefined,
           or(text(s.bdInvoices.invoiceNumber), text(s.bdCompanies.name), text(s.bdInvoices.status)),
         ),
@@ -281,8 +279,8 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .where(
         and(
           eq(s.bdPayments.organisationId, scope.organisationId),
-          live(s.bdPayments),
-          live(s.bdCompanies),
+          isNull(s.bdPayments.archivedAt),
+          isNull(s.bdCompanies.archivedAt),
           or(text(s.bdPayments.reference), text(s.bdCompanies.name), text(s.bdPayments.method), text(s.bdPayments.notes)),
         ),
       )
