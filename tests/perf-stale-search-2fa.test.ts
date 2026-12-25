@@ -22,7 +22,9 @@ describe("perf / stale / search / 2FA fixes", () => {
     expect(actions).not.toContain('"layout"')
     for (const file of ["income-client.tsx", "income-extras-client.tsx"]) {
       const src = read(`src/app/(app)/dashboard/income/${file}`)
-      expect(src.match(/router\.refresh\(\)/g)?.length ?? 0).toBeGreaterThanOrEqual(3)
+      // Not router.refresh() after a save: it can bring back the page from before it (tests/deep-test-stale-save-20261225.test.ts).
+      expect(src).toContain("useRedrawAfterSave()")
+      expect(src.match(/\bredraw\(\)/g)?.length ?? 0).toBeGreaterThanOrEqual(1)
     }
   })
 

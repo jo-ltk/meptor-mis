@@ -7,7 +7,7 @@ import { and, eq } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/pglite"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 const auth = vi.hoisted(() => ({ role: "viewer" as string | null }))
@@ -206,6 +206,8 @@ beforeAll(async () => {
   await ensureDefaults(db)
   await ensureTestUserWithOrg(db, { id: "user-viewer", role: "viewer" })
   await ensureTestUserWithOrg(db, { id: "user-admin", role: "admin" })
+  // The defaults belong to no particular organisation here; a real one has its own, and the reports read only those.
+  await db.update(s.stageDefinitions).set({ organisationId: TEST_ORG_ID })
   const stage = async (type: string, key: string) =>
     (
       await db
@@ -550,16 +552,16 @@ describe("small talk detection", () => {
 })
 
 describe("POST /api/assistant", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.unstubAllEnvs()
-    auth.role = "viewer"
+  beforeEach(() => {
     // Fresh per-user rate-limit window for every test (the limiter itself is tested above).
     ;(globalThis as { __misAssistantHits?: Map<string, number[]> }).__misAssistantHits?.clear()
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`))
   })
   afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    auth.role = "viewer"
     vi.useRealTimers()
   })
   const configure = () => {

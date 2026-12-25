@@ -6,7 +6,7 @@ import { Slider, SliderControl, SliderThumb, SliderTrack } from "@ui-sdk/react/s
 import { CoffeeIcon, type LucideIcon } from "lucide-react"
 import { firstName } from "@/components/fun/greeting"
 import { buttonVariants } from "@/components/ui/button"
-import { DEFAULT_TIME_ZONE, formatDate } from "@/lib/dates"
+import { DEFAULT_TIME_ZONE, formatLongDate, today as todayIso } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import { daylight } from "@/lib/daylight"
 
@@ -142,7 +142,6 @@ export function SidebarScene({
   const rain = Math.max(0, (cloud - 0.7) / 0.3)
   const { light, glow, height } = daylight(minute, SUN)
   const hello = today < 300 ? "Good night" : today < 720 ? "Good morning" : today < 1020 ? "Good afternoon" : "Good evening"
-  const day = now?.toLocaleDateString("en-IN", { weekday: "long", timeZone: DEFAULT_TIME_ZONE })
   const sky = {
     "--light": light,
     "--glow": glow,
@@ -223,7 +222,7 @@ export function SidebarScene({
           <p className="m-0 mt-0.5 h-8 text-[1.75rem] leading-8 max-lg:h-6 max-lg:text-xl max-lg:leading-6 font-semibold tracking-tight tabular-nums">
             {now && clock(today)}
           </p>
-          <p className="m-0 h-4 text-xs max-lg:hidden">{now && `${day}, ${formatDate(now)}`}</p>
+          <p className="m-0 h-4 text-xs max-lg:hidden">{now && formatLongDate(todayIso(DEFAULT_TIME_ZONE, now))}</p>
         </div>
         <div className="absolute bottom-3 left-3 max-lg:hidden">
           {next ? (

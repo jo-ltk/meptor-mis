@@ -156,7 +156,7 @@ describe("reporting-history cache", () => {
       "lib/imports/service.ts",
       "lib/lead-milestones-db.ts",
       "lib/recruitment/lead-changes.ts",
-      "lib/recruitment/service.ts",
+      "lib/recruitment/stage-sync.ts",
     ])
   })
 

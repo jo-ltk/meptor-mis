@@ -6,7 +6,7 @@
         "to": "2026-11-30"
       },
       "previous": {
-        "from": "2026-10-02",
+        "from": "2026-10-01",
         "to": "2026-10-31"
       },
       "kpis": {
@@ -16,11 +16,11 @@
         },
         "employerEnquiries": {
           "value": 22,
-          "previous": 22
+          "previous": 23
         },
         "hrEnquiries": {
           "value": 28,
-          "previous": 20
+          "previous": 22
         },
         "candidatesJoined": {
           "value": 0,

@@ -116,8 +116,8 @@ describe("R9-05 a save that stays on its page", () => {
 })
 
 describe("R9-03 the sidebar's page list", () => {
-  it("fades out above the organisation switcher instead of stopping in the middle of a link", () => {
-    expect(read("src/components/app-sidebar.tsx")).toMatch(/<SidebarContent ref=\{list\} className="flex-initial mask-b-from-[^"]* pb-6">/)
+  it("has room below the last link, and no mask: a masked list stayed empty in the phone drawer", () => {
+    expect(read("src/components/app-sidebar.tsx")).toMatch(/<SidebarContent ref=\{list\} className="flex-initial scroll-pb-6 pb-6">/)
   })
 })
 

@@ -59,7 +59,7 @@ describe("IST dates everywhere (obvious UTC displays)", () => {
       expect(read(f), f).not.toMatch(/archivedAt\??\.slice\(0, 10\)|createdAt\.toISOString\(\)/)
     }
     expect(read("src/app/(app)/dashboard/ad-spend-dialog.tsx")).toContain("today().slice(0, 7)")
-    expect(read("src/components/sidebar-scene.tsx")).toContain("timeZone: DEFAULT_TIME_ZONE")
+    expect(read("src/components/sidebar-scene.tsx")).toContain("todayIso(DEFAULT_TIME_ZONE, now)")
   })
 })
 
