@@ -27,9 +27,8 @@ describe("B2/B4/B5 CV sharing", () => {
   it("a shared CV's controls wrap below its text in a narrow popup instead of overlapping", () => {
     expect(read("src/components/recruitment/share-item.tsx")).toContain('<li className="flex flex-wrap items-center')
   })
-  it("sharing/interview advances candidate stage forward only", () => {
-    const service = read("src/lib/recruitment/service.ts")
-    expect(service).toContain('advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", "cv_shared", row.sharedDate)')
+  it("sharing a CV moves the candidate's stage (stage-sync.ts, tested in deep-test-recruitment)", () => {
+    expect(read("src/lib/recruitment/service.ts")).toContain("stageFollowsShares(db, organisationId, row.candidateLeadId, row.sharedDate")
     const milestones = read("src/lib/lead-milestones-db.ts")
     expect(milestones).toContain('current.category !== "open" || target.rank <= current.rank')
   })

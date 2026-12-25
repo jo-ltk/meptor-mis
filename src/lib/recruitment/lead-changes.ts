@@ -16,7 +16,7 @@ import { recordIntermediateStages } from "@/lib/lead-milestones-db"
 import { leadPermission } from "@/lib/permissions"
 import { requireLeadTypeModule, requirePermission } from "@/lib/session"
 import { addConversation, isFinished, LEAD_WORDS, NOTES_MAX, stageQuestion, type Question } from "./lead-view"
-import { closePendingSubmissions } from "./service"
+import { datesAfterMove, sharesFollowStage } from "./stage-sync"
 
 /** The two quick changes staff make all day, with the same rules for candidates, employers and HR service enquiries. */
 
@@ -164,7 +164,7 @@ export async function saveLeadStage(input: StageInput) {
     const milestoneDates =
       p.type !== "hr_service" && stage.dateField && !lead.milestoneDates[stage.dateField]
         ? { ...lead.milestoneDates, [stage.dateField]: p.date }
-        : lead.milestoneDates
+        : p.type === "candidate" ? datesAfterMove(lead.milestoneDates, from, stage) : lead.milestoneDates
     await tx
       .update(s.leads)
       .set({
@@ -183,7 +183,7 @@ export async function saveLeadStage(input: StageInput) {
         ...(terminal ? { followUpStatus: "Completed" } : nextFollowUp ? { followUpStatus: "Pending" } : {}),
         conversionStatus: stage.category === "won" ? "Converted" : stage.category === "lost" ? "Not Converted" : "Pending",
       })
-    if (p.type === "candidate" && stage.category === "lost") await closePendingSubmissions(tx, orgId, lead.id, "candidate", "rejected")
+    if (p.type === "candidate") await sharesFollowStage(tx, orgId, user, lead, lead.stageId, stage.id)
     if (from?.rank != null && stage.rank != null && stage.rank > from.rank)
       await recordIntermediateStages(tx, lead.id, p.type, from.rank, stage.rank, "observed", p.date, lead.enquiryDate)
     await tx

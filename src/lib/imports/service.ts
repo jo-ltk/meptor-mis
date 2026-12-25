@@ -26,6 +26,7 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import type { Db, DbOrTx, Transactions, Tx } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
+import { featureSchemaStatus } from "@/db/schema-requirements"
 import { today as todayFn, type DateFormat, type ISODate, formatDate } from "@/lib/dates"
 import { isLeadType, normaliseKey, type DataType, type LeadType, type Platform } from "@/lib/domain"
 import { getConfig, getSettings } from "@/lib/settings"
@@ -36,6 +37,7 @@ import { bdEnquiryKeys, existingEnquiryKeys, hasOwnDate, insertBdEnquiries } fro
 import { inferDateFormat, parseFile, type ParsedSheet } from "./parse"
 import { hasErrors, validateRow, type Issue, type ValidationContext } from "./validate"
 import { emailKey, phoneKey } from "@/lib/contact-keys"
+import { sharesFollowStage } from "@/lib/recruitment/stage-sync"
 import { isPlaceholderPhone } from "@/lib/phone"
 import { otherKindFinder } from "./detect"
 import { inTurn } from "@/lib/in-turn"
@@ -1061,6 +1063,8 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
   const found = await tx
     .select({
       id: s.leads.id,
+      name: s.leads.name,
+      stageId: s.leads.stageId,
       leadType: s.leads.leadType,
       externalId: s.leads.externalId,
       milestoneDates: s.leads.milestoneDates,
@@ -1087,6 +1091,7 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
   const updates: Record<string, unknown>[] = []
   const touched: string[] = []
   const restored: string[] = []
+  const before: { id: string; name: string; from: number }[] = []
   const hrRows: (typeof s.hrServiceLeads.$inferInsert)[] = []
   const hrKeys = type === "hr_service" ? Object.entries(HR_COLUMNS).filter(([field]) => mapped.has(field)) : []
   const leadIds: string[] = []
@@ -1145,6 +1150,7 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       leadId = existing.id
       if (action === "update") {
         if (undoneByImport(existing)) restored.push(leadId)
+        before.push({ id: leadId, name: existing.name, from: existing.stageId })
         // A guess ("no date, so today") is for new records only; null keeps the stored value (keepWhenEmpty).
         if (isDefaulted(n, "enquiry_date") && mapped.has("enquiry_date")) common.enquiryDate = null as never
         if (isDefaulted(n, "source") && mapped.has("source")) Object.assign(common, { sourceRaw: null, sourceId: null, platform: null })
@@ -1203,6 +1209,25 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       .set({ archivedAt: null, archivedBy: null, archiveReason: null, createdBatchId: batch.id })
       .where(and(inArray(s.leads.id, restored), eq(s.leads.organisationId, batch.organisationId)))
   const leads = new Map(saved.map((l) => [l.id, l]))
+  if (type === "candidate") {
+    // A stage the file changed takes the candidate's job with it, when it is clear which one.
+    const moved = before.flatMap((x) => {
+      const to = leads.get(x.id)?.stageId
+      return to && to !== x.from ? [{ ...x, to }] : []
+    })
+    const withJobs = moved.length && (await featureSchemaStatus(tx)).vacancies === "ready"
+      ? new Set(
+          (
+            await tx
+              .selectDistinct({ id: s.candidateSubmissions.candidateLeadId })
+              .from(s.candidateSubmissions)
+              .where(and(eq(s.candidateSubmissions.organisationId, batch.organisationId), inArray(s.candidateSubmissions.candidateLeadId, moved.map((x) => x.id))))
+          ).map((x) => x.id),
+        )
+      : null
+    for (const x of moved)
+      if (withJobs?.has(x.id)) await sharesFollowStage(tx, batch.organisationId, { id: batch.committedBy ?? batch.uploadedBy ?? null }, x, x.from, x.to, { strict: false })
+  }
   if (hrRows.length)
     await tx
       .insert(s.hrServiceLeads)

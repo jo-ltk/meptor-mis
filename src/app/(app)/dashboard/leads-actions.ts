@@ -22,6 +22,7 @@ import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
 import { recordIntermediateStages, recordMilestoneEvents, stageForMilestones } from "@/lib/lead-milestones-db"
 import { dedupeStageEvents } from "@/lib/stage-history"
 import { closePendingSubmissions, closeVacanciesOfEmployer, reopenVacanciesOfEmployer } from "@/lib/recruitment/service"
+import { datesAfterMove, sharesFollowStage } from "@/lib/recruitment/stage-sync"
 import { assigneeFor, NOT_IN_TEAM } from "@/lib/recruitment/team"
 import { inTurn } from "@/lib/in-turn"
 import { industryOf, withIndustry } from "@/lib/recruitment/employer-view"
@@ -275,6 +276,7 @@ export async function updateRecruitmentLead(form: FormData) {
             label: s.stageDefinitions.label,
             category: s.stageDefinitions.category,
             rank: s.stageDefinitions.rank,
+            dateField: s.stageDefinitions.dateField,
           })
           .from(s.stageDefinitions)
           .where(eq(s.stageDefinitions.id, lead.stageId)),
@@ -390,7 +392,10 @@ export async function updateRecruitmentLead(form: FormData) {
             recruitmentStatus: p.leadType === "employer" ? p.recruitmentStatus || null : lead.recruitmentStatus,
             placementStatus: p.leadType === "employer" ? p.placementStatus || null : lead.placementStatus,
             // A blank date field never clears a date that is already recorded; a typed date replaces it (and is audited).
-            milestoneDates: p.leadType === "hr_service" ? lead.milestoneDates : { ...lead.milestoneDates, ...dates },
+            milestoneDates:
+              p.leadType === "hr_service"
+                ? lead.milestoneDates
+                : { ...(p.leadType === "candidate" ? datesAfterMove(lead.milestoneDates, oldStage, stage) : lead.milestoneDates), ...dates },
             nonConversionReason: p.nonConversionReason || null,
             // Only the employer form has the field; any other caller leaves what is recorded.
             ...(p.leadType === "employer" && form.has("industry") ? { extra: withIndustry(lead.extra, p.industry) } : {}),
@@ -416,9 +421,8 @@ export async function updateRecruitmentLead(form: FormData) {
             .values({ organisationId: getCurrentOrgId()!, leadId: p.id, ...hrValues })
             .onConflictDoUpdate({ target: s.hrServiceLeads.leadId, set: hrValues })
         }
-        // Rejected/lost candidate: no CV share is still pending with any employer.
-        if (p.leadType === "candidate" && stage.category === "lost")
-          await closePendingSubmissions(tx, orgId, p.id, p.leadType, "rejected")
+        // Their jobs follow the stage, or the save is refused with where to make the change.
+        if (p.leadType === "candidate") await sharesFollowStage(tx, orgId, user, lead, lead.stageId, stage.id)
         const touched = await recordMilestoneEvents(tx, p.id, p.leadType, recordedDates(p.leadType, lead.milestoneDates, hrBefore), dates)
         // Forward jump: the stages passed through (e.g. Contacted) belong in the history too.
         if (lead.stageId !== stage.id && oldStage?.rank != null && stage.rank != null && stage.rank > oldStage.rank)

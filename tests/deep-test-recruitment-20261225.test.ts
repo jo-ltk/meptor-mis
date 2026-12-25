@@ -27,7 +27,7 @@ vi.mock("@/lib/session", () => {
 })
 
 import { saveAdSpend, saveAdsReport } from "@/app/(app)/dashboard/ad-spend-actions"
-import { createRecruitmentLeadAction } from "@/app/(app)/dashboard/candidate-actions"
+import { createCandidateAction, createRecruitmentLeadAction } from "@/app/(app)/dashboard/candidate-actions"
 import { updateRecruitmentLead } from "@/app/(app)/dashboard/leads-actions"
 import { changeLeadStage } from "@/app/(app)/dashboard/leads/lead-changes-actions"
 import {
@@ -42,7 +42,8 @@ import * as s from "@/db/schema"
 import * as spend from "@/lib/ads/spend-changes"
 import { today as todayFn } from "@/lib/dates"
 import * as team from "@/lib/recruitment/team"
-import { candidateStep, progressAt, type CandidateStep } from "@/lib/recruitment/vacancy-view"
+import { candidateRecruitment, vacanciesPageData } from "@/lib/recruitment/service"
+import { candidateStep, progressAt, STEP_AFTER, stepCounts, type CandidateStep } from "@/lib/recruitment/vacancy-view"
 import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
 const ORG = auth.user.activeOrganisationId
@@ -186,52 +187,136 @@ describe("N6 ad spend has to be above 0", () => {
   })
 })
 
-describe("N8 a jump to Joined, and out of it, has to be confirmed", () => {
+describe("N8 Joined comes from Selected on a job, and leaving it has to be confirmed", () => {
   const asks = { ok: false, fields: { confirmStage: expect.any(String) } }
+  const refused = (why: RegExp) => ({ ok: false, error: expect.stringMatching(why) })
   const change = async (id: string, key: string, confirmed?: boolean) =>
     changeLeadStage({ type: "candidate", id, version: (await read(id)).updatedAt.toISOString(), stageId: stage(key).id, date: today, reason: "", ...(confirmed ? { confirmed } : {}) } as Parameters<typeof changeLeadStage>[0])
 
   it("in the stage dialog", async () => {
-    const { id } = await lead("candidate", "Jumps")
-    expect(await change(id, "joined")).toMatchObject(asks)
-    expect(await stageOf(id)).toBe("new_enquiry")
-    expect(await change(id, "joined", true)).toMatchObject({ ok: true })
-    expect(await change(id, "interview")).toMatchObject(asks)
-    expect(await change(id, "interview", true)).toMatchObject({ ok: true })
-    // Ordinary moves are not held up.
-    expect(await change(id, "selected")).toMatchObject({ ok: true })
-    expect(await change(id, "joined")).toMatchObject({ ok: true })
-    const other = await lead("candidate", "Rejected At Once")
-    expect(await change(other.id, "rejected")).toMatchObject({ ok: true })
+    const { id } = await lead("candidate", "No Job Yet")
+    // No employer on record: said where to put it, whatever is confirmed and whatever stage they are at.
+    for (const key of ["interview", "selected"]) {
+      expect(await change(id, "joined", true)).toMatchObject(refused(/Which job did No Job Yet join/))
+      expect(await change(id, key)).toMatchObject({ ok: true })
+    }
+    const { candidate, now } = await share("Has A Job")
+    expect(await change(candidate.id, "joined", true)).toMatchObject(refused(/after Selected/))
+    expect(await change(candidate.id, "interview")).toMatchObject({ ok: true })
+    expect(await change(candidate.id, "joined", true)).toMatchObject(refused(/after Selected/))
+    expect(await change(candidate.id, "selected")).toMatchObject({ ok: true })
+    expect(await change(candidate.id, "joined")).toMatchObject({ ok: true })
+    expect(await now()).toMatchObject({ outcome: "joined", employerLeadId: expect.any(String) })
+    expect(await change(candidate.id, "interview")).toMatchObject(asks)
+    expect(candidateStep(await now())).toBe("joined")
+    expect(await change(candidate.id, "interview", true)).toMatchObject({ ok: true })
+    expect(candidateStep(await now())).toBe("interview")
   })
 
   it("in the edit form, by its stage or by a joining date, but not for another change to a joined candidate", async () => {
-    const { id } = await lead("candidate", "Edited")
+    const { candidate, now } = await share("Edited")
+    const { id } = candidate
     const edit = async (values: Record<string, string>) => {
-      const now = await read(id)
+      const row = await read(id)
       const form = new FormData()
-      const all = { id, leadType: "candidate", name: now.name, enquiryDate: today, sourceId: String(source.id), stageId: String(now.stageId), version: now.updatedAt.toISOString(), ...values }
+      const all = { id, leadType: "candidate", name: row.name, enquiryDate: today, sourceId: String(source.id), stageId: String(row.stageId), version: row.updatedAt.toISOString(), ...values }
       for (const [k, v] of Object.entries(all)) form.set(k, v)
       return updateRecruitmentLead(form)
     }
-    expect(await edit({ stageId: String(stage("joined").id) })).toMatchObject(asks)
-    expect(await edit({ date_joining_date: today })).toMatchObject(asks)
-    expect(await stageOf(id)).toBe("new_enquiry")
-    expect(await edit({ date_joining_date: today, confirmStage: "yes" })).toMatchObject({ ok: true })
+    expect(await edit({ stageId: String(stage("joined").id), confirmStage: "yes" })).toMatchObject(refused(/after Selected/))
+    expect(await edit({ date_joining_date: today, confirmStage: "yes" })).toMatchObject(refused(/after Selected/))
+    expect(await stageOf(id)).toBe("cv_shared")
+    expect(await edit({ stageId: String(stage("selected").id) })).toMatchObject({ ok: true })
+    expect(await edit({ date_joining_date: today })).toMatchObject({ ok: true })
     expect(await stageOf(id)).toBe("joined")
+    expect(candidateStep(await now())).toBe("joined")
     expect(await edit({ name: "Edited Again" })).toMatchObject({ ok: true })
-    expect(await edit({ stageId: String(stage("contacted").id) })).toMatchObject(asks)
+    expect(await edit({ stageId: String(stage("interview").id) })).toMatchObject(asks)
+    expect(await edit({ stageId: String(stage("interview").id), confirmStage: "yes" })).toMatchObject({ ok: true })
+    expect((await read(id)).milestoneDates).not.toHaveProperty("joining_date")
+  })
+
+  it("in the form for a new candidate", async () => {
+    const form = new FormData()
+    const all = { name: "Joined At Once", enquiryDate: today, sourceId: String(source.id), stageId: String(stage("joined").id) }
+    for (const [k, v] of Object.entries(all)) form.set(k, v)
+    expect(await createCandidateAction(form)).toMatchObject({ fields: { stageId: expect.stringMatching(/needs the job/) } })
+    expect(await db.select().from(s.leads).where(eq(s.leads.name, "Joined At Once"))).toHaveLength(0)
   })
 
   it("for a shared CV: board, button and details", async () => {
     const { candidate, move } = await share("Board Jump")
-    expect(await move("joined")).toMatchObject(asks)
+    for (const confirmed of [false, true]) expect(await move("joined", confirmed)).toMatchObject(refused(/after Selected/))
     expect(await stageOf(candidate.id)).toBe("cv_shared")
     expect(await move("selected")).toMatchObject({ ok: true })
     expect(await move("joined")).toMatchObject({ ok: true })
     expect(await move("interview")).toMatchObject(asks)
     expect(await move("out")).toMatchObject(asks)
     expect(await stageOf(candidate.id)).toBe("joined")
+  })
+})
+
+describe("N3 a stage changed on the candidate's own record", () => {
+  const change = async (id: string, key: string, confirmed = false) =>
+    changeLeadStage({ type: "candidate", id, version: (await read(id)).updatedAt.toISOString(), stageId: stage(key).id, date: today, reason: "", confirmed } as Parameters<typeof changeLeadStage>[0])
+  /** What each screen reads: the record's stage, the Jobs tab (step, main button) and the vacancy board's columns. */
+  async function screens(candidateId: string, vacancyId: string) {
+    const jobs = await candidateRecruitment(db, ORG, candidateId)
+    const page = await vacanciesPageData(db, ORG, { view: "all", focus: vacancyId })
+    const share = jobs.submissions.find((x) => x.vacancyId === vacancyId)!
+    return {
+      stage: await stageOf(candidateId),
+      job: candidateStep(share),
+      button: STEP_AFTER[candidateStep(share)] ?? null,
+      board: stepCounts(page.vacancies.find((v) => v.id === vacancyId)!.submissions),
+    }
+  }
+  const NONE = { shared: 0, interview: 0, selected: 0, joined: 0, out: 0 }
+  async function onVacancy(name: string, key = "new_enquiry") {
+    const [candidate, employer] = [await lead("candidate", name, key), await lead("employer", `${name} employer`)]
+    const vacancy = await saveVacancyAction({ employerLeadId: employer.id, title: "Nurse", positions: 1, status: "open", openedDate: today })
+    if (!vacancy.ok) throw new Error(vacancy.error)
+    const r = await createSubmissionAction({ candidateLeadId: candidate.id, employerLeadId: employer.id, vacancyId: vacancy.data.id, sharedDate: today })
+    if (!r.ok) throw new Error(r.error)
+    return { id: candidate.id, vacancyId: vacancy.data.id, shareId: r.data.id }
+  }
+
+  it("moves the job with it: record, Jobs tab, button and board agree, forward and back", async () => {
+    const { id, vacancyId } = await onVacancy("Overall Interview")
+    for (const [key, step, button] of [["interview", "interview", "selected"], ["selected", "selected", "joined"], ["joined", "joined", null], ["cv_shared", "shared", "interview"], ["interview", "interview", "selected"]] as const) {
+      expect(await change(id, key, true), key).toMatchObject({ ok: true })
+      expect(await screens(id, vacancyId), key).toEqual({ stage: key, job: step, button, board: { ...NONE, [step]: 1 } })
+    }
+  })
+
+  it("a first job starts where the candidate already is, a new one after a rejection at CV shared", async () => {
+    const { id, vacancyId, shareId } = await onVacancy("Already At Interview", "interview")
+    expect(await screens(id, vacancyId)).toMatchObject({ stage: "interview", job: "interview" })
+    expect(await updateSubmissionAction({ id: shareId, interviewStage: "interview_scheduled", outcome: "rejected" })).toMatchObject({ ok: true })
+    const other = await lead("employer", "Next Employer")
+    expect(await createSubmissionAction({ candidateLeadId: id, employerLeadId: other.id, sharedDate: today })).toMatchObject({ ok: true })
+    expect(await stageOf(id)).toBe("cv_shared")
+  })
+
+  it("with two jobs it says where to choose, and rejecting the candidate ends both", async () => {
+    const { id } = await onVacancy("Two Offers")
+    const other = await lead("employer", "Other Employer")
+    await createSubmissionAction({ candidateLeadId: id, employerLeadId: other.id, sharedDate: today })
+    expect(await change(id, "interview")).toMatchObject({ ok: false, error: expect.stringMatching(/2 jobs in progress.*Jobs tab/) })
+    expect(await stageOf(id)).toBe("cv_shared")
+    expect(await change(id, "contacted")).toMatchObject({ ok: false, error: expect.stringMatching(/Not selected or Candidate withdrew/) })
+    expect(await change(id, "rejected")).toMatchObject({ ok: true })
+    const shares = await db.select().from(s.candidateSubmissions).where(eq(s.candidateSubmissions.candidateLeadId, id))
+    expect(shares.map(candidateStep)).toEqual(["out", "out"])
+  })
+
+  it("a rejected candidate put back on a job is in progress again; on hold stays on hold and its job waits", async () => {
+    const { id, vacancyId, shareId } = await onVacancy("Second Chance")
+    await change(id, "rejected")
+    expect(await updateSubmissionAction({ id: shareId, interviewStage: "cv_shared", outcome: "pending" })).toMatchObject({ ok: true })
+    expect(await screens(id, vacancyId)).toMatchObject({ stage: "cv_shared", job: "shared" })
+    expect(await change(id, "on_hold")).toMatchObject({ ok: true })
+    expect(await screens(id, vacancyId)).toMatchObject({ stage: "on_hold", job: "shared" })
   })
 })
 

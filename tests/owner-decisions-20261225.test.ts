@@ -66,6 +66,11 @@ async function candidate(moves: [key: string, on: string][]) {
     .insert(s.leads)
     .values({ organisationId: ORG, leadType: "candidate", name: "Move Me", enquiryDate: day(-20), sourceRaw: source.name, sourceId: source.id, platform: source.platform, stageId: stage("selected").id })
     .returning()
+  const [employer] = await db
+    .insert(s.leads)
+    .values({ organisationId: ORG, leadType: "employer", name: "Employer", enquiryDate: day(-20), sourceRaw: source.name, sourceId: source.id, platform: source.platform, stageId: stages.find((x) => x.leadType === "employer")!.id })
+    .returning()
+  await db.insert(s.candidateSubmissions).values({ organisationId: ORG, candidateLeadId: row.id, employerLeadId: employer.id, sharedDate: day(-15), interviewStage: "interviewed", outcome: "selected" })
   await db.insert(s.leadStageEvents).values({ organisationId: ORG, leadId: row.id, stageId: stage("selected").id, eventSource: "confirmed", eventDate: day(-12) })
   let version = row.updatedAt.toISOString()
   for (const [key, date] of moves) {
@@ -109,6 +114,7 @@ describe("a candidate moved out of Joined", () => {
       const c = await candidate([
         ["joined", day(-10)],
         ["interview", out],
+        ["selected", day(-2)],
         ["joined", day(-2)],
       ])
       expect(c.joined(day(-30), day(-3))).toEqual([0, 0])

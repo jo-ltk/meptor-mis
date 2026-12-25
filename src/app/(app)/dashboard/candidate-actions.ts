@@ -31,7 +31,7 @@ const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
 export type CandidateFormResult = { error?: string; fields?: FieldErrors; redirectTo?: string }
 
 type StageSourceMode = {
-  stage: { id: number; isActive: boolean; leadType: string; rank: number | null; label: string } | null
+  stage: { id: number; isActive: boolean; leadType: string; rank: number | null; label: string; category: string } | null
   source: { id: number; isActive: boolean; name: string; platform: string } | null
   isDemo: boolean
 }
@@ -43,13 +43,13 @@ type StageSourceMode = {
  */
 async function loadStageSourceMode(tx: Tx, orgId: string, stageId: number, sourceId: number): Promise<StageSourceMode> {
   const res = await tx.execute(sql`
-    select 'stage' as kind, id, is_active, lead_type, rank, label, null::text as name, null::text as platform, null::text as mode
+    select 'stage' as kind, id, is_active, lead_type, rank, label, category, null::text as name, null::text as platform, null::text as mode
       from stage_definitions where id = ${stageId} and organisation_id = ${orgId}::uuid
     union all
-    select 'source', id, is_active, null, null, null, name, platform, null
+    select 'source', id, is_active, null, null, null, null, name, platform, null
       from lead_sources where id = ${sourceId} and organisation_id = ${orgId}::uuid
     union all
-    select 'mode', null, null, null, null, null, null, null, value #>> '{}'
+    select 'mode', null, null, null, null, null, null, null, null, value #>> '{}'
       from settings where organisation_id = ${orgId}::uuid and key = 'dataMode'`)
   type Row = {
     kind: string
@@ -58,6 +58,7 @@ async function loadStageSourceMode(tx: Tx, orgId: string, stageId: number, sourc
     lead_type: string | null
     rank: number | null
     label: string | null
+    category: string | null
     name: string | null
     platform: string | null
     mode: string | null
@@ -67,7 +68,7 @@ async function loadStageSourceMode(tx: Tx, orgId: string, stageId: number, sourc
   const source = rows.find((r) => r.kind === "source")
   return {
     stage: stage
-      ? { id: stage.id!, isActive: stage.is_active === true, leadType: stage.lead_type!, rank: stage.rank, label: stage.label! }
+      ? { id: stage.id!, isActive: stage.is_active === true, leadType: stage.lead_type!, rank: stage.rank, label: stage.label!, category: stage.category! }
       : null,
     source: source ? { id: source.id!, isActive: source.is_active === true, name: source.name!, platform: source.platform! } : null,
     isDemo: rows.find((r) => r.kind === "mode")?.mode === "demo",
@@ -125,6 +126,9 @@ function duplicateMatch(dup: { phone: string | null; email: string | null }, pho
   return parts.length ? parts.join(" and ") : "the same phone number or email address"
 }
 
+/** Joined needs its job on record (stage-sync.ts), and a new candidate has none yet. */
+const JOIN_NEW = "Joined needs the job they took. Save them as Selected without a joining date, then share the CV for that job on their Jobs tab and press Joined."
+
 /** Called from the client form: validation problems come back as a result so the form keeps what was typed. */
 async function createCandidate(form: FormData): Promise<CandidateFormResult | undefined> {
   const timer = entryTimer("candidate")
@@ -169,6 +173,7 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
       const assignedTo = await assigneeFor(tx, orgId, parsed.data.assignedTo)
       if (assignedTo === undefined) return { error: NOT_IN_TEAM, fields: { assignedTo: NOT_IN_TEAM } }
       const stage = await stageForMilestones(tx, orgId, "candidate", chosenStage, dates)
+      if (stage.category === "won") return { error: JOIN_NEW, fields: { [dates.joining_date ? "date_joining_date" : "stageId"]: JOIN_NEW } }
 
       // Duplicate gate: same phone (last 10 digits) or e-mail as an existing candidate needs an explicit confirmation.
       // The advisory lock (held until this transaction commits) makes check-then-insert atomic for identical

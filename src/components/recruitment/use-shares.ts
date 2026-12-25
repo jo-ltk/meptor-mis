@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { createSubmissionAction, updateSubmissionAction } from "@/app/(app)/dashboard/recruitment-actions"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { useRecordsChanged } from "@/lib/query/records-changed"
-import { CANDIDATE_STEP_LABEL, joinedQuestion, progressAt, type CandidateStep, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
+import { CANDIDATE_STEP_LABEL, JOIN_AFTER_SELECTED, joinedQuestion, progressAt, skipsSelected, type CandidateStep, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
 import { answerOf } from "@/lib/use-action"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
 
@@ -79,6 +79,7 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
     done = `${c.candidateName} updated.`,
     question = joinedQuestion(c.candidateName, c, values),
   ): Promise<string | null | false> {
+    if (skipsSelected(c, values)) return `${JOIN_AFTER_SELECTED} Move ${c.candidateName} to Selected first, then to Joined.`
     if (question && !(await confirmDialog(question))) return false
     const input = { id: c.id, ...values, confirmed: !!question }
     return send(c.id, { id: c.candidateLeadId, name: c.candidateName }, () => updateSubmissionAction(input), done)

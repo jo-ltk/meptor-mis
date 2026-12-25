@@ -56,27 +56,26 @@ export function candidateStep({ interviewStage, outcome }: Progress): CandidateS
 export const reachedStep = (c: Progress) =>
   candidateStep(candidateStep(c) === "out" ? { ...c, outcome: "pending" } : c) as Exclude<CandidateStep, "out">
 
-/** Straight to Joined without being selected, or out of Joined again: the server saves these only when they were confirmed. */
-export function isBigMove(from: Progress, to: Progress) {
-  const [a, b] = [candidateStep(from), candidateStep(to)]
-  return a !== b && (a === "joined" || (b === "joined" && a !== "selected"))
-}
+/** Joined counts in the reports, so it is only reached from Selected, on the job it is for. */
+export const JOIN_AFTER_SELECTED = "Joined comes after Selected."
+export const skipsSelected = (from: Progress, to: Progress) =>
+  candidateStep(to) === "joined" && !["selected", "joined"].includes(candidateStep(from))
+
+/** Out of Joined again: the server saves it only when it was confirmed. */
+export const isBigMove = (from: Progress, to: Progress) => candidateStep(from) === "joined" && candidateStep(to) !== "joined"
 
 /** What to ask before a move into or out of Joined, which the reports count. */
 export function joinedQuestion(name: string, from: Progress, to: Progress): Question | null {
-  const [a, b] = [candidateStep(from), candidateStep(to)]
-  if (a === b) return null
-  if (a === "joined")
+  if (isBigMove(from, to))
     return {
       title: `Move ${name} out of Joined?`,
       description: `They are marked as joined now and will be at “${candidateStatus(to)}”. They no longer count as joined in the reports. The history stays.`,
       confirmLabel: "Yes, move",
     }
-  if (b !== "joined") return null
-  const counted = "They count as joined from today in the weekly and monthly reports."
+  if (candidateStep(to) !== "joined" || candidateStep(from) === "joined") return null
   return {
     title: `Did ${name} join?`,
-    description: isBigMove(from, to) ? `They are at “${candidateStatus(from)}” now and were not marked as selected. ${counted}` : counted,
+    description: "They count as joined from today in the weekly and monthly reports.",
     confirmLabel: "Yes, joined",
   }
 }

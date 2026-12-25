@@ -18,7 +18,6 @@ import { lockContacts } from "@/lib/contact-keys"
 import { normaliseKey } from "@/lib/domain"
 import { EntryFieldError } from "@/lib/entry-validation"
 import { submissionRecordId } from "@/lib/submission-id"
-import { advanceLeadStage } from "@/lib/lead-milestones-db"
 import {
   skillsTextFromExtra,
   submissionInputSchema,
@@ -28,7 +27,8 @@ import {
   vacancyInputSchema,
   type MatchCandidate,
 } from "./model"
-import { isBigMove, reachedStep, VACANCY_PAGE, type CandidateStep, type VacancyView } from "./vacancy-view"
+import { firstShareProgress, stageFollowsShares } from "./stage-sync"
+import { candidateStep, isBigMove, JOIN_AFTER_SELECTED, reachedStep, skipsSelected, VACANCY_PAGE, type VacancyView } from "./vacancy-view"
 
 export type Actor = { id: string; email: string }
 
@@ -435,49 +435,15 @@ export async function closePendingSubmissions(
     )
 }
 
-/** The candidate stage each step of a shared CV stands for. */
-const STAGE_OF = { shared: "cv_shared", interview: "interview", selected: "selected", joined: "joined" } as const
-const STEP_ORDER: readonly CandidateStep[] = ["shared", "interview", "selected", "joined"]
-
-/**
- * A shared CV that was moved back takes the candidate's own stage back with it, or the record kept saying Joined while the board said
- * Interview. Only when that stage came from this step, and never below what another shared CV reached. The history stays, as it does
- * for a stage changed back by hand.
- */
-async function takeStageBack(db: DbOrTx, organisationId: string, candidateLeadId: string, from: keyof typeof STAGE_OF) {
-  const shares = await db
-    .select({ interviewStage: s.candidateSubmissions.interviewStage, outcome: s.candidateSubmissions.outcome })
-    .from(s.candidateSubmissions)
-    .where(and(eq(s.candidateSubmissions.organisationId, organisationId), eq(s.candidateSubmissions.candidateLeadId, candidateLeadId)))
-  const furthest = Math.max(...shares.map((x) => STEP_ORDER.indexOf(reachedStep(x))))
-  if (furthest >= STEP_ORDER.indexOf(from)) return
-  const stages = await db
-    .select({ id: s.stageDefinitions.id, key: s.stageDefinitions.key, isActive: s.stageDefinitions.isActive })
-    .from(s.stageDefinitions)
-    .where(and(eq(s.stageDefinitions.organisationId, organisationId), eq(s.stageDefinitions.leadType, "candidate")))
-  const was = stages.find((x) => x.key === STAGE_OF[from])
-  const now = stages.find((x) => x.isActive && x.key === STAGE_OF[STEP_ORDER[furthest] as keyof typeof STAGE_OF])
-  if (!was || !now) return
-  const [moved] = await db
-    .update(s.leads)
-    .set({ stageId: now.id, updatedAt: new Date() })
-    .where(and(eq(s.leads.id, candidateLeadId), eq(s.leads.organisationId, organisationId), eq(s.leads.stageId, was.id)))
-    .returning({ id: s.leads.id })
-  if (moved)
-    await db
-      .insert(s.leadStageEvents)
-      .values({ organisationId, leadId: candidateLeadId, stageId: now.id, eventSource: "confirmed", eventDate: today() })
-      .onConflictDoNothing()
-}
-
-const CONFIRM_MOVE = "Not saved yet. Moving a candidate straight to Joined, or out of Joined, has to be confirmed first."
-function requireConfirmedMove(from: Parameters<typeof isBigMove>[0], to: Parameters<typeof isBigMove>[1], confirmed: boolean) {
+const CONFIRM_MOVE = "Not saved yet. Moving a candidate out of Joined has to be confirmed first."
+function checkMove(from: Parameters<typeof isBigMove>[0], to: Parameters<typeof isBigMove>[1], confirmed: boolean) {
+  if (skipsSelected(from, to)) throw new BusinessRuleError(`${JOIN_AFTER_SELECTED} Move them to Selected first, then to Joined.`)
   if (!confirmed && isBigMove(from, to)) throw new EntryFieldError(CONFIRM_MOVE, { confirmStage: CONFIRM_MOVE })
 }
 
 export async function createSubmission(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
   const p = submissionInputSchema.parse(input)
-  requireConfirmedMove({ interviewStage: "cv_shared", outcome: "pending" }, p, p.confirmed)
+  checkMove({ interviewStage: "cv_shared", outcome: "pending" }, p, p.confirmed)
   await requireLead(db, organisationId, p.candidateLeadId, "candidate")
   let employerLeadId = p.employerLeadId || null
   let vacancyId: string | null = null
@@ -522,6 +488,8 @@ export async function createSubmission(db: DbOrTx, organisationId: string, actor
     throw new BusinessRuleError(
       `This candidate's CV was already shared with this ${vacancyId ? "vacancy" : "employer"} on ${formatDate(existing.sharedDate)}. Update that record instead of adding a duplicate.`,
     )
+  const asked = { interviewStage: p.interviewStage, outcome: p.outcome }
+  const progress = candidateStep(asked) === "shared" ? await firstShareProgress(db, organisationId, p.candidateLeadId, asked) : asked
   const [row] = await db
     .insert(s.candidateSubmissions)
     .values({
@@ -531,9 +499,8 @@ export async function createSubmission(db: DbOrTx, organisationId: string, actor
       employerLeadId: employerLeadId!,
       vacancyId,
       sharedDate: p.sharedDate,
-      interviewStage: p.interviewStage,
+      ...progress,
       interviewDate: p.interviewDate || null,
-      outcome: p.outcome,
       notes: p.notes || null,
       createdBy: actor.id,
       updatedBy: actor.id,
@@ -548,8 +515,8 @@ export async function createSubmission(db: DbOrTx, organisationId: string, actor
     if (saved) return saved
   }
   if (!row) throw new BusinessRuleError("The record could not be saved.")
-  // Sharing the CV is the candidate reaching CV Shared: the lead stage moves with it (forward only).
-  await advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", "cv_shared", row.sharedDate)
+  // Sharing the CV is the candidate reaching CV Shared. A closed candidate is back in the running.
+  await stageFollowsShares(db, organisationId, row.candidateLeadId, row.sharedDate, { reopened: true })
   await audit(
     {
       organisationId,
@@ -579,7 +546,7 @@ export async function updateSubmission(db: DbOrTx, organisationId: string, actor
     .where(and(eq(s.candidateSubmissions.id, p.id), eq(s.candidateSubmissions.organisationId, organisationId)))
     .for("update")
   if (!before) throw new BusinessRuleError("This CV submission could not be found.")
-  requireConfirmedMove(before, p, p.confirmed)
+  checkMove(before, p, p.confirmed)
   if (p.interviewDate && p.interviewDate < before.sharedDate)
     throw new BusinessRuleError("The interview date cannot be before the CV was shared.")
   const [row] = await db
@@ -596,12 +563,11 @@ export async function updateSubmission(db: DbOrTx, organisationId: string, actor
     .returning()
   if (!row) throw new BusinessRuleError("The record could not be saved.")
   // The candidate's stage follows the same step the board, the chip and the button show, forward and back.
-  const [was, now] = [reachedStep(before), reachedStep(row)]
-  const stageKey = STAGE_OF[now]
   // The interview date belongs to the interview only: "selected" and "joined" happen on the day they are recorded.
-  const stageDate = stageKey === "interview" ? (row.interviewDate ?? today()) : today()
-  if (STEP_ORDER.indexOf(now) < STEP_ORDER.indexOf(was)) await takeStageBack(db, organisationId, row.candidateLeadId, was)
-  else await advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", stageKey, stageDate)
+  await stageFollowsShares(db, organisationId, row.candidateLeadId, reachedStep(row) === "interview" ? (row.interviewDate ?? today()) : today(), {
+    leftJoined: isBigMove(before, row),
+    reopened: candidateStep(before) === "out" && candidateStep(row) !== "out",
+  })
   // A rejected/withdrawn (or joined/selected) candidate with no other live share has nothing to
   // follow up: the next follow-up date used to stay on the record and in due lists.
   if (["rejected", "withdrawn", "joined", "selected"].includes(row.outcome)) {
