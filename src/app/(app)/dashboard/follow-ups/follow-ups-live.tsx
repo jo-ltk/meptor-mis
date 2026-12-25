@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * The tiles, headings, lists and pagers are server-rendered; completing a follow-up used to change only its own row and left every count
+ * The tabs, headings, lists and pagers are server-rendered; completing a follow-up used to change only its own row and left every count
  * as it was until the refreshed page landed. These pieces read the completions made on this screen, so all of them change together.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
@@ -63,9 +63,10 @@ export function FollowUpsLive({
 
 export const useFollowUpCompleted = () => useContext(FollowUpsContext).complete
 
-export function FollowUpCount({ of, kind }: { of: FollowUpBucket; kind?: FollowUpKind }) {
-  const c = useContext(FollowUpsContext).counts[of]
-  return <>{formatInt(kind ? c[kind] : c.leads + c.bd)}</>
+/** How many are left in one or more sections. */
+export function FollowUpCount({ of, kind }: { of: FollowUpBucket | FollowUpBucket[]; kind?: FollowUpKind }) {
+  const { counts } = useContext(FollowUpsContext)
+  return <>{formatInt([of].flat().reduce((n, x) => n + (kind ? counts[x][kind] : counts[x].leads + counts[x].bd), 0))}</>
 }
 
 /** Shows its content until every follow-up it stands for is completed (one row, or a date heading over several), then `fallback`. */
@@ -82,15 +83,10 @@ export function FollowUpGate({
   return <>{keys.length > 0 && keys.every((k) => gone.has(k)) ? fallback : children}</>
 }
 
-/** "2 leads" under a date heading. */
+/** "2 to do" beside a date. */
 export function FollowUpsLeft({ keys }: { keys: string[] }) {
   const { gone } = useContext(FollowUpsContext)
-  const n = keys.filter((k) => !gone.has(k)).length
-  return (
-    <>
-      {formatInt(n)} {n === 1 ? "lead" : "leads"}
-    </>
-  )
+  return <>{formatInt(keys.filter((k) => !gone.has(k)).length)} to do</>
 }
 
 /** Section content while the section still has follow-ups on any page, else its empty message. */
