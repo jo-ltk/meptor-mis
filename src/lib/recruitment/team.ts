@@ -21,6 +21,9 @@ export async function teamNames(db: DbOrTx, organisationId: string): Promise<str
   return [...new Set(rows.map((x) => x.name.trim()).filter(Boolean))]
 }
 
+/** Who a new record starts with: the person adding it. Someone who is not in the team themselves (a role preview) starts with nobody. */
+export const defaultAssignee = (team: readonly string[], userName: string) => team.find((x) => x === userName.trim())
+
 export const NOT_IN_TEAM = "Choose someone from your team."
 
 /**

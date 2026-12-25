@@ -3,7 +3,11 @@
  * Pure: the page, the list and the tests share it.
  */
 import { formatDate } from "@/lib/dates"
+import type { Question } from "@/lib/recruitment/lead-view"
 import { SUBMISSION_OUTCOME_LABEL, SUBMISSION_STAGE_LABEL, type SubmissionOutcome, type SubmissionStage } from "@/lib/domain"
+
+/** What the job of a vacancy is called in every form. */
+export const VACANCY_TITLE_LABEL = "Job title"
 
 /** Vacancies sent to the page at a time; "Show more" asks for the next ones (`?show=`). */
 export const VACANCY_PAGE = 30
@@ -46,6 +50,35 @@ export function candidateStep({ interviewStage, outcome }: Progress): CandidateS
   if (outcome === "rejected" || outcome === "withdrawn") return "out"
   if (outcome === "joined" || outcome === "selected") return outcome
   return interviewStage === "cv_shared" || interviewStage === "screening" ? "shared" : "interview"
+}
+
+/** How far a candidate got, also when it ended there: someone rejected after an interview was at the interview. */
+export const reachedStep = (c: Progress) =>
+  candidateStep(candidateStep(c) === "out" ? { ...c, outcome: "pending" } : c) as Exclude<CandidateStep, "out">
+
+/** Straight to Joined without being selected, or out of Joined again: the server saves these only when they were confirmed. */
+export function isBigMove(from: Progress, to: Progress) {
+  const [a, b] = [candidateStep(from), candidateStep(to)]
+  return a !== b && (a === "joined" || (b === "joined" && a !== "selected"))
+}
+
+/** What to ask before a move into or out of Joined, which the reports count. */
+export function joinedQuestion(name: string, from: Progress, to: Progress): Question | null {
+  const [a, b] = [candidateStep(from), candidateStep(to)]
+  if (a === b) return null
+  if (a === "joined")
+    return {
+      title: `Move ${name} out of Joined?`,
+      description: `They are marked as joined now and will be at “${candidateStatus(to)}”.`,
+      confirmLabel: "Yes, move",
+    }
+  if (b !== "joined") return null
+  const counted = "They count as joined from today in the weekly and monthly reports."
+  return {
+    title: `Did ${name} join?`,
+    description: isBigMove(from, to) ? `They are at “${candidateStatus(from)}” now and were not marked as selected. ${counted}` : counted,
+    confirmLabel: "Yes, joined",
+  }
 }
 
 /** Where one candidate is, in the words used everywhere else: the result once there is one, else the interview stage. */

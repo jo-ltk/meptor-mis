@@ -70,6 +70,7 @@ export function ShareDetails({
           e.preventDefault()
           setProblem(null)
           const refused = await shares.save(share, { interviewStage: stage, outcome, interviewDate: date, notes })
+          if (refused === false) return
           if (refused) setProblem(refused)
           else onClose()
         }}

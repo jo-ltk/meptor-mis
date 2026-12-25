@@ -160,7 +160,7 @@ test("add a vacancy and share a CV for it", async ({ page }) => {
     .getByRole("button", { name: `Add vacancy: ${BLUE}` })
     .click()
   const form = dialog.filter({ has: page.getByRole("heading", { name: "Add a vacancy" }) }).last()
-  await form.getByLabel("Vacancy title").fill("Driver")
+  await form.getByLabel("Job title").fill("Driver")
   await shot(page, "07-vacancy")
   await form.getByRole("button", { name: "Add vacancy" }).click()
   // Saved: its board opens by itself.

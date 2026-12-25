@@ -12,6 +12,7 @@ import { orgRenderContext } from "@/lib/org-render-context"
 import { employerSuggestions } from "@/lib/recruitment/employer-list"
 import { hrServiceSuggestions } from "@/lib/recruitment/hr-service-list"
 import { LEAD_WORDS } from "@/lib/recruitment/lead-view"
+import { defaultAssignee } from "@/lib/recruitment/team"
 import { leadPermission } from "@/lib/permissions"
 import { requireModulePage, requirePage, requirePartPage } from "@/lib/session"
 import { getConfig } from "@/lib/settings"
@@ -70,8 +71,7 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
         stages={config.stageRows.filter((x) => x.leadType === type && x.isActive).map((x) => ({ value: String(x.id), label: x.label }))}
         sources={sources.map((x) => ({ value: String(x.id), label: x.name }))}
         today={today("Asia/Kolkata")}
-        // Someone who is not in the team themselves (a role preview) starts with nobody chosen.
-        defaultOwner={own.suggestions.team.find((x) => x === user.name.trim())}
+        defaultOwner={defaultAssignee(own.suggestions.team, user.name)}
         // Opened from an Ads page: the source is already known.
         defaultSource={query.platform && String(sources.find((x) => x.platform === query.platform)?.id ?? "")}
       />

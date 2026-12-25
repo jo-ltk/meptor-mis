@@ -10,7 +10,7 @@ import { MonthInput } from "@/components/form/day-input"
 import { RecordDialog } from "@/components/records/record-dialog"
 import { buttonVariants } from "@/components/ui/button"
 import { controlClass } from "@/components/ui/control"
-import { deleteSpend, submitSpend, type SpendEntry } from "@/lib/ads/spend-changes"
+import { deleteSpend, spendProblem, submitSpend, type SpendEntry } from "@/lib/ads/spend-changes"
 import { formatMonth, today } from "@/lib/dates"
 import { answerOf } from "@/lib/use-action"
 import { deleteAdSpend, saveAdSpend } from "./ad-spend-actions"
@@ -46,6 +46,8 @@ export function AdSpendDialog({
   const [pending, setPending] = useState(false)
   const { typed, leave } = useLeave(onClose)
   const form = { month, amount: amount ?? (entry ? String(entry.amount) : ""), notes: notes ?? entry?.notes ?? "" }
+
+  const amountProblem = spendProblem(form.amount)
 
   async function during(work: () => Promise<unknown>) {
     if (pending) return
@@ -127,12 +129,19 @@ export function AdSpendDialog({
             autoComplete="off"
             autoFocus
             placeholder="e.g. 12,500"
+            aria-invalid={!!amountProblem || undefined}
+            aria-describedby={amountProblem ? `${id}-amount-problem` : undefined}
             value={form.amount}
             onChange={(e) => {
               setAmount(e.target.value)
               setProblem(null)
             }}
           />
+          {amountProblem && (
+            <p id={`${id}-amount-problem`} role="alert" className="text-caption text-destructive">
+              {amountProblem}
+            </p>
+          )}
         </div>
         <div className="grid gap-1.5">
           <label htmlFor={`${id}-note`} className="text-label">
@@ -159,7 +168,7 @@ export function AdSpendDialog({
             Delete this month
           </Button>
         )}
-        <Buttons pending={pending} disabled={!form.amount.trim()} onCancel={() => void leave()}>
+        <Buttons pending={pending} disabled={!form.amount.trim() || !!amountProblem} onCancel={() => void leave()}>
           Save spend
         </Buttons>
       </form>

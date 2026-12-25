@@ -6,6 +6,7 @@ import { Input } from "@ui-sdk/react/input"
 import { Textarea } from "@ui-sdk/react/textarea"
 import { ArrowRightIcon } from "lucide-react"
 import { toast } from "sonner"
+import { confirmDialog } from "@/components/confirm-dialog"
 import { DropToFill } from "@/components/drop-to-fill/drop-to-fill"
 import { DayInput } from "@/components/form/day-input"
 import { FillTag, markOf, type FillMarks } from "@/components/form/fill-mark"
@@ -17,7 +18,7 @@ import { controlClass, textareaClass } from "@/components/ui/control"
 import { addDays, daysBetween, formatDate } from "@/lib/dates"
 import type { LeadType } from "@/lib/domain"
 import { readFollowUp } from "@/lib/drop-to-fill/readers"
-import { isFinished, LEAD_WORDS, type LeadRow, type LeadStage } from "@/lib/recruitment/lead-view"
+import { isFinished, LEAD_WORDS, stageQuestion, type LeadRow, type LeadStage } from "@/lib/recruitment/lead-view"
 import { useAction } from "@/lib/use-action"
 import { cn } from "@/lib/utils"
 import { changeLeadFollowUp, changeLeadStage } from "./lead-changes-actions"
@@ -201,10 +202,13 @@ export function StageDialog<R extends LeadRow>({
     >
       <form
         className="grid gap-4"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault()
           if (!stageId) return
           setProblem(null)
+          const now = stages.find((x) => x.id === row.stageId)
+          const question = now && chosen ? stageQuestion(type, row.name, now, chosen) : null
+          if (question && !(await confirmDialog(question))) return
           void run(async () => {
             const r = await changeLeadStage({
               type,
@@ -213,6 +217,7 @@ export function StageDialog<R extends LeadRow>({
               stageId,
               date,
               reason,
+              confirmed: !!question,
               ...(guided ? { note, nextDate: ends ? "" : nextDate } : {}),
             })
             if (!r.ok) return setProblem(r.error)

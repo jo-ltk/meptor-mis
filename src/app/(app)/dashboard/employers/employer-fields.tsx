@@ -1,11 +1,13 @@
 "use client"
 
+import { positionsProblem } from "@/lib/entry-validation"
 import { BriefcaseIcon, Building2Icon, MailIcon, MapPinIcon, PhoneIcon, UserIcon } from "lucide-react"
 import { DateField, SelectField, TextareaField, TextField, validators, type Option, type Validator } from "@/components/form/form-kit"
 import { AssigneeField } from "@/components/records/assignee-field"
 import { FormMore } from "@/components/records/form-more"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { industryOf } from "@/lib/recruitment/employer-view"
+import { VACANCY_TITLE_LABEL } from "@/lib/recruitment/vacancy-view"
 import { MilestoneDates, unchanged } from "../leads/lead-field-parts"
 
 export type EmployerValues = {
@@ -33,12 +35,6 @@ export type EmployerSuggestions = { industries: string[]; team: string[] }
 
 const MORE = ["followUpDate", "paymentModel", "feeDiscussion", "recruitmentStatus", "placementStatus", "notes"]
 
-const positionsProblem: Validator = (v) =>
-  !/^\d+$/.test(v.trim())
-    ? "Enter a whole number, for example 5."
-    : Number(v) > 10000
-      ? "That is more than 10,000 positions. Check for an extra digit."
-      : null
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -157,12 +153,12 @@ export function EmployerFields({
         {askRole && (
           <TextField
             name="vacancyTitle"
-            label="Role needed"
+            label={VACANCY_TITLE_LABEL}
             icon={BriefcaseIcon}
             maxLength={180}
             autoComplete="off"
             placeholder="e.g. Staff nurse"
-            hint="Saved as an open vacancy. You can add more roles later."
+            hint="Saved as an open vacancy with the positions below. You can add more jobs later."
           />
         )}
         <TextField
@@ -172,7 +168,7 @@ export function EmployerFields({
           maxLength={9}
           placeholder="e.g. 5"
           validate={positionsProblem}
-          hint={values ? "In total. Each role is kept under Vacancies." : undefined}
+          hint={values ? "In total. Each job is kept under Vacancies." : undefined}
           defaultValue={String(values?.positionsRequired ?? "")}
         />
         {askRole && (

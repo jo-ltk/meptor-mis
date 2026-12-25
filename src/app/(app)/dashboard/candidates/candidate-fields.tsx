@@ -37,6 +37,7 @@ export function CandidateFields({
   today,
   suggestions,
   values,
+  defaultOwner = "",
   defaultSource = "",
 }: {
   sources: Option[]
@@ -44,6 +45,8 @@ export function CandidateFields({
   today: string
   suggestions?: CandidateSuggestions
   values?: CandidateValues
+  /** New candidates belong to the person adding them unless someone else is chosen. */
+  defaultOwner?: string
   defaultSource?: string
 }) {
   return (
@@ -103,7 +106,7 @@ export function CandidateFields({
           requiredMessage="Choose the candidate's current stage."
           defaultValue={values ? String(values.stageId ?? "") : stages[0]?.value}
         />
-        <AssigneeField team={suggestions?.team} value={values?.assignedTo} className="sm:col-span-2" />
+        <AssigneeField team={suggestions?.team} value={values ? values.assignedTo : defaultOwner} className="sm:col-span-2" />
       </div>
 
       <FormMore

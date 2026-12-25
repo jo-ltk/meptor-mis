@@ -14,6 +14,7 @@ import {
   candidateStatus,
   candidateStep,
   candidateTodo,
+  progressAt,
   STEP_AFTER,
   type CandidateStep,
   type VacancyCandidate,
@@ -101,6 +102,8 @@ export function HiringBoard({
   const shares = useShares(onSaved)
 
   const byCard = new Map(candidates.map((c) => [`s:${c.id}`, c]))
+  /** As it is shown: a card that is being saved already says what its new column says. */
+  const shown = (key: string, c: VacancyCandidate) => (placed[key] ? { ...c, ...progressAt(c, placed[key] as CandidateStep) } : c)
   const found = matches.found.filter((m) => !candidates.some((c) => c.candidateLeadId === m.id))
   // Kept while its save is on the way, even if another search is answered meanwhile.
   const [sending, setSending] = useState<Record<string, Match>>({})
@@ -110,12 +113,12 @@ export function HiringBoard({
     string[]
   >
   for (const key of people.keys()) lists[placed[key] ?? "match"].push(key)
-  for (const [key, c] of byCard) lists[placed[key] ?? candidateStep(c)].push(key)
+  for (const [key, c] of byCard) lists[candidateStep(shown(key, c))].push(key)
 
   async function put(card: string, to: ColumnKey) {
     const share = byCard.get(card)
     const person = people.get(card)
-    if (to === "match" || (!share && !person)) return
+    if (to === "match" || card in placed || (!share && !person)) return
     setPlaced((p) => ({ ...p, [card]: to }))
     if (share) await shares.move(share, to)
     else if (person) {
@@ -128,7 +131,8 @@ export function HiringBoard({
 
   const details = candidates.find((c) => c.id === detailsId)
   const card = (key: string) => {
-    const share = byCard.get(key)
+    const saved = byCard.get(key)
+    const share = saved && shown(key, saved)
     const person = people.get(key)
     if (!share && !person) return null
     const waiting = key in placed
@@ -172,7 +176,8 @@ export function HiringBoard({
       lists={lists}
       columnNames={NAMES}
       cardNames={Object.fromEntries([...byCard, ...people].map(([k, x]) => [k, "candidateName" in x ? x.candidateName : x.name]))}
-      accepts={(key, to) => to !== "match" && (key.startsWith("s:") || (to === "shared" && isOpen))}
+      // Like the buttons on it, a card waits for its save: a second move meanwhile was dropped, and the card jumped back.
+      accepts={(key, to) => to !== "match" && !(key in placed) && !shares.busy.has(key.slice(2)) && (key.startsWith("s:") || (to === "shared" && isOpen))}
       readOnly={!canEdit}
       onListsChange={(_, { key, to }) => void put(key, to as ColumnKey)}
       className="grid gap-3"

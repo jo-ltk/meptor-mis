@@ -14,12 +14,14 @@ export function CandidateForm({
   stages,
   today,
   suggestions,
+  defaultOwner,
   defaultSource,
 }: {
   sources: Option[]
   stages: Option[]
   today: string
   suggestions: CandidateSuggestions
+  defaultOwner?: string
   defaultSource?: string
 }) {
   const action = useSubmissionKey(createCandidateAction)
@@ -35,7 +37,14 @@ export function CandidateForm({
         choices={{ sourceId: sources, assignedTo: teamOptions(suggestions.team) }}
         waiting={() => takeOver("candidate")}
       />
-      <CandidateFields sources={sources} stages={stages} today={today} suggestions={suggestions} defaultSource={defaultSource} />
+      <CandidateFields
+        sources={sources}
+        stages={stages}
+        today={today}
+        suggestions={suggestions}
+        defaultOwner={defaultOwner}
+        defaultSource={defaultSource}
+      />
       <DuplicateConfirmField>This is a different candidate — save anyway</DuplicateConfirmField>
       <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:items-center">
         <p className="text-caption text-muted-foreground max-sm:text-center sm:me-auto">

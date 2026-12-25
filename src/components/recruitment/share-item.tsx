@@ -67,7 +67,7 @@ export function ShareItem({
           {[
             sub,
             `CV shared ${formatDate(share.sharedDate)}`,
-            share.interviewDate && `Interview ${formatDate(share.interviewDate)}`,
+            share.interviewDate && step !== "shared" && `Interview ${formatDate(share.interviewDate)}`,
             share.notes,
           ]
             .filter(Boolean)

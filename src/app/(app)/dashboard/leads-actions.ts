@@ -11,7 +11,7 @@ import { PermissionError, requireLeadTypeModule, requirePermission } from "@/lib
 import { audit } from "@/lib/audit"
 import { isISODate, today } from "@/lib/dates"
 import { contactLockKeys, duplicateContactCondition, emailKey, lockContacts, phoneKey, phoneProblem } from "@/lib/contact-keys"
-import { EntryFieldError, fieldsFromZod, optionalEmail } from "@/lib/entry-validation"
+import { EntryFieldError, fieldsFromZod, optionalEmail, positionsProblem } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
 import { getCurrentOrgId } from "@/db/rls"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
@@ -25,6 +25,8 @@ import { closePendingSubmissions, closeVacanciesOfEmployer, reopenVacanciesOfEmp
 import { assigneeFor, NOT_IN_TEAM } from "@/lib/recruitment/team"
 import { inTurn } from "@/lib/in-turn"
 import { industryOf, withIndustry } from "@/lib/recruitment/employer-view"
+import { requireConfirmed } from "@/lib/recruitment/lead-changes"
+import { stageQuestion } from "@/lib/recruitment/lead-view"
 
 /** Milestone dates already recorded on a lead, keyed by the stage date field (candidate / employer: JSON; HR service: columns). */
 function recordedDates(
@@ -65,7 +67,13 @@ export async function getLeadDetail(id: string) {
         () => db.select({ label: s.stageDefinitions.label, category: s.stageDefinitions.category }).from(s.stageDefinitions).where(eq(s.stageDefinitions.id, lead.stageId)),
         () => db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, leadId)),
         () => db
-          .select({ id: s.stageDefinitions.id, label: s.stageDefinitions.label, category: s.stageDefinitions.category })
+          .select({
+            id: s.stageDefinitions.id,
+            label: s.stageDefinitions.label,
+            category: s.stageDefinitions.category,
+            rank: s.stageDefinitions.rank,
+            dateField: s.stageDefinitions.dateField,
+          })
           .from(s.stageDefinitions)
           .where(and(eq(s.stageDefinitions.leadType, lead.leadType), eq(s.stageDefinitions.isActive, true)))
           .orderBy(asc(s.stageDefinitions.sortOrder)),
@@ -160,8 +168,10 @@ const editLeadSchema = z.object({
     .string()
     .trim()
     .max(9)
-    .regex(/^\d*$/, "Positions must be a whole number.")
-    .refine((v) => Number(v) <= 10000, "Positions cannot be more than 10,000. Check for an extra digit."),
+    .superRefine((v, ctx) => {
+      const message = positionsProblem(v)
+      if (message) ctx.addIssue({ code: "custom", message })
+    }),
   paymentModel: z.string().trim().max(100),
   feeDiscussion: z.string().trim().max(1000),
   nonConversionReason: z.string().trim().max(500),
@@ -260,7 +270,12 @@ export async function updateRecruitmentLead(form: FormData) {
           .where(and(eq(s.leadSources.id, p.sourceId), eq(s.leadSources.isActive, true), eq(s.leadSources.organisationId, orgId))),
         () => p.leadType === "hr_service" ? db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, p.id)) : Promise.resolve([]),
         () => db
-          .select({ rank: s.stageDefinitions.rank })
+          .select({
+            id: s.stageDefinitions.id,
+            label: s.stageDefinitions.label,
+            category: s.stageDefinitions.category,
+            rank: s.stageDefinitions.rank,
+          })
           .from(s.stageDefinitions)
           .where(eq(s.stageDefinitions.id, lead.stageId)),
       )
@@ -275,6 +290,8 @@ export async function updateRecruitmentLead(form: FormData) {
       const dateProblem = checkLeadDates(p.leadType, dates, p.enquiryDate, today(), [{ label: "Stage change date", value: p.stageDate }])
       if (dateProblem) throw new BusinessRuleError(dateProblem)
       stage = await stageForMilestones(db, orgId, p.leadType, stage, dates)
+      // After the dates: a joining date moves the record to Joined as well.
+      if (oldStage) requireConfirmed(stageQuestion(p.leadType, lead.name, oldStage, stage), form.get("confirmStage") === "yes")
       if (p.leadType === "hr_service") {
         checkStatus("Consultation status", p.consultationStatus, HR_CONSULTATION_STATUSES, hrBefore?.consultationStatus)
         checkStatus(

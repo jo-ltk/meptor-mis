@@ -10,11 +10,12 @@ import { audit } from "@/lib/audit"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { formatDate, isISODate, today } from "@/lib/dates"
 import { LEAD_TYPES, type LeadType } from "@/lib/domain"
+import { EntryFieldError } from "@/lib/entry-validation"
 import { checkLeadDates } from "@/lib/lead-milestones"
 import { recordIntermediateStages } from "@/lib/lead-milestones-db"
 import { leadPermission } from "@/lib/permissions"
 import { requireLeadTypeModule, requirePermission } from "@/lib/session"
-import { addConversation, isFinished, LEAD_WORDS, NOTES_MAX } from "./lead-view"
+import { addConversation, isFinished, LEAD_WORDS, NOTES_MAX, stageQuestion, type Question } from "./lead-view"
 import { closePendingSubmissions } from "./service"
 
 /** The two quick changes staff make all day, with the same rules for candidates, employers and HR service enquiries. */
@@ -34,6 +35,8 @@ const stageInput = z.object({
   note: note.default(""),
   /** The next follow-up, planned in the same save. Left out: the planned one stays as it is. */
   nextDate: nextDate.optional(),
+  /** The person said yes to stageQuestion. */
+  confirmed: z.boolean().default(false),
 })
 const followUpInput = z.object({
   ...token,
@@ -52,6 +55,13 @@ function parse<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {
 }
 
 type Hr = typeof s.hrServiceLeads.$inferSelect
+
+/** Refuses a change that has to be confirmed first. The forms ask before they send, so this is for an old page or another caller. */
+export function requireConfirmed(question: Question | null, confirmed: boolean) {
+  if (!question || confirmed) return
+  const message = `Not saved yet. ${question.title} ${question.description} Confirm this change to save it.`
+  throw new EntryFieldError(message, { confirmStage: message })
+}
 
 /** The record, locked until the save ends, in the version the person was looking at. */
 async function lockLead(tx: Tx, p: { type: LeadType; id: string; version: string }) {
@@ -144,6 +154,7 @@ export async function saveLeadStage(input: StageInput) {
     if (problem) throw new BusinessRuleError(problem)
 
     const from = stages.find((x) => x.id === lead.stageId)
+    if (from) requireConfirmed(stageQuestion(p.type, lead.name, from, stage), p.confirmed)
     const terminal = isFinished(stage.category)
     const updatedAt = nextVersion(lead.updatedAt)
     const nextFollowUp = terminal ? null : p.nextDate === undefined ? followUp : p.nextDate || null

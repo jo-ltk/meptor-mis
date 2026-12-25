@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { toast } from "sonner"
-import { confirmWithReason } from "@/components/confirm-dialog"
+import { confirmDialog, confirmWithReason } from "@/components/confirm-dialog"
 import { confirmDiscard, SubmitButton, ValidatedForm, type Option } from "@/components/form/form-kit"
 import { LoadingTimeoutNotice } from "@/components/loading-timeout"
 import { RecordDialog } from "@/components/records/record-dialog"
@@ -31,9 +31,9 @@ import { buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatDate } from "@/lib/dates"
 import type { LeadType } from "@/lib/domain"
-import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
+import { highestMilestoneStage, LEAD_DATE_FIELDS, readLeadDates } from "@/lib/lead-milestones"
 import { useRecordsChanged } from "@/lib/query/records-changed"
-import { isFinished, LEAD_WORDS, leadHistory, readNotes, type HistoryItem, type LeadRow, type LeadStage } from "@/lib/recruitment/lead-view"
+import { isFinished, LEAD_WORDS, leadHistory, readNotes, stageQuestion, type HistoryItem, type LeadRow, type LeadStage } from "@/lib/recruitment/lead-view"
 import { originText, stageEventText } from "@/lib/stage-history"
 import { answerOf } from "@/lib/use-action"
 import { useOpen } from "@/lib/use-open"
@@ -50,6 +50,17 @@ const upper = (s: string) => s[0].toUpperCase() + s.slice(1)
 const tel = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`
 
 type Lead = LeadDetail["lead"]
+/** The stage this save ends at, as the server works it out: the chosen one, or a later one that a changed date proves. */
+function editQuestion(type: LeadType, { lead, stages }: LeadDetail, form: FormData) {
+  const from = stages.find((x) => x.id === lead.stageId)
+  const chosen = stages.find((x) => String(x.id) === form.get("stageId"))
+  if (!from || !chosen) return null
+  const typed = Object.entries(readLeadDates(type, (k) => String(form.get(k) ?? "")))
+  const reached = highestMilestoneStage(stages, Object.fromEntries(typed.filter(([k, v]) => lead.dates[k] !== v)))
+  const to = reached && (chosen.rank === null || reached.rank! > chosen.rank) ? reached : chosen
+  return stageQuestion(type, lead.name, from, to)
+}
+
 type Tools<R> = { row: R; editable: boolean; setTab: (tab: string) => void }
 
 /** One record in a popup, whatever its type: details, history, and the full form behind Edit. The rest is what the type adds. */
@@ -272,6 +283,12 @@ export function LeadProfile<R extends LeadRow>({
           errorTitle={`${upper(one)} not saved`}
           className="grid gap-4"
           onDirtyChange={onDirtyChange}
+          beforeSubmit={async (form) => {
+            const question = editQuestion(type, editing.detail, form)
+            if (!question) return true
+            form.set("confirmStage", "yes")
+            return confirmDialog(question)
+          }}
           action={async (form) => {
             const r = await updateRecruitmentLead(form)
             if (!r.ok) {

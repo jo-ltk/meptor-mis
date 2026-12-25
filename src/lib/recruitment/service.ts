@@ -14,6 +14,9 @@ import * as s from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { today, formatDate } from "@/lib/dates"
+import { lockContacts } from "@/lib/contact-keys"
+import { normaliseKey } from "@/lib/domain"
+import { EntryFieldError } from "@/lib/entry-validation"
 import { submissionRecordId } from "@/lib/submission-id"
 import { advanceLeadStage } from "@/lib/lead-milestones-db"
 import {
@@ -25,7 +28,7 @@ import {
   vacancyInputSchema,
   type MatchCandidate,
 } from "./model"
-import { VACANCY_PAGE, type VacancyView } from "./vacancy-view"
+import { isBigMove, reachedStep, VACANCY_PAGE, type CandidateStep, type VacancyView } from "./vacancy-view"
 
 export type Actor = { id: string; email: string }
 
@@ -78,7 +81,32 @@ export async function listVacancies(db: DbOrTx, organisationId: string) {
 const vacancyStatusSchema = z.object({
   id: z.uuid("This vacancy could not be found."),
   status: z.enum(["open", "closed"]),
+  confirmDuplicate: z.boolean().default(false),
 })
+
+/** "Staff Nurses" and "staff nurse" are the same job. */
+const jobKey = (title: string) => normaliseKey(title).replace(/s\b/g, "")
+
+/**
+ * An employer's job is one open vacancy: a second one for the same job counts its positions twice, so it is only saved when confirmed
+ * (`fields.confirmDuplicate`, as for a duplicate candidate). The employer form already creates a vacancy for the job typed there.
+ * The lock makes two saves at the same moment see each other.
+ */
+async function refuseSecondVacancy(db: DbOrTx, organisationId: string, employerLeadId: string, title: string, exceptId?: string, creating = false) {
+  await lockContacts(db, [`vacancy:${organisationId}:${employerLeadId}`])
+  const open = await db
+    .select({ id: s.vacancies.id, title: s.vacancies.title, positions: s.vacancies.positions, openedDate: s.vacancies.openedDate })
+    .from(s.vacancies)
+    .where(
+      and(eq(s.vacancies.organisationId, organisationId), eq(s.vacancies.employerLeadId, employerLeadId), eq(s.vacancies.status, "open")),
+    )
+  // This very form was already saved: the caller answers with that vacancy.
+  if (creating && open.some((v) => v.id === exceptId)) return
+  const same = open.find((v) => v.id !== exceptId && jobKey(v.title) === jobKey(title))
+  if (!same) return
+  const message = `This employer already has an open vacancy “${same.title}” with ${same.positions} position${same.positions === 1 ? "" : "s"}, opened on ${formatDate(same.openedDate)}. With another one the positions count twice. To change the number, edit that vacancy.`
+  throw new EntryFieldError(message, { confirmDuplicate: message })
+}
 
 /** Close (or reopen) one vacancy without opening the full editor. Closing stamps today (never before the opened date). */
 export async function setVacancyStatus(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
@@ -98,6 +126,8 @@ export async function setVacancyStatus(db: DbOrTx, organisationId: string, actor
   // Reopening needs a live employer (an archived employer's vacancies stay closed until it is restored).
   if (p.status === "open") await requireLead(db, organisationId, before.employerLeadId, "employer")
   if (before.status === p.status) return { id: before.id }
+  if (p.status === "open" && !p.confirmDuplicate)
+    await refuseSecondVacancy(db, organisationId, before.employerLeadId, before.title, before.id)
   const day = today()
   const [row] = await db
     .update(s.vacancies)
@@ -264,6 +294,7 @@ export async function reopenVacanciesOfEmployer(
 
 export async function saveVacancy(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
   const p = vacancyInputSchema.parse(input)
+  const { submissionKey, confirmDuplicate } = input as { submissionKey?: string; confirmDuplicate?: unknown }
   await requireLead(db, organisationId, p.employerLeadId, "employer")
   const values = {
     organisationId,
@@ -285,6 +316,11 @@ export async function saveVacancy(db: DbOrTx, organisationId: string, actor: Act
       .from(s.vacancies)
       .where(and(eq(s.vacancies.id, p.id), eq(s.vacancies.organisationId, organisationId)))
     if (!before) throw new BusinessRuleError("This vacancy could not be found.")
+    // Only when this edit makes it a second one: changing something else on it is never held up.
+    const becomes =
+      before.status !== "open" || before.employerLeadId !== p.employerLeadId || jobKey(before.title) !== jobKey(p.title)
+    if (p.status === "open" && becomes && confirmDuplicate !== true)
+      await refuseSecondVacancy(db, organisationId, p.employerLeadId, p.title, p.id)
     const [row] = await db
       .update(s.vacancies)
       .set(values)
@@ -306,7 +342,9 @@ export async function saveVacancy(db: DbOrTx, organisationId: string, actor: Act
     return row
   }
   // The same form sent again (double click, slow server) returns the vacancy it already created.
-  const submissionId = submissionRecordId(organisationId, actor.id, (input as { submissionKey?: string }).submissionKey)
+  const submissionId = submissionRecordId(organisationId, actor.id, submissionKey)
+  if (p.status === "open" && confirmDuplicate !== true)
+    await refuseSecondVacancy(db, organisationId, p.employerLeadId, p.title, submissionId ?? undefined, true)
   const [row] = await db
     .insert(s.vacancies)
     .values({ ...values, ...(submissionId ? { id: submissionId } : {}), createdBy: actor.id })
@@ -397,8 +435,49 @@ export async function closePendingSubmissions(
     )
 }
 
+/** The candidate stage each step of a shared CV stands for. */
+const STAGE_OF = { shared: "cv_shared", interview: "interview", selected: "selected", joined: "joined" } as const
+const STEP_ORDER: readonly CandidateStep[] = ["shared", "interview", "selected", "joined"]
+
+/**
+ * A shared CV that was moved back takes the candidate's own stage back with it, or the record kept saying Joined while the board said
+ * Interview. Only when that stage came from this step, and never below what another shared CV reached. The history stays, as it does
+ * for a stage changed back by hand.
+ */
+async function takeStageBack(db: DbOrTx, organisationId: string, candidateLeadId: string, from: keyof typeof STAGE_OF) {
+  const shares = await db
+    .select({ interviewStage: s.candidateSubmissions.interviewStage, outcome: s.candidateSubmissions.outcome })
+    .from(s.candidateSubmissions)
+    .where(and(eq(s.candidateSubmissions.organisationId, organisationId), eq(s.candidateSubmissions.candidateLeadId, candidateLeadId)))
+  const furthest = Math.max(...shares.map((x) => STEP_ORDER.indexOf(reachedStep(x))))
+  if (furthest >= STEP_ORDER.indexOf(from)) return
+  const stages = await db
+    .select({ id: s.stageDefinitions.id, key: s.stageDefinitions.key, isActive: s.stageDefinitions.isActive })
+    .from(s.stageDefinitions)
+    .where(and(eq(s.stageDefinitions.organisationId, organisationId), eq(s.stageDefinitions.leadType, "candidate")))
+  const was = stages.find((x) => x.key === STAGE_OF[from])
+  const now = stages.find((x) => x.isActive && x.key === STAGE_OF[STEP_ORDER[furthest] as keyof typeof STAGE_OF])
+  if (!was || !now) return
+  const [moved] = await db
+    .update(s.leads)
+    .set({ stageId: now.id, updatedAt: new Date() })
+    .where(and(eq(s.leads.id, candidateLeadId), eq(s.leads.organisationId, organisationId), eq(s.leads.stageId, was.id)))
+    .returning({ id: s.leads.id })
+  if (moved)
+    await db
+      .insert(s.leadStageEvents)
+      .values({ organisationId, leadId: candidateLeadId, stageId: now.id, eventSource: "confirmed", eventDate: today() })
+      .onConflictDoNothing()
+}
+
+const CONFIRM_MOVE = "Not saved yet. Moving a candidate straight to Joined, or out of Joined, has to be confirmed first."
+function requireConfirmedMove(from: Parameters<typeof isBigMove>[0], to: Parameters<typeof isBigMove>[1], confirmed: boolean) {
+  if (!confirmed && isBigMove(from, to)) throw new EntryFieldError(CONFIRM_MOVE, { confirmStage: CONFIRM_MOVE })
+}
+
 export async function createSubmission(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
   const p = submissionInputSchema.parse(input)
+  requireConfirmedMove({ interviewStage: "cv_shared", outcome: "pending" }, p, p.confirmed)
   await requireLead(db, organisationId, p.candidateLeadId, "candidate")
   let employerLeadId = p.employerLeadId || null
   let vacancyId: string | null = null
@@ -498,7 +577,9 @@ export async function updateSubmission(db: DbOrTx, organisationId: string, actor
     .select()
     .from(s.candidateSubmissions)
     .where(and(eq(s.candidateSubmissions.id, p.id), eq(s.candidateSubmissions.organisationId, organisationId)))
+    .for("update")
   if (!before) throw new BusinessRuleError("This CV submission could not be found.")
+  requireConfirmedMove(before, p, p.confirmed)
   if (p.interviewDate && p.interviewDate < before.sharedDate)
     throw new BusinessRuleError("The interview date cannot be before the CV was shared.")
   const [row] = await db
@@ -514,18 +595,13 @@ export async function updateSubmission(db: DbOrTx, organisationId: string, actor
     .where(and(eq(s.candidateSubmissions.id, p.id), eq(s.candidateSubmissions.organisationId, organisationId)))
     .returning()
   if (!row) throw new BusinessRuleError("The record could not be saved.")
-  // Interview/selection/joining recorded here move the candidate stage too (forward only).
-  const stageKey =
-    row.outcome === "joined"
-      ? "joined"
-      : row.outcome === "selected"
-        ? "selected"
-        : row.interviewStage === "cv_shared"
-          ? "cv_shared"
-          : "interview"
+  // The candidate's stage follows the same step the board, the chip and the button show, forward and back.
+  const [was, now] = [reachedStep(before), reachedStep(row)]
+  const stageKey = STAGE_OF[now]
   // The interview date belongs to the interview only: "selected" and "joined" happen on the day they are recorded.
   const stageDate = stageKey === "interview" ? (row.interviewDate ?? today()) : today()
-  await advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", stageKey, stageDate)
+  if (STEP_ORDER.indexOf(now) < STEP_ORDER.indexOf(was)) await takeStageBack(db, organisationId, row.candidateLeadId, was)
+  else await advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", stageKey, stageDate)
   // A rejected/withdrawn (or joined/selected) candidate with no other live share has nothing to
   // follow up: the next follow-up date used to stay on the record and in due lists.
   if (["rejected", "withdrawn", "joined", "selected"].includes(row.outcome)) {

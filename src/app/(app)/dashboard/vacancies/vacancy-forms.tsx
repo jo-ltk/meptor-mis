@@ -14,6 +14,7 @@ import { controlClass, textareaClass } from "@/components/ui/control"
 import { formatDate, today } from "@/lib/dates"
 import { readVacancyText } from "@/lib/drop-to-fill/readers"
 import { useRecordsChanged } from "@/lib/query/records-changed"
+import { VACANCY_TITLE_LABEL } from "@/lib/recruitment/vacancy-view"
 import { useAction } from "@/lib/use-action"
 import { deleteVacancyAction, findEmployersAction, saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
 
@@ -35,6 +36,9 @@ export const employerOption = (x: EmployerChoice) => {
   return { value: x.id, label: more ? `${x.name} (${more})` : x.name }
 }
 
+const saveAnyway = (description: string, confirmLabel: string) =>
+  confirmDialog({ title: "This job is already open", description, confirmLabel })
+
 type StatusProps = { id: string; status: string; title: string; onDone?: (status: "open" | "closed") => void }
 
 /**
@@ -47,15 +51,20 @@ export function useVacancyStatus({ id, status, onDone }: Omit<StatusProps, "titl
   const recordsChanged = useRecordsChanged()
   // The status saved on this screen, so the button changes with the badge and cannot send the same change twice.
   const next = (live?.list.find((v) => v.id === id)?.status ?? status) === "open" ? "closed" : "open"
-  const change = () =>
-    run(async () => {
-      const r = await setVacancyStatusAction({ id, status: next })
+  const change = async (confirmDuplicate = false): Promise<void> => {
+    // Asked after `run`: the time spent reading the question does not count as waiting for the server.
+    const second: { text?: string } = {}
+    await run(async () => {
+      const r = await setVacancyStatusAction({ id, status: next, confirmDuplicate })
+      if (!r.ok && r.fields?.confirmDuplicate) return void (second.text = r.fields.confirmDuplicate)
       if (!r.ok) return void toast.error(r.error, { id: `vacancy-status-${id}` })
       toast.success(next === "closed" ? "Vacancy closed." : "Vacancy reopened.", { id: `vacancy-status-${id}` })
       live?.statusChanged(id, next, today())
       onDone?.(next)
       recordsChanged()
     })
+    if (second.text && (await saveAnyway(second.text, "Reopen anyway"))) await change(true)
+  }
   return { pending, next, change }
 }
 
@@ -202,6 +211,33 @@ export function VacancyForm({
     }))
   }
   const positionsNote = positionsWarning(v.positions)
+  async function save(confirmDuplicate = false): Promise<void> {
+    const second: { text?: string } = {}
+    await run(async () => {
+      const sent = v.status === "closed" && !v.closedDate ? { ...v, closedDate: today() } : v
+      const r = await saveVacancyAction({ ...sent, confirmDuplicate, submissionKey: (submissionKey.current ??= crypto.randomUUID()) })
+      if (!r.ok && r.fields?.confirmDuplicate) return void (second.text = r.fields.confirmDuplicate)
+      if (!r.ok) return void toast.error(r.error, { id: "vacancy-validation" })
+      toast.dismiss("vacancy-validation")
+      submissionKey.current = undefined // the next vacancy typed here is a new one
+      toast.success(v.id ? "Vacancy updated." : "Vacancy created.")
+      if (!v.id) {
+        setV({ ...initial, title: "", requirements: "", location: "" })
+        setMarks({})
+        setSaves((n) => n + 1)
+      }
+      const vacancy = {
+        ...sent,
+        id: r.data.id,
+        employerName: employers.find((x) => x.id === v.employerLeadId)?.name ?? currentEmployerName ?? "",
+      }
+      // Listed and counted now; relying on the action's own response left the header at 0 and the list empty until a reload.
+      live?.saved(vacancy)
+      recordsChanged()
+      onSaved?.(vacancy)
+    })
+    if (second.text && (await saveAnyway(second.text, v.id ? "Save anyway" : "Add anyway"))) await save(true)
+  }
   return (
     <form
       className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]"
@@ -211,28 +247,7 @@ export function VacancyForm({
       }}
       onSubmit={(e) => {
         e.preventDefault()
-        run(async () => {
-          const sent = v.status === "closed" && !v.closedDate ? { ...v, closedDate: today() } : v
-          const r = await saveVacancyAction({ ...sent, submissionKey: (submissionKey.current ??= crypto.randomUUID()) })
-          if (!r.ok) return void toast.error(r.error, { id: "vacancy-validation" })
-          toast.dismiss("vacancy-validation")
-          submissionKey.current = undefined // the next vacancy typed here is a new one
-          toast.success(v.id ? "Vacancy updated." : "Vacancy created.")
-          if (!v.id) {
-            setV({ ...initial, title: "", requirements: "", location: "" })
-            setMarks({})
-            setSaves((n) => n + 1)
-          }
-          const vacancy = {
-            ...sent,
-            id: r.data.id,
-            employerName: employers.find((x) => x.id === v.employerLeadId)?.name ?? currentEmployerName ?? "",
-          }
-          // Listed and counted now; relying on the action's own response left the header at 0 and the list empty until a reload.
-          live?.saved(vacancy)
-          recordsChanged()
-          onSaved?.(vacancy)
-        })
+        void save()
       }}
     >
       {!v.id && (
@@ -289,9 +304,9 @@ export function VacancyForm({
         </div>
       )}
       <label data-filled={mark("title", v.title)} className={LABEL}>
-        <Name mark={mark("title", v.title)}>Job title</Name>
+        <Name mark={mark("title", v.title)}>{VACANCY_TITLE_LABEL}</Name>
         <input
-          aria-label="Vacancy title"
+          aria-label={VACANCY_TITLE_LABEL}
           className={controlClass}
           value={v.title}
           autoCorrect="off"

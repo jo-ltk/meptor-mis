@@ -79,6 +79,30 @@ export function leadQuery<V extends string>(
 
 export const isFinished = (category: string | undefined) => category === "won" || category === "lost"
 
+/** Shown in the confirmation popup (confirm-dialog.tsx). */
+export type Question = { title: string; description: string; confirmLabel: string }
+type StageStep = Pick<LeadStage, "id" | "label" | "category" | "rank">
+
+/**
+ * What to ask before a candidate moves straight to Joined past other stages, or out of Joined again: both are easily a slip, and both
+ * change the reports. Null = nothing to ask. The forms ask it, and the server refuses such a change that was not confirmed.
+ */
+export function stageQuestion(type: LeadType, name: string, from: StageStep, to: StageStep): Question | null {
+  if (type !== "candidate" || from.id === to.id) return null
+  if (from.category === "won")
+    return {
+      title: `Move ${name} out of ${from.label}?`,
+      description: `They are at “${from.label}” now and will go back to “${to.label}”.`,
+      confirmLabel: `Move to ${to.label}`,
+    }
+  if (to.category !== "won" || (from.rank !== null && to.rank !== null && to.rank - from.rank <= 1)) return null
+  return {
+    title: `Move ${name} straight to ${to.label}?`,
+    description: `They are at “${from.label}” now. The stages in between are skipped, and they count as ${to.label.toLowerCase()} in the reports.`,
+    confirmLabel: `Yes, ${to.label.toLowerCase()}`,
+  }
+}
+
 // ───────────────────────────────────────────── Conversations, kept as dated lines in the record's notes
 
 export type Conversation = { date: string; by: string; text: string }

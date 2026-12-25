@@ -7,6 +7,7 @@ import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
 import { readAdsReport } from "@/lib/ads/report"
 import { reportRows } from "@/lib/ads/report-file"
+import { SPEND_ABOVE_ZERO } from "@/lib/ads/spend-changes"
 import { runAction, runCreateAction, runLongAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { BusinessRuleError } from "@/lib/business-development/rules"
@@ -24,7 +25,7 @@ const month = z.object({
   periodStart: z.string().refine(isISODate, "Choose the month."),
   amount: z.coerce
     .number()
-    .min(0, "Spend cannot be negative.")
+    .positive(SPEND_ABOVE_ZERO)
     .max(1e12, "That amount is too large.")
     .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, MONEY_DECIMALS_MESSAGE),
 })

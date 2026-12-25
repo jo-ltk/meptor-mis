@@ -112,6 +112,7 @@ describe("vacancies and CV submissions", () => {
       interviewStage: "final_round",
       outcome: "joined",
       interviewDate: "2026-12-08",
+      confirmed: true,
     })
     expect(joined.outcome).toBe("joined")
 
@@ -154,7 +155,7 @@ describe("vacancies and CV submissions", () => {
     const share = await createSubmission(db, TEST_ORG_ID, actor, { candidateLeadId: id, vacancyId, sharedDate: "2026-12-03" })
     const interview = { id: share.id, interviewStage: "interview_scheduled", interviewDate: "2026-12-08" }
     await updateSubmission(db, TEST_ORG_ID, actor, { ...interview, outcome: "pending" })
-    await updateSubmission(db, TEST_ORG_ID, actor, { ...interview, outcome: "joined" })
+    await updateSubmission(db, TEST_ORG_ID, actor, { ...interview, outcome: "joined", confirmed: true })
     const { lead } = await candidateRecruitment(db, TEST_ORG_ID, id)
     expect(lead).toMatchObject({
       stage: "Joined",

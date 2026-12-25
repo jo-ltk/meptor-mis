@@ -16,6 +16,7 @@ import { isTransientDbError } from "@/lib/db-retry"
 import { requireCurrentOrgId } from "@/db/rls"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { candidateSuggestions } from "@/lib/recruitment/candidate-list"
+import { defaultAssignee } from "@/lib/recruitment/team"
 import type { CandidateSuggestions } from "../candidate-fields"
 import { CandidateForm } from "./candidate-form"
 
@@ -78,7 +79,7 @@ async function NewCandidateForm({ searchParams }: { searchParams: Query }) {
   // against the small session pool crashed this page ("Something went wrong") under burst load.
   // Transient failures retry inside the session/org-context layer; if the pool is still full after
   // that, degrade to a friendly reload card instead of the crash boundary.
-  let stageRows, sourceRows, suggestions
+  let stageRows, sourceRows, suggestions, defaultOwner
   try {
     const user = await requirePage("leads:edit")
     await requireModulePage("recruitment")
@@ -98,6 +99,7 @@ async function NewCandidateForm({ searchParams }: { searchParams: Query }) {
       })
       return [stages, sources, suggestions satisfies CandidateSuggestions] as const
     })
+    defaultOwner = defaultAssignee(suggestions.team, user.name)
   } catch (error) {
     if (!isTransientDbError(error)) throw error
     return (
@@ -123,6 +125,7 @@ async function NewCandidateForm({ searchParams }: { searchParams: Query }) {
       stages={stages}
       today={today("Asia/Kolkata")}
       suggestions={suggestions}
+      defaultOwner={defaultOwner}
       // Opened from an Ads page: the source is already known.
       defaultSource={platform && String(active.find((x) => x.platform === platform)?.id ?? "")}
     />

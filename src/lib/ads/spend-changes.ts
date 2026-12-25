@@ -31,6 +31,13 @@ export function applySpendChanges(rows: readonly SpendEntry[], changes: SpendCha
   return [...kept, ...changed].sort((a, b) => b.periodStart.localeCompare(a.periodStart))
 }
 
+export const SPEND_ABOVE_ZERO = "Enter an amount above 0."
+/** Said under the amount while it is typed; what is not an amount at all is said on save. */
+export function spendProblem(text: string): string | null {
+  const money = parseMoney(text)
+  return money.ok && money.amount <= 0 ? SPEND_ABOVE_ZERO : null
+}
+
 type SaveResult = { ok: true } | { ok: false; error: string }
 
 /**
@@ -50,7 +57,7 @@ export async function submitSpend(
   if (!/^\d{4}-\d{2}$/.test(form.month)) return (ui.invalid("Choose the month."), false)
   const money = parseMoney(form.amount)
   if (!money.ok) return (ui.invalid(money.error), false)
-  if (money.amount < 0) return (ui.invalid("Spend cannot be negative."), false)
+  if (money.amount <= 0) return (ui.invalid(SPEND_ABOVE_ZERO), false)
   const notes = form.notes.trim()
   const result = await ui
     .save({ periodStart: `${form.month}-01`, amount: money.amount, notes })

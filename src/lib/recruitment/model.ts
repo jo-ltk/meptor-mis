@@ -21,7 +21,7 @@ export const vacancyInputSchema = z
   .object({
     id: z.uuid().optional(),
     employerLeadId: z.uuid("Choose the employer."),
-    title: z.string().trim().min(1, "Enter the vacancy title / role.").max(180),
+    title: z.string().trim().min(1, "Enter the job title.").max(180),
     positions: z.coerce.number().int("Positions must be a whole number.").min(1, "At least 1 position.").max(10000),
     location: optionalText(180),
     status: z.enum(VACANCY_STATUSES).default("open"),
@@ -49,6 +49,7 @@ export const submissionInputSchema = z
     interviewDate: optionalDate,
     outcome: z.enum(SUBMISSION_OUTCOMES).default("pending"),
     notes: optionalText(2000),
+    confirmed: z.boolean().default(false),
   })
   .refine((v) => Boolean(v.employerLeadId || v.vacancyId), { message: "Choose the employer or the vacancy the CV was shared for." })
   .refine((v) => !v.interviewDate || v.interviewDate >= v.sharedDate, { message: "The interview date cannot be before the CV was shared." })
@@ -60,6 +61,8 @@ export const submissionUpdateSchema = z.object({
   interviewDate: optionalDate,
   outcome: z.enum(SUBMISSION_OUTCOMES),
   notes: optionalText(2000),
+  /** The person said yes to joinedQuestion. */
+  confirmed: z.boolean().default(false),
 })
 export type SubmissionUpdateInput = z.input<typeof submissionUpdateSchema>
 
