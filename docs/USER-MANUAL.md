@@ -208,9 +208,34 @@ import and export.
 
 ### Other HR services
 
-This page shows totals, charts and a list for the chosen period: employer, service type, consultation,
-commercial discussion, proposal, agreement, follow-up and conversion. Select **Add HR service** to enter
-a record by hand, or a name in the list to see its details and history.
+The page lists every company that asked for payroll, compliance or other HR help. It works like the
+candidate and employer pages, and each row has one button with the next step.
+
+- **Do the next step:** select the button in the row, for example **Contact them** or **Send the
+  proposal**. Check the follow-up date, write what was said if you want, and save. The stage, its date,
+  the note and the follow-up are saved together.
+- **It went another way:** select the stage in the list, or **Choose another stage** in the popup.
+- **Find an enquiry:** type a company, contact, phone number or service. Use **Follow-up due**, **Active**,
+  **Converted** and **Closed**, or filter by stage and person.
+- **See everything:** select the company. **History** has the conversations and stage changes. **Edit**
+  changes the details. An administrator can archive from the **...** menu there.
+
+**Add enquiry:** paste the WhatsApp message, e-mail or ad form and the fields fill in. Check them, choose the
+lead source and save. What you typed yourself is never replaced. You can also type everything by hand.
+
+**More -> Statistics** has the totals, charts and stage table for a period. **More** also has the Excel
+import and export.
+
+### Meta Ads and Google Ads
+
+Both pages work the same way. At the top is what you spent and what came back in the chosen period. Below it
+is the list of enquiries from those ads, under **Candidates**, **Employers** and **HR Services**.
+
+- **Enter the spend by report:** download the report by month from the ads account (Excel or CSV) and drop it
+  on the page. Every month is shown next to what is there now. Nothing is saved until you confirm.
+- **Enter it by hand:** select the month, type the amount and press Enter. Use **Another month** for an older
+  one. Select a month again to change or delete it.
+- **Money back** counts only payments that are linked to an enquiry from those ads.
 
 ### Vacancies and CV sharing
 
