@@ -6,8 +6,8 @@
  * Colours come only from --chart-1 … --chart-5 with FIXED meanings (see components/dashboard/chart-colors):
  * Google/Income 1 · Meta/comparison 2 · Target 3 (gold) · other/neutral 4 · emphasis 5.
  *
- * The card, legend and empty state render with the page; the plot itself (Recharts, ./chart-plots) is downloaded as soon as a
- * chart mounts and drawn when the card nears the viewport, with the chart skeleton at the plot's exact size until then.
+ * The card, legend and empty state render with the page; the plot itself (Recharts, ./chart-plots) is downloaded and
+ * drawn when the card nears the viewport (never inside a closed section), with the chart skeleton at the plot's exact size until then.
  */
 import * as React from "react"
 import { ChartCard } from "@/components/dashboard/chart-card"
@@ -71,9 +71,8 @@ class PlotBoundary extends React.Component<
 }
 
 /**
- * The plot of one chart card. The data is already on the page (server-rendered), so only the Recharts code is fetched: it
- * starts downloading as soon as a chart mounts (not when it scrolls into view), the plot draws once the card is near the
- * viewport and the code is there, and no Suspense boundary is involved, so nothing can keep it on "Loading chart…".
+ * The plot of one chart card. The data is already on the page (server-rendered), so only the Recharts code is fetched, once
+ * the card is near the viewport. No Suspense boundary is involved, so nothing can keep it on "Loading chart…".
  * A slow or failed download shows a message with Retry.
  */
 function Plot({ className, style, ...plot }: PlotProps) {
@@ -84,7 +83,7 @@ function Plot({ className, style, ...plot }: PlotProps) {
   const [attempt, setAttempt] = React.useState(0)
 
   React.useEffect(() => {
-    if (mod) return
+    if (mod || !near) return
     let live = true
     const slow = window.setTimeout(() => {
       if (live) setProblem((p) => p ?? "slow")
@@ -103,7 +102,7 @@ function Plot({ className, style, ...plot }: PlotProps) {
       live = false
       window.clearTimeout(slow)
     }
-  }, [mod, attempt])
+  }, [mod, near, attempt])
 
   React.useEffect(() => {
     const el = ref.current
