@@ -84,8 +84,7 @@ export function GoogleConnection({ accountId, twoFactorEnabled }: { accountId: s
         {twoFactorEnabled && (
           <Alert>
             <AlertDescription>
-              Your account uses an authenticator app, so sign-in stays email + password + code. Google sign-in is not used for accounts with
-              multi-factor authentication.
+              You use two-step sign-in, so you sign in with your email, password and a code. Google is not used.
             </AlertDescription>
           </Alert>
         )}

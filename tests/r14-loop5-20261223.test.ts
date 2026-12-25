@@ -57,7 +57,7 @@ describe("B5 target dialog select shows a label, truncated with ellipsis", () =>
     expect(income).toContain('"Quarter (financial year)"')
     expect(read("src/components/ui/select.tsx")).toContain("min-w-0 flex-1 truncate")
     // Siblings with raw lowercase values fixed too.
-    expect(read("src/app/(app)/dashboard/admin/organisation/organisation-client.tsx")).toContain("ROLE_LABELS[member.role]")
+    expect(read("src/app/(app)/dashboard/admin/organisation/organisation-client.tsx")).toContain("roleLabel(member.role)")
     expect(read("src/app/(app)/dashboard/imports/column-editor.tsx")).toContain("Day/Month/Year (18/11/2026)")
   })
 })

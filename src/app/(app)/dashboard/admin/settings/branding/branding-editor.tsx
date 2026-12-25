@@ -1,9 +1,11 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { useAction } from "@/lib/use-action"
 import { toast } from "sonner"
 import { ImageIcon, MonitorIcon, MoonIcon, RotateCcwIcon, SunIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { Disclosure } from "@/components/sdk/disclosure"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { AssetRejectedError, ASSET_LIMITS, validateAsset, type AssetKind } from "@/lib/branding/assets"
@@ -60,6 +62,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
   // A refused image is not part of the draft (the earlier one stays), so its message must not block saving the rest.
   const hasErrors = Object.keys(errors).length > 0
   const root = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
   const baseInput = useMemo(() => brandingToInput(base), [base])
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseInput) || !!logo.file || !!favicon.file || logo.remove || favicon.remove
 
@@ -117,6 +120,8 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
 
   function save() {
     if (hasErrors) {
+      // A field to correct may be in the closed part: it must be on screen before it can take the focus.
+      if (Object.keys(errors).some((k) => !k.startsWith("identity."))) flushSync(() => setMore(true))
       const field = root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
       field?.focus({ preventScroll: true })
       field?.scrollIntoView({ block: "center", behavior: "smooth" })
@@ -146,10 +151,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
   return (
     <div ref={root} className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
       <div className="space-y-4">
-        <Section
-          title="Company identity"
-          description="Shown in the sidebar and on the dashboard. Leave the name blank to use your organisation name. Name, contact email and website are shared with Settings > General > Organisation."
-        >
+        <Section title="Your company" description="Your name and logo show in the menu and on the dashboard.">
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
               label="Company name"
@@ -193,7 +195,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
             />
             <AssetField
               kind="favicon"
-              label="Favicon"
+              label="Browser tab icon"
               shown={faviconShown}
               error={assetError.favicon}
               onPick={(f) => pick("favicon", f)}
@@ -204,24 +206,8 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
           </div>
         </Section>
 
-        <Section
-          title="Brand colours"
-          description="Pick a ready-made theme, or fine-tune each colour below. Text colours are chosen automatically so everything stays readable."
-        >
+        <Section title="Brand colours" description="Pick a theme you like.">
           <PresetPicker selectedId={matchPreset(draft.colours)?.id ?? null} onSelect={(p) => setDraft((d) => applyPreset(d, p))} />
-          <div className="grid gap-4 sm:grid-cols-2">
-            {COLOUR_KEYS.map((k: ColourKey) => (
-              <ColourField
-                key={k}
-                label={COLOUR_LABELS[k].label}
-                hint={COLOUR_LABELS[k].hint}
-                value={draft.colours[k]}
-                defaultValue={DEFAULT_COLOURS[k]}
-                onChange={(v) => set("colours", { [k]: v })}
-                error={errors[`colours.${k}`]}
-              />
-            ))}
-          </div>
           {warnings.map((w) => (
             <p key={w} role="status" className="rounded-lg bg-warning-soft px-3 py-2 text-caption text-warning">
               {w}
@@ -229,10 +215,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
           ))}
         </Section>
 
-        <Section
-          title="Theme"
-          description="The default for your team. Anyone can still switch light or dark for themselves from the top bar."
-        >
+        <Section title="Light or dark" description="Everyone can still change it for themselves from the top bar.">
           <Choice
             name="theme-mode"
             legend="Default appearance"
@@ -246,80 +229,111 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
           />
           <Toggle
             label="Use custom brand colours"
-            hint="Turn off to keep the standard Meptor colours without losing your choices. In dark mode, only the primary colour is applied."
+            hint="Turn off to use the standard Meptor colours. Your choices are kept. Dark mode uses only the main colour."
             checked={draft.theme.brandColours}
             onChange={(brandColours) => set("theme", { brandColours })}
           />
         </Section>
 
-        <Section title="Sidebar">
-          <Choice
-            name="sb-state"
-            legend="On sign-in"
-            value={draft.sidebar.defaultState}
-            onChange={(defaultState) => set("sidebar", { defaultState })}
-            options={[
-              { value: "expanded", label: "Expanded" },
-              { value: "collapsed", label: "Collapsed" },
-            ]}
-          />
-          <Choice
-            name="sb-density"
-            legend="Menu density"
-            value={draft.sidebar.density}
-            onChange={(density) => set("sidebar", { density })}
-            options={[
-              { value: "comfortable", label: "Comfortable" },
-              { value: "compact", label: "Compact" },
-            ]}
-          />
-          <Choice
-            name="sb-style"
-            legend="Appearance"
-            value={draft.sidebar.style}
-            onChange={(style) => set("sidebar", { style })}
-            options={[
-              { value: "default", label: "Sidebar colour" },
-              { value: "brand", label: "Brand colour" },
-            ]}
-          />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Toggle label="Show company logo" checked={draft.sidebar.showLogo} onChange={(showLogo) => set("sidebar", { showLogo })} />
-            <Toggle label="Show organisation name" checked={draft.sidebar.showName} onChange={(showName) => set("sidebar", { showName })} />
-          </div>
-        </Section>
+        <Disclosure
+          title="More options"
+          summary="Single colours, menu and dashboard look"
+          open={more}
+          onOpenChange={setMore}
+          className="rounded-2xl"
+        >
+          <Section title="Single colours" description="Text colours are chosen for you, so everything stays easy to read.">
+            <div className="grid gap-4 sm:grid-cols-2">
+              {COLOUR_KEYS.map((k: ColourKey) => (
+                <ColourField
+                  key={k}
+                  label={COLOUR_LABELS[k].label}
+                  hint={COLOUR_LABELS[k].hint}
+                  value={draft.colours[k]}
+                  defaultValue={DEFAULT_COLOURS[k]}
+                  onChange={(v) => set("colours", { [k]: v })}
+                  error={errors[`colours.${k}`]}
+                />
+              ))}
+            </div>
+          </Section>
 
-        <Section title="Dashboard" description="Appearance only. Your charts, figures and reports are not affected.">
-          <TextField
-            label="Welcome message"
-            value={draft.dashboard.welcomeMessage}
-            onChange={(v) => set("dashboard", { welcomeMessage: v })}
-            placeholder="Welcome back"
-            hint="Shown under the dashboard title."
-            error={errors["dashboard.welcomeMessage"]}
-          />
-          <Choice
-            name="dash-density"
-            legend="Density"
-            value={draft.dashboard.density}
-            onChange={(density) => set("dashboard", { density })}
-            options={[
-              { value: "comfortable", label: "Comfortable" },
-              { value: "compact", label: "Compact" },
-            ]}
-          />
-          <Choice
-            name="dash-cards"
-            legend="Card style"
-            value={draft.dashboard.cardStyle}
-            onChange={(cardStyle) => set("dashboard", { cardStyle })}
-            options={[
-              { value: "bordered", label: "Bordered" },
-              { value: "elevated", label: "Elevated" },
-              { value: "flat", label: "Flat" },
-            ]}
-          />
-        </Section>
+          <Section title="Sidebar">
+            <Choice
+              name="sb-state"
+              legend="On sign-in"
+              value={draft.sidebar.defaultState}
+              onChange={(defaultState) => set("sidebar", { defaultState })}
+              options={[
+                { value: "expanded", label: "Expanded" },
+                { value: "collapsed", label: "Collapsed" },
+              ]}
+            />
+            <Choice
+              name="sb-density"
+              legend="Menu density"
+              value={draft.sidebar.density}
+              onChange={(density) => set("sidebar", { density })}
+              options={[
+                { value: "comfortable", label: "Comfortable" },
+                { value: "compact", label: "Compact" },
+              ]}
+            />
+            <Choice
+              name="sb-style"
+              legend="Appearance"
+              value={draft.sidebar.style}
+              onChange={(style) => set("sidebar", { style })}
+              options={[
+                { value: "default", label: "Sidebar colour" },
+                { value: "brand", label: "Brand colour" },
+              ]}
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Toggle label="Show company logo" checked={draft.sidebar.showLogo} onChange={(showLogo) => set("sidebar", { showLogo })} />
+              <Toggle
+                label="Show organisation name"
+                checked={draft.sidebar.showName}
+                onChange={(showName) => set("sidebar", { showName })}
+              />
+            </div>
+          </Section>
+
+          <Section title="Dashboard" description="Appearance only. Your charts, figures and reports are not affected.">
+            <TextField
+              label="Welcome message"
+              value={draft.dashboard.welcomeMessage}
+              onChange={(v) => set("dashboard", { welcomeMessage: v })}
+              placeholder="Welcome back"
+              hint="Shown under the dashboard title."
+              error={errors["dashboard.welcomeMessage"]}
+            />
+            <Choice
+              name="dash-density"
+              legend="Density"
+              value={draft.dashboard.density}
+              onChange={(density) => set("dashboard", { density })}
+              options={[
+                { value: "comfortable", label: "Comfortable" },
+                { value: "compact", label: "Compact" },
+              ]}
+            />
+            <Choice
+              name="dash-cards"
+              legend="Card style"
+              value={draft.dashboard.cardStyle}
+              onChange={(cardStyle) => set("dashboard", { cardStyle })}
+              options={[
+                { value: "bordered", label: "Bordered" },
+                { value: "elevated", label: "Elevated" },
+                { value: "flat", label: "Flat" },
+              ]}
+            />
+          </Section>
+          <Button type="button" variant="ghost" className="justify-self-start" onClick={resetToDefaults} disabled={pending}>
+            <RotateCcwIcon data-icon="inline-start" /> Reset to defaults
+          </Button>
+        </Disclosure>
       </div>
 
       <aside className="space-y-3 xl:sticky xl:top-20" aria-label="Live preview">
@@ -343,10 +357,14 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
           </div>
         </div>
         <BrandingPreview input={previewInput} scheme={scheme} logoUrl={logoShown} displayName={displayName} />
-        <p className="text-caption text-muted-foreground">Nothing changes in the app until you save.</p>
       </aside>
 
-      <div className={cn("z-20 -mx-1 mt-2 mr-14 flex flex-wrap items-center gap-2 rounded-xl border bg-card py-3 pr-4 pl-4 shadow-pop sm:mr-[4.75rem] md:mr-20 xl:col-span-2 print:hidden", (dirty || pending) && "sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:bottom-5")}>
+      <div
+        className={cn(
+          "z-20 -mx-1 mt-2 mr-14 flex flex-wrap items-center gap-2 rounded-xl border bg-card py-3 pr-4 pl-4 shadow-pop sm:mr-[4.75rem] md:mr-20 xl:col-span-2 print:hidden",
+          (dirty || pending) && "sticky bottom-[calc(var(--app-tabs-h)+0.75rem)]",
+        )}
+      >
         <p role="status" className="mr-auto text-body-sm text-muted-foreground">
           {pending
             ? "Saving…"
@@ -356,9 +374,6 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
                 : "You have unsaved changes."
               : "All changes saved."}
         </p>
-        <Button type="button" variant="ghost" onClick={resetToDefaults} disabled={pending}>
-          <RotateCcwIcon data-icon="inline-start" /> Reset to defaults
-        </Button>
         <Button type="button" variant="outline" onClick={discard} disabled={!dirty || pending}>
           Discard
         </Button>

@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 
 export function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <section className="rounded-xl border bg-card p-4 shadow-card md:p-5">
+    <section className="rounded-2xl border bg-card p-4 shadow-card md:p-5">
       <h2 className="text-card-title">{title}</h2>
       {description && <p className="mt-0.5 text-body-sm text-muted-foreground">{description}</p>}
       <div className="mt-4 space-y-4">{children}</div>

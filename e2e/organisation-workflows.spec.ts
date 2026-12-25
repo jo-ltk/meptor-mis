@@ -97,7 +97,7 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
     await dialog.getByLabel("Email address").fill(invitee)
     await dialog.getByRole("button", { name: "Create invitation" }).click()
     await expect(dialog).toBeHidden({ timeout: 30_000 })
-    await expect(page.getByRole("cell", { name: invitee, exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole("list", { name: "Invitations" }).getByText(invitee, { exact: true })).toBeVisible({ timeout: 30_000 })
 
     // 8. Verify invalid invitation token is rejected (404)
     const invalidInviteStatus = await page.evaluate(async () => {

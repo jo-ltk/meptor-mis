@@ -2,12 +2,11 @@ import { Suspense } from "react"
 import Link from "next/link"
 import type { Metadata } from "next"
 import { PageContainer } from "@/components/page-header"
-import { HeroChip, PageHero } from "@/components/page-hero"
+import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
-import { formatLongDate, today as todayFn } from "@/lib/dates"
 import { requirePage } from "@/lib/session"
 import { AuditTable } from "./audit-table"
-import { loadAuditPageData, AUDIT_PAGE_SIZE } from "@/lib/page-data"
+import { loadAuditPageData } from "@/lib/page-data"
 import { auditActionLabel, auditDetailLines, auditEntityLabel, auditNameFromDetails, auditTimestampLabel } from "@/lib/audit-format"
 
 export const metadata: Metadata = { title: "Audit logs" }
@@ -27,18 +26,9 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
   return (
     <PageContainer>
       <PageHero
-        eyebrow={formatLongDate(todayFn(settings.timeZone))}
         title="Audit logs"
-        chips={
-          <>
-            <HeroChip label="Entries shown" value={rows.length.toLocaleString("en-IN")} />
-            <HeroChip label="Entries per page" value={AUDIT_PAGE_SIZE.toLocaleString("en-IN")} />
-          </>
-        }
+        subtitle="Who changed what, and when. Newest first."
       />
-      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        Who imported, exported or changed what, and when. Newest first, a page at a time. Changes show the old value and the new one; hover a record to see its full ID.
-      </p>
       <div className="min-w-0 rounded-xl border bg-card p-5 shadow-card">
         <AuditTable
           data={rows.map((r) => ({

@@ -34,20 +34,14 @@ export default async function AccountSecurityPage() {
   const hasPassword = user.twoFactorEnabled || user.impersonatedBy ? true : await hasPasswordCredential(user.id).catch(() => true)
   return (
     <PageContainer>
-      <PageHero
-        eyebrow="Account"
-        title="Security"
-        subtitle="Manage sign-in methods, authenticator-based multi-factor authentication and recovery codes."
-      />
+      <PageHero title="Account security" subtitle="Keep your account safe." />
       <div className="grid max-w-2xl gap-4">
         {required && (
           <Alert>
-            <AlertTitle>Two-step verification is required for your role</AlertTitle>
+            <AlertTitle>Please set up two-step sign-in</AlertTitle>
             <AlertDescription>
-              Organisation owners and administrators must enable an authenticator app before using the dashboard. Set it up below and save
-              the recovery codes somewhere safe — each one works once if you lose your phone. If you normally sign in with Google, note that
-              afterwards you will sign in with your email, password and authenticator code instead. You can sign out from the account menu
-              at any time and finish this later.
+              Owners and administrators must set this up before they can open the dashboard. If you sign in with Google today, you will use
+              your email, password and a code instead. You can also sign out and finish this later.
             </AlertDescription>
           </Alert>
         )}
@@ -55,10 +49,9 @@ export default async function AccountSecurityPage() {
           <AccountSecurity enabled={user.twoFactorEnabled} required={required} hasPassword={hasPassword} />
         ) : (
           <Alert>
-            <AlertTitle>Two-step verification is turned off</AlertTitle>
+            <AlertTitle>Two-step sign-in is turned off</AlertTitle>
             <AlertDescription>
-              Sign-in does not ask for an authenticator code right now, including for accounts that set one up earlier. Your existing
-              setup is kept and will work again if two-step verification is switched back on.
+              Nobody is asked for a code right now. If you set it up before, it is kept and works again when this is switched back on.
             </AlertDescription>
           </Alert>
         )}

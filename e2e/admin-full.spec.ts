@@ -220,7 +220,7 @@ test("Settings: stages, aliases, sources and lists – add, rename, deactivate, 
 
   // Alias add + delete.
   const alias = `crm-${RUN}`
-  await row2.getByPlaceholder("name in CRM export").fill(alias)
+  await row2.getByPlaceholder("Add another name").fill(alias)
   await row2.getByRole("button", { name: "Add", exact: true }).click()
   await toast(page, "Alternative name added.")
   await expect(row2.getByText(alias)).toBeVisible()

@@ -13,6 +13,8 @@ export function Disclosure({
   summary,
   badges,
   defaultOpen = false,
+  open,
+  onOpenChange,
   lazy = false,
   children,
   className,
@@ -22,6 +24,9 @@ export function Disclosure({
   summary?: React.ReactNode
   badges?: React.ReactNode
   defaultOpen?: boolean
+  /** Set both to open or close it from outside. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   /** Mount the content only once opened (charts): nothing of it is downloaded or drawn before. Leaves it out of find-in-page and print. */
   lazy?: boolean
   children: React.ReactNode
@@ -29,7 +34,7 @@ export function Disclosure({
   id?: string
 }) {
   return (
-    <Collapsible defaultOpen={defaultOpen} id={id} className={cn("group/disclosure rounded-xl border bg-muted/40", className)}>
+    <Collapsible defaultOpen={defaultOpen} open={open} onOpenChange={onOpenChange} id={id} className={cn("group/disclosure rounded-xl border bg-muted/40", className)}>
       <CollapsibleTrigger className="flex w-full items-center gap-3 rounded-xl px-4 py-4 text-left sm:px-5 outline-none transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className="flex flex-wrap items-center gap-2 text-card-title text-foreground">

@@ -10,7 +10,9 @@ import { DataTable, SortHeader } from "@/components/data-table"
 import { StatusBadge } from "@/components/status-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { AppDropdown } from "@/components/ui/app-dropdown"
+import { DialogFooter, DialogHeader } from "@/components/ui/dialog"
+import { RecordDialog } from "@/components/records/record-dialog"
 import {
   Dialog as SdkDialog,
   DialogBackdrop as SdkDialogBackdrop,
@@ -27,7 +29,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { ROLE_DESCRIPTION, ROLE_LABEL, ROLES } from "@/lib/permissions"
 import { isOrgRole, ORG_ROLE_LABEL, ORG_ROLES, type OrgRole } from "@/lib/organisation-invitations"
@@ -89,7 +90,7 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
             <SdkDialogDescription className="text-sm text-muted-foreground">
               {added
                 ? "They can sign in now. Share the email and temporary password with them securely."
-                : "Creates a sign-in and adds the person to your organisation with this role. They can sign in straight away."}
+                : "They can sign in straight away with the password you set here."}
             </SdkDialogDescription>
           </DialogHeader>
           {added ? (
@@ -363,19 +364,14 @@ function Confirm({
   confirmDisabled?: boolean
 }) {
   return (
-    <Dialog
+    <RecordDialog
       open={open}
-      onOpenChange={(o) => {
-        if (!o && !busy) onClose()
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {children}
-        <DialogFooter>
+      onRequestClose={() => !busy && onClose()}
+      size="sm"
+      title={title}
+      description={description}
+      footer={
+        <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
@@ -383,9 +379,11 @@ function Confirm({
             {busy && <Spinner />}
             {confirmLabel}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      }
+    >
+      {children}
+    </RecordDialog>
   )
 }
 
@@ -615,26 +613,16 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
       >
         <Field>
           <FieldLabel>Role</FieldLabel>
-          <Select value={newRole ?? ""} onValueChange={(v) => setNewRole(isOrgRole(v) ? v : null)}>
-            <SelectTrigger className="w-full" aria-label="Role">
-              <SelectValue>
-                {newRole ? `${ORG_ROLE_LABEL[newRole]}${newRole === currentRole ? " (current)" : ""}` : "Choose a role"}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {currentRole && isOrgRole(currentRole) && !assignable.includes(currentRole) && (
-                <SelectItem value={currentRole} disabled>
-                  {ORG_ROLE_LABEL[currentRole]} (current)
-                </SelectItem>
-              )}
-              {assignable.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {ORG_ROLE_LABEL[r]}
-                  {r === currentRole ? " (current)" : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <AppDropdown
+            aria-label="Role"
+            placeholder="Choose a role"
+            value={newRole ?? ""}
+            onChange={(v) => setNewRole(isOrgRole(v) ? v : null)}
+            options={[...new Set([...(currentRole && isOrgRole(currentRole) ? [currentRole] : []), ...assignable])].map((r) => ({
+              value: r,
+              label: `${ORG_ROLE_LABEL[r]}${r === currentRole ? " (current)" : ""}`,
+            }))}
+          />
           <FieldDescription>
             {!newRole
               ? "Pick the role they should have."

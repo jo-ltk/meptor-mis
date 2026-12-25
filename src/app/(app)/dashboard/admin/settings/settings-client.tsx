@@ -5,18 +5,17 @@ import { useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { ArrowDownIcon, ArrowUpIcon, LoaderCircleIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
-import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 import { SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DEFAULT_INVOICE_ISSUER, type AppSettings, type InvoiceIssuer } from "@/lib/config/defaults"
@@ -80,6 +79,19 @@ type Fx = {
   source: string | null
 }
 type Mapping = { id: number; dataType: string; name: string; columns: number; updatedAt: string }
+
+const PLATFORM_OPTIONS = PLATFORMS.map((p) => ({ value: p, label: PLATFORM_LABEL[p] }))
+const PART = "grid min-w-0 gap-4 rounded-xl border border-border bg-card p-4 sm:p-5 *:min-w-0"
+
+/** What a part of the settings opens to. Its title is on the button that opens it. */
+function Part({ note, children }: { note: string; children: React.ReactNode }) {
+  return (
+    <div className={PART}>
+      <p className="text-body-sm text-muted-foreground">{note}</p>
+      {children}
+    </div>
+  )
+}
 
 function useRun() {
   return async (p: Promise<{ ok: boolean; error?: string }>, msg = "Saved.") => {
@@ -185,7 +197,7 @@ function StageRow({ s, aliases, first, last }: { s: Stage; aliases: Alias[]; fir
           {s.dateField ? ` · date column: ${s.dateField}` : ""}
         </div>
       </TableCell>
-      <TableCell data-label="Row label in Weekly / Monthly MIS" className="align-top">
+      <TableCell data-label="Name in reports" className="align-top">
         <Input
           className="min-w-40"
           value={reportLabel}
@@ -195,10 +207,10 @@ function StageRow({ s, aliases, first, last }: { s: Stage; aliases: Alias[]; fir
           disabled={!s.rank}
         />
       </TableCell>
-      <TableCell data-label="Other names in CRM exports" className="space-y-2 align-top">
+      <TableCell data-label="Other names in your files" className="space-y-2 align-top">
         <AliasChips aliases={aliases} onDelete={(id) => run(deleteStageAlias(id), "Alternative name removed.")} />
         <InlineAdd
-          placeholder="name in CRM export"
+          placeholder="Add another name"
           onAdd={(v) => run(addStageAlias({ stageId: s.id, alias: v }), "Alternative name added.")}
         />
       </TableCell>
@@ -241,16 +253,8 @@ function StagesTab({ stages, aliases }: { stages: Stage[]; aliases: Alias[] }) {
   const pipeline = list.filter((s) => s.rank).sort((a, b) => a.rank! - b.rank!)
   const side = list.filter((s) => !s.rank)
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Pipeline stages</CardTitle>
-        <CardDescription>
-          Rename stages, change the order, add stages and record the names your CRM uses. Reports always use the current order, so a stage
-          counts when a lead reaches it or any later stage. Deactivated stages are hidden but history is kept. Unknown stage names in a file
-          are never guessed – they must be mapped here or during an import.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <Part note="Rename a stage, move it, or add one. If your files use another name for a stage, add that name to it.">
+      <div className="space-y-4">
         <Tabs value={type} onValueChange={(v) => setType(v as LeadType)}>
           <TabsList className="w-full justify-start overflow-x-auto [scrollbar-width:none] max-sm:*:shrink-0 sm:w-fit">
             {LEAD_TYPES.map((t) => (
@@ -266,8 +270,8 @@ function StagesTab({ stages, aliases }: { stages: Stage[]; aliases: Alias[] }) {
               <TableRow>
                 <TableHead>Order</TableHead>
                 <TableHead>Stage name</TableHead>
-                <TableHead>Row label in Weekly / Monthly MIS</TableHead>
-                <TableHead>Other names in CRM exports</TableHead>
+                <TableHead>Name in reports</TableHead>
+                <TableHead>Other names in your files</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -284,43 +288,30 @@ function StagesTab({ stages, aliases }: { stages: Stage[]; aliases: Alias[] }) {
             </TableBody>
           </Table>
         </div>
-      </CardContent>
-      <CardFooter className="flex-wrap items-end gap-2">
+      </div>
+      <div className="flex flex-wrap items-end gap-2 border-t border-border pt-4">
         <Field className="w-56">
           <FieldLabel htmlFor="ns">New stage name</FieldLabel>
           <Input id="ns" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} />
         </Field>
         <Field className="w-48">
           <FieldLabel>Type</FieldLabel>
-          <Select value={newCat} onValueChange={(v) => setNewCat(v as StageCategory)}>
-            <SelectTrigger className="w-full">
-              <SelectValue>{STAGE_CATEGORY_LABEL[newCat]}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {(["open", "won", "lost", "on_hold"] as const).map((c) => (
-                <SelectItem key={c} value={c}>
-                  {STAGE_CATEGORY_LABEL[c]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <AppDropdown
+            aria-label="Type"
+            value={newCat}
+            onChange={(v) => setNewCat(v as StageCategory)}
+            options={(["open", "won", "lost", "on_hold"] as const).map((c) => ({ value: c, label: STAGE_CATEGORY_LABEL[c] }))}
+          />
         </Field>
         {(newCat === "open" || newCat === "won") && (
           <Field className="w-56">
             <FieldLabel>Place after</FieldLabel>
-            <Select value={after} onValueChange={(v) => setAfter(v as string)}>
-              <SelectTrigger className="w-full">
-                <SelectValue>{after === "end" ? "At the end" : pipeline.find((p) => String(p.id) === after)?.label}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="end">At the end</SelectItem>
-                {pipeline.map((p) => (
-                  <SelectItem key={p.id} value={String(p.id)}>
-                    {p.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <AppDropdown
+              aria-label="Place after"
+              value={after}
+              onChange={setAfter}
+              options={[{ value: "end", label: "At the end" }, ...pipeline.map((p) => ({ value: String(p.id), label: p.label }))]}
+            />
           </Field>
         )}
         <Button
@@ -338,8 +329,8 @@ function StagesTab({ stages, aliases }: { stages: Stage[]; aliases: Alias[] }) {
           <PlusIcon />
           Add stage
         </Button>
-      </CardFooter>
-    </Card>
+      </div>
+    </Part>
   )
 }
 
@@ -348,21 +339,14 @@ function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] 
   const [name, setName] = useState("")
   const [platform, setPlatform] = useState("other")
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Lead sources</CardTitle>
-        <CardDescription>
-          Each source belongs to Google, Meta or Other for the Google-versus-Meta reports. Add the spellings your CRM uses (e.g. “FB”,
-          “Insta”).
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="overflow-x-auto">
+    <Part note="Say if a source counts as Google, Meta or Other. If your files use another name, such as “FB”, add it.">
+      <div className="overflow-x-auto">
         <Table className={STACK}>
           <TableHeader>
             <TableRow>
               <TableHead>Source</TableHead>
               <TableHead>Reported as</TableHead>
-              <TableHead>Other names in CRM exports</TableHead>
+              <TableHead>Other names in your files</TableHead>
               <TableHead>Active</TableHead>
             </TableRow>
           </TableHeader>
@@ -373,28 +357,20 @@ function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] 
                   {s.name}
                 </TableCell>
                 <TableCell data-label="Reported as">
-                  <Select
+                  <AppDropdown
+                    aria-label={`${s.name} is reported as`}
+                    className="sm:w-32"
                     value={s.platform}
-                    onValueChange={(v) => run(saveSource({ id: s.id, name: s.name, platform: v as string, isActive: s.isActive }))}
-                  >
-                    <SelectTrigger size="sm" className="w-28">
-                      <SelectValue>{PLATFORM_LABEL[s.platform as keyof typeof PLATFORM_LABEL]}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PLATFORMS.map((p) => (
-                        <SelectItem key={p} value={p}>
-                          {PLATFORM_LABEL[p]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    options={PLATFORM_OPTIONS}
+                    onChange={(v) => v !== s.platform && run(saveSource({ id: s.id, name: s.name, platform: v, isActive: s.isActive }))}
+                  />
                 </TableCell>
-                <TableCell data-label="Other names in CRM exports" className="space-y-2">
+                <TableCell data-label="Other names in your files" className="space-y-2">
                   <AliasChips
                     aliases={aliases.filter((a) => a.sourceId === s.id)}
                     onDelete={(id) => run(deleteSourceAlias(id), "Removed.")}
                   />
-                  <InlineAdd placeholder="name in CRM export" onAdd={(v) => run(addSourceAlias({ sourceId: s.id, alias: v }), "Added.")} />
+                  <InlineAdd placeholder="Add another name" onAdd={(v) => run(addSourceAlias({ sourceId: s.id, alias: v }), "Added.")} />
                 </TableCell>
                 <TableCell data-label="Active">
                   <Checkbox
@@ -407,24 +383,13 @@ function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] 
             ))}
           </TableBody>
         </Table>
-      </CardContent>
-      <CardFooter className="flex-wrap items-end gap-2">
+      </div>
+      <div className="flex flex-wrap items-end gap-2 border-t border-border pt-4">
         <Field className="w-56">
           <FieldLabel htmlFor="src-name">New source</FieldLabel>
           <Input id="src-name" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Select value={platform} onValueChange={(v) => setPlatform(v as string)}>
-          <SelectTrigger className="w-28">
-            <SelectValue>{PLATFORM_LABEL[platform as keyof typeof PLATFORM_LABEL]}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {PLATFORMS.map((p) => (
-              <SelectItem key={p} value={p}>
-                {PLATFORM_LABEL[p]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <AppDropdown aria-label="Reported as" className="sm:w-32" value={platform} onChange={setPlatform} options={PLATFORM_OPTIONS} />
         <Button
           disabled={!name.trim()}
           onClick={async () => (await run(saveSource({ id: null, name, platform, isActive: true }), "Source added.")) && setName("")}
@@ -432,8 +397,8 @@ function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] 
           <PlusIcon />
           Add source
         </Button>
-      </CardFooter>
-    </Card>
+      </div>
+    </Part>
   )
 }
 
@@ -442,12 +407,9 @@ function ListsTab({ lookups }: { lookups: Lookup[] }) {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       {LOOKUP_LISTS.map((list) => (
-        <Card key={list}>
-          <CardHeader>
-            <CardTitle>{LOOKUP_LIST_LABEL[list]}</CardTitle>
-            <CardDescription>Values not in the list are still imported but flagged with a warning.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
+        <section key={list} className={PART}>
+          <h3 className="text-card-title">{LOOKUP_LIST_LABEL[list]}</h3>
+          <div className="space-y-2">
             {lookups
               .filter((l) => l.list === list)
               .map((l) => (
@@ -462,11 +424,11 @@ function ListsTab({ lookups }: { lookups: Lookup[] }) {
                   </Label>
                 </div>
               ))}
-          </CardContent>
-          <CardFooter>
+          </div>
+          <div className="border-t border-border pt-4">
             <InlineAdd placeholder="new value" onAdd={(v) => run(addLookup({ list, value: v }), "Added.")} />
-          </CardFooter>
-        </Card>
+          </div>
+        </section>
       ))}
     </div>
   )
@@ -481,15 +443,8 @@ function CurrencyTab({ settings, fx }: { settings: AppSettings; fx: Fx[] }) {
   const [source, setSource] = useState("")
   const [verified, setVerified] = useState(false)
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Exchange rates</CardTitle>
-        <CardDescription>
-          Currencies are never added together automatically. A combined total in {settings.baseCurrency} is shown only when a rate here is
-          ticked as verified, has a source and applies on the report date. No rate is assumed.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <Part note={`Money in different currencies is added up in ${settings.baseCurrency} only with a rate marked as verified.`}>
+      <div className="space-y-4">
         <Table className={STACK}>
           <TableHeader>
             <TableRow>
@@ -536,21 +491,16 @@ function CurrencyTab({ settings, fx }: { settings: AppSettings; fx: Fx[] }) {
             )}
           </TableBody>
         </Table>
-      </CardContent>
+      </div>
       {others.length > 0 && (
-        <CardFooter className="flex-wrap items-end gap-2">
-          <Select value={from} onValueChange={(v) => setFrom(v as string)}>
-            <SelectTrigger className="w-24" aria-label="From currency">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {others.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {c}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex flex-wrap items-end gap-2 border-t border-border pt-4">
+          <AppDropdown
+            aria-label="From currency"
+            className="w-28"
+            value={from}
+            onChange={setFrom}
+            options={others.map((c) => ({ value: c, label: c }))}
+          />
           <Field className="w-28">
             <FieldLabel htmlFor="fx-rate">
               1 {from} = ? {settings.baseCurrency}
@@ -579,9 +529,9 @@ function CurrencyTab({ settings, fx }: { settings: AppSettings; fx: Fx[] }) {
           >
             Add rate
           </Button>
-        </CardFooter>
+        </div>
       )}
-    </Card>
+    </Part>
   )
 }
 
@@ -591,42 +541,26 @@ function ReportingTab({ settings }: { settings: AppSettings }) {
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
   const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Reporting rules</CardTitle>
-        <CardDescription>These settings change how every report and chart is calculated.</CardDescription>
-      </CardHeader>
-      <CardContent>
+    <Part note="These change the numbers in every report and chart.">
+      <div>
         <FieldGroup className="grid gap-4 *:min-w-0 md:grid-cols-2">
           <Field>
             <FieldLabel>Week starts on</FieldLabel>
-            <Select value={String(v.weekStartDay)} onValueChange={(x) => setV({ ...v, weekStartDay: Number(x) })}>
-              <SelectTrigger className="w-full">
-                <SelectValue>{days[v.weekStartDay - 1]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {days.map((d, i) => (
-                  <SelectItem key={d} value={String(i + 1)}>
-                    {d}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <AppDropdown
+              aria-label="Week starts on"
+              value={String(v.weekStartDay)}
+              onChange={(x) => setV({ ...v, weekStartDay: Number(x) })}
+              options={days.map((label, i) => ({ value: String(i + 1), label }))}
+            />
           </Field>
           <Field>
             <FieldLabel>Financial year starts in</FieldLabel>
-            <Select value={String(v.fyStartMonth)} onValueChange={(x) => setV({ ...v, fyStartMonth: Number(x) })}>
-              <SelectTrigger className="w-full">
-                <SelectValue>{months[v.fyStartMonth - 1]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {months.map((d, i) => (
-                  <SelectItem key={d} value={String(i + 1)}>
-                    {d}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <AppDropdown
+              aria-label="Financial year starts in"
+              value={String(v.fyStartMonth)}
+              onChange={(x) => setV({ ...v, fyStartMonth: Number(x) })}
+              options={months.map((label, i) => ({ value: String(i + 1), label }))}
+            />
           </Field>
           <Field>
             <FieldLabel htmlFor="tz">Time zone</FieldLabel>
@@ -642,31 +576,39 @@ function ReportingTab({ settings }: { settings: AppSettings }) {
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="curs">Enabled currencies</FieldLabel>
+            <FieldLabel htmlFor="curs">Currencies you use</FieldLabel>
             <Input id="curs" value={v.currencies} onChange={(e) => setV({ ...v, currencies: e.target.value.toUpperCase() })} />
-            <FieldDescription>Comma-separated ISO codes, e.g. INR, AED, USD, SGD.</FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="mb">Largest upload (MB) / rows per import</FieldLabel>
-            <div className="flex gap-2">
-              <Input id="mb" type="number" value={v.maxUploadMb} onChange={(e) => setV({ ...v, maxUploadMb: Number(e.target.value) })} />
-              <Input
-                type="number"
-                aria-label="Rows per import"
-                value={v.maxImportRows}
-                onChange={(e) => setV({ ...v, maxImportRows: Number(e.target.value) })}
-              />
-            </div>
+            <FieldDescription>Separate them with commas, e.g. INR, AED, USD.</FieldDescription>
           </Field>
           <Field orientation="horizontal" className="md:col-span-2">
             <Checkbox id="onhold" checked={v.overdueIncludesOnHold} onCheckedChange={(x) => setV({ ...v, overdueIncludesOnHold: !!x })} />
             <FieldLabel htmlFor="onhold" className="font-normal">
-              Count On Hold leads in due / overdue follow-ups (they are never counted as open pipeline)
+              Count leads on hold as follow-ups too
             </FieldLabel>
           </Field>
         </FieldGroup>
-      </CardContent>
-      <CardFooter>
+        <details className="mt-4 text-body-sm">
+          <summary className="w-fit cursor-pointer rounded text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Limits for uploaded files
+          </summary>
+          <div className="mt-3 grid gap-4 md:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="mb">Largest file (MB)</FieldLabel>
+              <Input id="mb" type="number" value={v.maxUploadMb} onChange={(e) => setV({ ...v, maxUploadMb: Number(e.target.value) })} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="max-rows">Most rows in one file</FieldLabel>
+              <Input
+                id="max-rows"
+                type="number"
+                value={v.maxImportRows}
+                onChange={(e) => setV({ ...v, maxImportRows: Number(e.target.value) })}
+              />
+            </Field>
+          </div>
+        </details>
+      </div>
+      <div className="border-t border-border pt-4">
         <Button
           onClick={() =>
             run(
@@ -683,22 +625,16 @@ function ReportingTab({ settings }: { settings: AppSettings }) {
         >
           Save reporting rules
         </Button>
-      </CardFooter>
-    </Card>
+      </div>
+    </Part>
   )
 }
 
 function MappingsTab({ mappings }: { mappings: Mapping[] }) {
   const run = useRun()
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Saved column matching</CardTitle>
-        <CardDescription>
-          Created from the import screen. When a file has the same columns, its saved matching is applied automatically.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+    <Part note="Saved while you import. A file with the same columns uses its match again.">
+      <div>
         <Table className={STACK}>
           <TableHeader>
             <TableRow>
@@ -734,8 +670,8 @@ function MappingsTab({ mappings }: { mappings: Mapping[] }) {
             )}
           </TableBody>
         </Table>
-      </CardContent>
-    </Card>
+      </div>
+    </Part>
   )
 }
 
@@ -834,14 +770,8 @@ function InvoiceIssuerTab({ settings }: { settings: AppSettings }) {
   const run = useRun()
   const [v, setV] = useState<InvoiceIssuer>({ ...DEFAULT_INVOICE_ISSUER, ...settings.invoiceIssuer })
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Invoice details</CardTitle>
-        <CardDescription>
-          Printed on Business Development invoice PDFs as the sender and payment information. Empty fields are left off the PDF.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+    <Part note="Printed on every invoice. Empty boxes are left out.">
+      <div>
         <FieldGroup className="grid gap-4 *:min-w-0 md:grid-cols-2">
           <LogoField logo={v.logo} width={v.logoWidth} onChange={(logo, logoWidth) => setV({ ...v, logo, logoWidth })} />
           {ISSUER_FIELDS.map((f) => (
@@ -866,13 +796,13 @@ function InvoiceIssuerTab({ settings }: { settings: AppSettings }) {
             </Field>
           ))}
         </FieldGroup>
-      </CardContent>
-      <CardFooter>
+      </div>
+      <div className="border-t border-border pt-4">
         <Button disabled={!v.name.trim()} onClick={() => run(saveInvoiceIssuer(v), "Invoice details saved.")}>
           Save invoice details
         </Button>
-      </CardFooter>
-    </Card>
+      </div>
+    </Part>
   )
 }
 
@@ -912,15 +842,8 @@ function AiAssistantTab({ aiAssistant }: { aiAssistant: AiAssistantState }) {
     }
   }
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>AI assistant</CardTitle>
-        <CardDescription>
-          Lets signed-in staff chat with the Meptor AI Assistant about your MIS data. It is off until an owner or administrator turns it on
-          here.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <Part note="Your team can ask questions about your data in plain words.">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 max-w-2xl space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -931,28 +854,15 @@ function AiAssistantTab({ aiAssistant }: { aiAssistant: AiAssistantState }) {
               {saving && <span className="text-caption text-muted-foreground">Saving…</span>}
             </div>
             <p className="text-body-sm text-muted-foreground">
-              Privacy: when this is on, staff questions and the small part of your MIS data needed to answer them are sent to OpenRouter free
-              AI models. When it is off, nothing is sent — the built-in help guide and keyword search still work inside Meptor.
+              Privacy: when this is on, staff questions and the small part of your MIS data needed to answer them are sent to OpenRouter
+              free AI models. When it is off, nothing is sent — the built-in help guide and keyword search still work inside Meptor.
             </p>
             {blocked && <p className="text-body-sm text-warning">{blocked}</p>}
           </div>
-          <Switch
-            checked={enabled}
-            disabled={saving}
-            aria-labelledby="ai-assistant-label"
-            aria-busy={saving}
-            onCheckedChange={(next) => void toggle(next)}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-transparent outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${enabled ? "bg-primary" : "bg-muted-foreground/30"}`}
-          >
-            <SwitchThumb
-              className={`pointer-events-none grid size-5 place-items-center rounded-full bg-white shadow transition-transform ${enabled ? "translate-x-[1.35rem]" : "translate-x-0.5"}`}
-            >
-              {saving && <LoaderCircleIcon className="size-3 animate-spin text-muted-foreground" aria-hidden />}
-            </SwitchThumb>
-          </Switch>
+          <Switch checked={enabled} busy={saving} aria-labelledby="ai-assistant-label" onChange={(next) => void toggle(next)} />
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </Part>
   )
 }
 
@@ -1124,16 +1034,8 @@ function OrganisationProfileTab({ profile }: { profile: OrganisationProfileState
     }
   }
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Organisation profile</CardTitle>
-        <CardDescription>
-          Your organisation&apos;s name and contact details. The name appears in the header and organisation switcher. Invoice sender
-          details are set separately under Invoice details.
-          {!canEdit && " Only an owner or administrator can change these."}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+    <Part note={canEdit ? "The name shows at the top of every page." : "Only an owner or administrator can change these."}>
+      <div>
         <FieldGroup className="grid gap-4 *:min-w-0 md:grid-cols-2">
           {PROFILE_FIELDS.map((f) => (
             <Field key={f.key} className={f.wide ? "md:col-span-2" : undefined}>
@@ -1161,33 +1063,23 @@ function OrganisationProfileTab({ profile }: { profile: OrganisationProfileState
           ))}
           <Field>
             <FieldLabel htmlFor="org-businessType">Type of business</FieldLabel>
-            <Select value={v.businessType} disabled={!canEdit} onValueChange={(x) => x && set("businessType", x as CompanyInput["businessType"])}>
-              <SelectTrigger id="org-businessType" className="w-full">
-                <SelectValue>{v.businessType}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {BUSINESS_TYPES.map((b) => (
-                  <SelectItem key={b} value={b}>
-                    {b}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <AppDropdown
+              id="org-businessType"
+              disabled={!canEdit}
+              value={v.businessType}
+              onChange={(x) => set("businessType", x as CompanyInput["businessType"])}
+              options={BUSINESS_TYPES.map((b) => ({ value: b, label: b }))}
+            />
           </Field>
           <Field>
             <FieldLabel htmlFor="org-country">Country</FieldLabel>
-            <Select value={v.country} disabled={!canEdit} onValueChange={(x) => x && set("country", String(x))}>
-              <SelectTrigger id="org-country" className="w-full">
-                <SelectValue>{COUNTRIES.find((c) => c.code === v.country)?.name ?? v.country}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {COUNTRIES.map((c) => (
-                  <SelectItem key={c.code} value={c.code}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <AppDropdown
+              id="org-country"
+              disabled={!canEdit}
+              value={v.country}
+              onChange={(x) => set("country", x)}
+              options={COUNTRIES.map((c) => ({ value: c.code, label: c.name }))}
+            />
           </Field>
           <Field>
             <FieldLabel htmlFor="org-timeZone">Time zone</FieldLabel>
@@ -1212,20 +1104,26 @@ function OrganisationProfileTab({ profile }: { profile: OrganisationProfileState
             {error}
           </p>
         )}
-      </CardContent>
+      </div>
       {canEdit && (
-        <CardFooter className="gap-2">
+        <div className="flex gap-2 border-t border-border pt-4">
           <Button disabled={!dirty || saving} onClick={() => void save()}>
             {saving && <LoaderCircleIcon className="animate-spin" aria-hidden />}
             {saving ? "Saving…" : "Save organisation profile"}
           </Button>
           {dirty && !saving && (
-            <Button variant="ghost" onClick={() => { setV(initial); setError(null) }}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setV(initial)
+                setError(null)
+              }}
+            >
               Discard changes
             </Button>
           )}
-        </CardFooter>
+        </div>
       )}
-    </Card>
+    </Part>
   )
 }

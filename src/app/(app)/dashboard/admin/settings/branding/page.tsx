@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import { PageContainer } from "@/components/page-header"
-import { HeroChip, PageHero } from "@/components/page-hero"
+import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { SettingsNav } from "@/components/settings/settings-nav"
 import { getActiveBranding } from "@/lib/branding/current"
@@ -24,7 +24,7 @@ async function Content() {
   if (!active) return null
   return (
     <PageContainer>
-      <PageHero eyebrow="Settings" title="Branding & appearance" chips={<HeroChip label="Applies to your organisation only" />} />
+      <PageHero title="Branding & appearance" subtitle="Your name, logo and colours. Nothing changes until you save." />
       <SettingsNav current="branding" />
       <BrandingEditor saved={active.branding} organisationName={active.organisationName} />
     </PageContainer>

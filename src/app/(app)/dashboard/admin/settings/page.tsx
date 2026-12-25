@@ -2,9 +2,8 @@ import { Suspense } from "react"
 import type { Metadata } from "next"
 import { desc, eq } from "drizzle-orm"
 import { PageContainer } from "@/components/page-header"
-import { HeroChip, PageHero } from "@/components/page-hero"
+import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
-import { formatLongDate, today as todayFn } from "@/lib/dates"
 import * as s from "@/db/schema"
 import { requirePage } from "@/lib/session"
 import { getConfig, getSettings, inCurrentOrg } from "@/lib/settings"
@@ -46,20 +45,7 @@ async function Content() {
   })
   return (
     <PageContainer>
-      <PageHero
-        eyebrow={formatLongDate(todayFn(settings.timeZone))}
-        title="Settings"
-        chips={
-          <>
-            <HeroChip label="Base currency" value={settings.baseCurrency} />
-            <HeroChip label="Time zone" value={settings.timeZone} />
-            <HeroChip label="Changes are recorded in the audit log" />
-          </>
-        }
-      />
-      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        Pick a group, then open the part you want to change.
-      </p>
+      <PageHero title="Settings" subtitle="Pick a group, then open the part you want to change." />
       <SettingsNav current="general" />
       <SettingsTabs
         profile={profile ? { ...profile, canEdit: canManageAi } : null}

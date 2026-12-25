@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { authClient } from "@/lib/auth-client"
 import { mfaSetupErrorMessage } from "@/lib/mfa-error"
 import { confirmDialog } from "@/components/confirm-dialog"
+import { Disclosure } from "@/components/sdk/disclosure"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -72,7 +73,7 @@ export function AccountSecurity({
       window.location.href = "/dashboard"
       return
     }
-    toast.success("Multi-factor authentication enabled.", {
+    toast.success("Two-step sign-in is on.", {
       description: "You will be asked for a code from your authenticator app when you sign in.",
     })
     router.refresh()
@@ -80,12 +81,12 @@ export function AccountSecurity({
 
   async function rotateCodes() {
     if (!password) {
-      setError("Enter your current password before rotating recovery codes.")
+      setError("Type your current password first.")
       return
     }
     if (
       !(await confirmDialog({
-        title: "Replace every existing recovery code?",
+        title: "Get new recovery codes?",
         description: "Old codes will stop working immediately.",
         confirmLabel: "Replace codes",
         destructive: true,
@@ -97,20 +98,20 @@ export function AccountSecurity({
     const r = await authClient.twoFactor.generateBackupCodes({ password })
     setBusy(false)
     if (r.error) {
-      setError("Could not rotate recovery codes. Check your current password and try again.")
+      setError("You did not get new codes. Check your current password and try again.")
       return
     }
     setCodes(r.data.backupCodes)
     setShowCodes(true)
-    toast.success("Recovery codes rotated.", { description: "Save the new codes now. The old ones no longer work." })
+    toast.success("New recovery codes are ready.", { description: "Save the new codes now. The old ones no longer work." })
   }
 
   async function disable() {
     if (
       !(await confirmDialog({
-        title: "Disable multi-factor authentication?",
+        title: "Turn off two-step sign-in?",
         description: "Sign-in will no longer ask for an authenticator code on this account.",
-        confirmLabel: "Disable MFA",
+        confirmLabel: "Turn off",
         destructive: true,
       }))
     )
@@ -124,12 +125,12 @@ export function AccountSecurity({
     })
     setBusy(false)
     if (!r.ok) {
-      setError("Could not disable MFA. Check your password and try again.")
+      setError("Two-step sign-in was not turned off. Check your password and try again.")
       return
     }
     setCodes([])
     setPending(false)
-    toast.success("Multi-factor authentication disabled.", { description: "Sign-in will no longer ask for an authenticator code." })
+    toast.success("Two-step sign-in is off.", { description: "Sign-in will no longer ask for an authenticator code." })
     router.refresh()
   }
 
@@ -137,9 +138,11 @@ export function AccountSecurity({
     <div className="grid max-w-2xl gap-4">
       <Card>
         <CardHeader>
-          <CardTitle>Authenticator app</CardTitle>
+          <CardTitle>Two-step sign-in</CardTitle>
           <CardDescription>
-            {enabled ? "A second factor is required at sign-in." : "Enable an authenticator app and save your recovery codes."}
+            {enabled
+              ? "It is on. We ask for a code from your phone when you sign in."
+              : "Keep others out: signing in then also needs a code from your phone."}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
@@ -170,7 +173,6 @@ export function AccountSecurity({
               <Button onClick={enable} disabled={busy || !password}>
                 {busy ? "Starting…" : "Set up authenticator"}
               </Button>
-              {!password && <p className="text-xs text-muted-foreground">Enter your current password to start setup.</p>}
               <p className="text-xs text-muted-foreground">
                 Not sure of the password?{" "}
                 <Link href="/login/forgot-password" className="font-medium underline underline-offset-4">
@@ -182,14 +184,13 @@ export function AccountSecurity({
           {pending && (
             <>
               <Alert>
-                <AlertTitle>Save the recovery codes before confirming</AlertTitle>
+                <AlertTitle>Save the recovery codes first</AlertTitle>
                 <AlertDescription>
-                  Scan or enter this authenticator URI in your authenticator app. Store the recovery codes in a password manager. Each
-                  recovery code works once.
+                  If you lose your phone, a recovery code lets you in. Each one works once. Keep them somewhere safe.
                 </AlertDescription>
               </Alert>
               <div className="grid gap-1.5 text-sm">
-                <span className="font-medium">Setup key</span>
+                <span className="font-medium">1. Add this key to your authenticator app</span>
                 <span className="text-xs text-muted-foreground">
                   In Google Authenticator, Microsoft Authenticator or similar, choose “Enter a setup key” and type or paste this key. Choose
                   “Time based”.
@@ -211,13 +212,9 @@ export function AccountSecurity({
                   <code className="mt-1 block break-all rounded border bg-muted p-2">{uri}</code>
                 </details>
               </div>
-              <div className="grid grid-cols-2 gap-2 font-mono text-sm">
-                {codes.map((x) => (
-                  <code key={x} className="rounded bg-muted p-2">
-                    {x}
-                  </code>
-                ))}
-              </div>
+              <p className="text-sm font-medium">2. Save these recovery codes</p>
+              <CodeList codes={codes} />
+              <p className="text-sm font-medium">3. Type the code your app shows now</p>
               <label className="grid gap-2 text-sm">
                 Six-digit code
                 <Input
@@ -229,7 +226,7 @@ export function AccountSecurity({
                 />
               </label>
               <Button onClick={verifySetup} disabled={busy || code.length < 6}>
-                {busy ? "Verifying…" : "Confirm and enable MFA"}
+                {busy ? "Verifying…" : "Turn on two-step sign-in"}
               </Button>
               <Button
                 variant="outline"
@@ -244,16 +241,16 @@ export function AccountSecurity({
             </>
           )}
           {enabled && (
-            <>
+            <Disclosure title="Change or turn off" summary="New recovery codes, or stop using a code">
               <label className="grid gap-2 text-sm">
                 Current password
                 <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               </label>
               <Button variant="outline" onClick={rotateCodes} disabled={busy || !password}>
-                {busy ? "Updating…" : "Rotate recovery codes"}
+                {busy ? "Updating…" : "Get new recovery codes"}
               </Button>
               <Button variant="destructive" onClick={disable} disabled={busy || !password}>
-                {busy ? "Updating…" : "Disable MFA"}
+                {busy ? "Updating…" : "Turn off two-step sign-in"}
               </Button>
               {showCodes && (
                 <>
@@ -261,19 +258,25 @@ export function AccountSecurity({
                     <AlertTitle>Save your new recovery codes</AlertTitle>
                     <AlertDescription>All previous recovery codes are now invalid. Each new code can be used once.</AlertDescription>
                   </Alert>
-                  <div className="grid grid-cols-2 gap-2 font-mono text-sm">
-                    {codes.map((x) => (
-                      <code key={x} className="rounded bg-muted p-2">
-                        {x}
-                      </code>
-                    ))}
-                  </div>
+                  <CodeList codes={codes} />
                 </>
               )}
-            </>
+            </Disclosure>
           )}
         </CardContent>
       </Card>
+    </div>
+  )
+}
+
+function CodeList({ codes }: { codes: string[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 font-mono text-sm">
+      {codes.map((x) => (
+        <code key={x} className="rounded bg-muted p-2 break-all">
+          {x}
+        </code>
+      ))}
     </div>
   )
 }
@@ -305,20 +308,32 @@ export function ChangePassword() {
     const r = await authClient.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: true })
     setBusy(false)
     if (r.error) return setError(r.error.message || "Could not change password. Check current password.")
-    setCurrent(""); setNext(""); setConfirm("")
+    setCurrent("")
+    setNext("")
+    setConfirm("")
     toast.success("Password changed")
   }
+  const fields = [
+    ["Old password", "current-password", current, setCurrent],
+    ["New password (10 characters or more)", "new-password", next, setNext],
+    ["New password again", "new-password", confirm, setConfirm],
+  ] as const
   return (
-    <Card>
-      <CardHeader><CardTitle>Change password</CardTitle>
-      <CardDescription>Enter current password, then your new password. Other sessions are signed out.</CardDescription></CardHeader>
-      <CardContent className="grid gap-3">
-        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-        <Input type="password" autoComplete="current-password" placeholder="Current password" value={current} onChange={(e) => setCurrent(e.target.value)} />
-        <Input type="password" autoComplete="new-password" placeholder="New password (min 10 characters)" value={next} onChange={(e) => setNext(e.target.value)} />
-        <Input type="password" autoComplete="new-password" placeholder="Confirm new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        <Button onClick={submit} disabled={busy || !current || !next || !confirm}>{busy ? "Changing…" : "Change password"}</Button>
-      </CardContent>
-    </Card>
+    <Disclosure title="Change password" summary="Your other devices are signed out" className="bg-card">
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {fields.map(([label, autoComplete, value, set]) => (
+        <label key={label} className="grid gap-2 text-sm">
+          {label}
+          <Input type="password" autoComplete={autoComplete} value={value} onChange={(e) => set(e.target.value)} />
+        </label>
+      ))}
+      <Button onClick={submit} disabled={busy || !current || !next || !confirm}>
+        {busy ? "Changing…" : "Save new password"}
+      </Button>
+    </Disclosure>
   )
 }
