@@ -300,18 +300,53 @@ export class MisEngine {
     return b.filter((l) => (!pred || pred(l)) && (!extra || extra(l)))
   }
 
+  /**
+   * The same rows, in the same order, as `select` with "one of its `dates` is in the range". The dates of a bucket are sorted once per
+   * engine (`what` names them), so a figure only looks at the leads of its own period: a report asks for hundreds of figures.
+   */
+  private selectDated(r: Range, f: LeadFilter, what: string, dates: (l: RLead) => readonly (ISODate | null | undefined)[]): RLead[] {
+    const key = `${what}|${f.type ?? ""}|${f.platform ?? ""}`
+    let index = this.dateIndex.get(key)
+    if (!index) {
+      index = this.bucket(f.type, f.platform)
+        .flatMap((lead, at) => dates(lead).flatMap((date) => (date ? [{ date, at, lead }] : [])))
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+      this.dateIndex.set(key, index)
+    }
+    const firstWhere = (is: (date: ISODate) => boolean) => {
+      let low = 0
+      let high = index.length
+      while (low < high) {
+        const mid = (low + high) >> 1
+        if (is(index[mid].date)) high = mid
+        else low = mid + 1
+      }
+      return low
+    }
+    const pred = f.pred
+    return index
+      .slice(
+        firstWhere((d) => d >= r.from),
+        firstWhere((d) => d > r.to),
+      )
+      .sort((a, b) => a.at - b.at)
+      .filter((x, i, all) => (!i || all[i - 1].at !== x.at) && (!pred || pred(x.lead)))
+      .map((x) => x.lead)
+  }
+  private readonly dateIndex = new Map<string, { date: ISODate; at: number; lead: RLead }[]>()
+
   leadsOf(f: LeadFilter = {}) {
     return this.select(f)
   }
 
   enquiries(r: Range, f: LeadFilter = {}) {
-    return this.select(f, (l) => inRange(l.enquiryDate, r))
+    return this.selectDated(r, f, "enquiry", (l) => [l.enquiryDate])
   }
 
   /** Leads that first reached `stage` (or any later stage) inside the range. */
   reached(r: Range, stage: RStage, f: LeadFilter = {}) {
     if (!stage.rank) return []
-    return this.select({ ...f, type: stage.leadType }, (l) => inRange(this.firstReach.get(l.id)?.get(stage.rank!) ?? null, r))
+    return this.selectDated(r, { ...f, type: stage.leadType }, `reached ${stage.rank}`, (l) => [this.firstReach.get(l.id)?.get(stage.rank!)])
   }
 
   /**
@@ -327,8 +362,8 @@ export class MisEngine {
 
   /** Leads that moved into a stage of one of `categories` during the period (dated events only). */
   entered(r: Range, categories: StageCategory[], f: LeadFilter = {}) {
-    return this.select(f, (l) =>
-      (this.datedEvents.get(l.id) ?? []).some((e) => categories.includes(e.stage.category) && inRange(e.date, r)),
+    return this.selectDated(r, f, `entered ${categories}`, (l) =>
+      (this.datedEvents.get(l.id) ?? []).filter((e) => categories.includes(e.stage.category)).map((e) => e.date),
     )
   }
 
