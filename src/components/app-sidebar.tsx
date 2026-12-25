@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
@@ -9,15 +9,12 @@ import {
   BanknoteIcon,
   MegaphoneIcon,
   TargetIcon,
-  TrendingUpIcon,
   BriefcaseBusinessIcon,
   Building2Icon,
   CalendarDaysIcon,
   ChartColumnIcon,
-  ChevronRightIcon,
   ChevronsUpDownIcon,
   ClipboardCheckIcon,
-  EllipsisIcon,
   FileDownIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
@@ -43,8 +40,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { useTheme } from "next-themes"
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
-import { FOCUS } from "@/components/sdk/styles"
+import { SidebarScroll } from "@/components/sidebar-scroll"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -57,27 +53,23 @@ import {
 } from "@/components/ui/dropdown-menu"
 import {
   Sidebar,
-  SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   SidebarRail,
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
 import { SidebarGlassWidget } from "@/components/sidebar-glass-widget"
 import type { ClientProfile } from "@/lib/client-profile"
-import { navPathFor, pagesForRole, phoneTabs, sidebarRows, type NavBadges, type NavRow } from "@/lib/nav"
+import { navPathFor, pagesForRole } from "@/lib/nav"
 import type { ModuleId, PartId } from "@/lib/modules/registry"
 import { ROLE_LABEL, type Role } from "@/lib/permissions"
-import { cn } from "@/lib/utils"
 
 /** Icon names used in `src/lib/nav.ts` (shared with the top navbar). */
 export const ICONS: Record<string, LucideIcon> = {
@@ -107,10 +99,8 @@ export const ICONS: Record<string, LucideIcon> = {
   banknote: BanknoteIcon,
   megaphone: MegaphoneIcon,
   target: TargetIcon,
-  "trending-up": TrendingUpIcon,
   palette: PaletteIcon,
   blocks: BlocksIcon,
-  ellipsis: EllipsisIcon,
 }
 
 export type SidebarUser = { name: string; email: string; role: Role }
@@ -140,8 +130,7 @@ export function AppSidebar({
           <SidebarTrigger className="hidden text-muted-foreground lg:inline-flex" />
         </div>
       </SidebarHeader>
-      {/* The last lines fade out while there is more to scroll to, so a link is never cut in half above the footer. */}
-      <SidebarContent className="mask-b-from-[calc(100%-1.25rem)] scroll-pb-6 pb-6">{nav}</SidebarContent>
+      <SidebarScroll>{nav}</SidebarScroll>
       {/* A line of its own: without it a page link cut off at the end of the scrolling list ran straight into the organisation switcher. */}
       <SidebarFooter className="border-t border-border/70 pt-2.5">
         <SidebarGlassWidget />
@@ -152,20 +141,24 @@ export function AppSidebar({
   )
 }
 
-export type NavAccess = {
+/** Navigation filtered by role (hiding items is convenience only – pages check permissions on the server). */
+export function SidebarNav({
+  role,
+  profile = "full",
+  canViewOrganisation = false,
+  enabledModules,
+  disabledParts,
+  unavailable,
+  followUpCount = 0,
+}: {
+  role: Role
   profile?: ClientProfile
   canViewOrganisation?: boolean
   enabledModules?: readonly ModuleId[]
   disabledParts?: readonly PartId[]
   unavailable?: readonly string[]
-}
-type NavProps = NavAccess & { role: Role; badges?: NavBadges }
-
-/**
- * The pages this user may open (hiding is convenience only – pages check permissions on the server), which one is current, which one was
- * just clicked, and the props of a link to one. Shared by the sidebar, the phone drawer and the phone tabs.
- */
-function useNav({ role, profile, enabledModules, disabledParts, unavailable, canViewOrganisation }: NavProps) {
+  followUpCount?: number
+}) {
   // Same filtered list as the navbar search and the dashboard "Go to" menu (pagesForRole in src/lib/nav.ts).
   const groups = pagesForRole(role, { profile, enabled: enabledModules, disabledParts, unavailable, canViewOrganisation })
   const routePathname = usePathname()
@@ -175,11 +168,17 @@ function useNav({ role, profile, enabledModules, disabledParts, unavailable, can
   // so the drawer must also close when only the query changes.
   const search = searchParams.toString()
   const rawPathname = search ? `${routePathname}?${search}` : routePathname
+  const { isMobile, setOpenMobile, drawerPathRef } = useSidebar()
   const router = useRouter()
-  // Intent prefetch, one link at a time. Warming every link on page load burst the session pool and made the server
-  // "busy". Links are prefetch={false} (Next 16: never on viewport entry or hover) and only the link the user points at
-  // is warmed: a short hover dwell (sweeping down the list warms nothing), keyboard focus, or touchstart. Each href at
-  // most once per mount, and a new intent cancels the pending one. The click itself still navigates immediately.
+  // Intent prefetch, one link at a time. Full prefetch on all ~29 sidebar links fired a full
+  // server render (session + membership + org bundle + page data) for every link on every page
+  // load; on the session pooler (15 backends/role, pool max 1 per instance) that burst is what
+  // made the server "busy"/slow after a couple of test rounds. Links now prefetch={false} (Next 16:
+  // never on viewport entry or hover) and only the link the user actually points at is warmed:
+  // a short hover dwell (sweeping down the list warms nothing), keyboard focus, or touchstart.
+  // Each href is warmed at most once per mount, and a new intent cancels the previous pending one,
+  // so at most one intent prefetch is ever queued. The click itself still navigates immediately
+  // (pending spinner below); a cold click streams the loading shell as before.
   const warmedHrefs = useRef(new Set<string>())
   const intentTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const warm = (href: string) => {
@@ -187,291 +186,118 @@ function useNav({ role, profile, enabledModules, disabledParts, unavailable, can
     warmedHrefs.current.add(href)
     router.prefetch(href)
   }
+  const warmOnHover = (href: string) => {
+    if (intentTimer.current) clearTimeout(intentTimer.current)
+    intentTimer.current = setTimeout(() => warm(href), 120)
+  }
   const cancelWarm = () => {
     if (intentTimer.current) clearTimeout(intentTimer.current)
     intentTimer.current = null
   }
-  const warmOnHover = (href: string) => {
-    cancelWarm()
-    intentTimer.current = setTimeout(() => warm(href), 120)
-  }
   useEffect(() => cancelWarm, [])
+  // Close the phone drawer once navigation lands, not on the click itself: closing (unmounting the
+  // drawer) in the link's onClick could swallow that first click, so navigation needed a second tap.
+  // Only on a *change* of path: this list lives inside the drawer, which mounts it each time it opens, so an
+  // effect that also ran on mount closed the drawer the moment the hamburger opened it (the dead hamburger).
+  const shownPath = useRef(rawPathname)
   // First-click feedback: the clicked item shows a spinner from the click itself, not only once the
   // (possibly slow) navigation lands. Cleared when the route changes, or after a safety timeout.
-  const shownPath = useRef(rawPathname)
-  const [clickedHref, setClickedHref] = useState<string | null>(null)
+  const [pendingHref, setPendingHref] = useState<string | null>(null)
   useEffect(() => {
     if (shownPath.current === rawPathname) return
     shownPath.current = rawPathname
-    setClickedHref(null)
-  }, [rawPathname])
-  useEffect(() => {
-    if (!clickedHref) return
-    const giveUp = setTimeout(() => setClickedHref(null), 10_000)
-    return () => clearTimeout(giveUp)
-  }, [clickedHref])
-  // Only the most specific matching item is highlighted (e.g. Import history, not also Excel
-  // imports; Branding, not also Settings): longest href wins, exactly one active item.
-  const currentHref = groups
-    .flatMap((g) => g.items)
-    .filter((i) => pathname === i.href || (i.href !== "/dashboard" && pathname.startsWith(i.href + "/")))
-    .sort((a, b) => b.href.length - a.href.length)[0]?.href
-  // Once navigation lands on the clicked page it is simply active, not pending for one more frame.
-  const pendingHref = clickedHref !== currentHref ? clickedHref : null
-  const linkProps = (href: string) => ({
-    href,
-    prefetch: false,
-    "aria-current": !pendingHref && href === currentHref ? ("page" as const) : undefined,
-    "aria-busy": pendingHref === href || undefined,
-    onMouseEnter: () => warmOnHover(href),
-    onMouseLeave: cancelWarm,
-    onFocus: () => warm(href),
-    onTouchStart: () => warm(href),
-    onMouseDown: (e: React.MouseEvent) => {
-      // A partly visible item spent the first click on focus-scrolling itself into view: the list moved between
-      // mousedown and mouseup and the click landed elsewhere. Keyboard focus (Tab) still scrolls and shows the ring.
-      if (e.button === 0) e.preventDefault()
-    },
-    onClick: (e: React.MouseEvent) => {
-      if (href !== rawPathname && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) setClickedHref(href)
-    },
-  })
-  return { groups, currentHref, pendingHref, rawPathname, linkProps }
-}
-
-/** What waits on a row: its own page and, unless they are listed below it, the pages inside. */
-function badgeOf(row: NavRow, badges: NavBadges, withPages = true) {
-  const waiting = [row, ...(withPages ? row.items : [])].flatMap((r) => (r.href && badges[r.href]?.count ? [badges[r.href]] : []))
-  const count = waiting.reduce((sum, b) => sum + b.count, 0)
-  return count ? { text: count > 99 ? "99+" : String(count), label: waiting.map((b) => `${b.count} ${b.label}`).join(", ") } : null
-}
-
-const BADGE =
-  "flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-semibold text-white tabular-nums dark:text-background"
-
-function NavIcon({ name, pending }: { name: string; pending: boolean }) {
-  const Icon = ICONS[name] ?? LayoutDashboardIcon
-  return pending ? <Loader2Icon className="animate-spin" aria-hidden /> : <Icon aria-hidden />
-}
-
-/** The daily pages, always on screen, then "More" with everything else. One list is open at a time, so the menu stays short. */
-export function SidebarNav({ badges = {}, ...access }: NavProps) {
-  const nav = useNav(access)
-  const rows = sidebarRows(nav.groups)
-  const { isMobile, state, setOpen, setOpenMobile, drawerPathRef } = useSidebar()
-  const rail = state === "collapsed" && !isMobile
-  // The section of the current page is open. Opening another one closes it; moving to another section starts afresh.
-  const home = rows.find((r) => r.items.length && [r, ...r.items].some((i) => i.href === nav.currentHref))?.title ?? null
-  const [section, setSection] = useState({ home, open: home })
-  if (section.home !== home) setSection({ home, open: home })
-  const openTitle = rail ? null : section.open
-
-  // Close the phone drawer once navigation lands, not on the click itself: closing (unmounting the drawer) in the link's onClick could
-  // swallow that first click. The path is kept outside this list, which a Suspense fallback can remount with the new path already set.
-  const { rawPathname } = nav
+    setPendingHref(null)
+    if (isMobile) setOpenMobile(false)
+  }, [rawPathname, isMobile, setOpenMobile])
+  // The check above misses a navigation that remounted this list (a Suspense fallback in between starts it afresh with
+  // the new path), which left the drawer open: compare with the path the drawer was opened on as well.
   useEffect(() => {
     if (!isMobile) return
     if (drawerPathRef.current !== null && drawerPathRef.current !== rawPathname) setOpenMobile(false)
     drawerPathRef.current = rawPathname
   }, [rawPathname, isMobile, setOpenMobile, drawerPathRef])
-
-  // Keep the current page, or the section just opened, in view on a short screen.
-  const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const panel = list.current?.querySelector("[data-nav-pages]")
-    const target = panel?.querySelector('[aria-current="page"]') ?? panel ?? list.current?.querySelector('[aria-current="page"]')
-    target?.scrollIntoView({ block: "nearest" })
-  }, [nav.currentHref, openTitle])
-
-  const link = (href: string, title: string) => {
-    const props = nav.linkProps(href)
-    return (
-      <Link
-        {...props}
-        aria-label={title}
-        onClick={(e) => {
-          props.onClick(e)
-          // Tapping the page you are already on: no navigation follows, so close now.
-          if (isMobile && href === rawPathname) setOpenMobile(false)
-        }}
-      />
-    )
-  }
-
-  const renderRow = (row: NavRow) => {
-    const open = openTitle === row.title
-    const badge = badgeOf(row, badges, !open)
-    const pending = !!row.href && nav.pendingHref === row.href
-    const here = nav.currentHref === row.href || (!open && home === row.title)
-    const button = {
-      isActive: !nav.pendingHref && here,
-      tooltip: row.title,
-      className: cn(pending && "bg-sidebar-accent text-sidebar-accent-foreground", open && !here && "font-medium text-foreground"),
-    }
-    const face = (
-      <>
-        <NavIcon name={row.icon} pending={pending} />
-        <span className="group-data-[collapsible=icon]:hidden">{row.title}</span>
-      </>
-    )
-    const chevron = (
-      <ChevronRightIcon
-        aria-hidden
-        className={cn(
-          "transition-transform duration-150 motion-reduce:transition-none group-data-[collapsible=icon]:hidden",
-          open && "rotate-90",
-        )}
-      />
-    )
-    const count = badge && (
-      <SidebarMenuBadge
-        className={cn(
-          BADGE,
-          "top-3! right-2 lg:top-2! group-data-[collapsible=icon]:top-0! group-data-[collapsible=icon]:right-0 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:size-2.5 group-data-[collapsible=icon]:min-w-0 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:text-[0px]",
-          row.items.length > 0 && "right-11 lg:right-9",
-        )}
-      >
-        <span aria-hidden>{badge.text}</span>
-        <span className="sr-only">{badge.label}</span>
-      </SidebarMenuBadge>
-    )
-    if (!row.items.length)
-      return (
-        <SidebarMenuItem key={row.title}>
-          <SidebarMenuButton {...button} render={link(row.href!, row.title)}>
-            {face}
-          </SidebarMenuButton>
-          {count}
-        </SidebarMenuItem>
-      )
-    return (
-      <Collapsible
-        key={row.title}
-        open={open}
-        onOpenChange={(next) => {
-          // The icon rail has no room for a list: a section opens the sidebar first.
-          if (rail) setOpen(true)
-          setSection({ home, open: next || rail ? row.title : null })
-        }}
-        render={<SidebarMenuItem />}
-      >
-        {row.href ? (
-          <>
-            <SidebarMenuButton {...button} render={link(row.href, row.title)}>
-              {face}
-            </SidebarMenuButton>
-            <CollapsibleTrigger
-              aria-label={`${row.title} pages`}
-              className={cn(
-                "absolute top-0 right-0 grid size-11 cursor-pointer place-items-center rounded-full text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:hidden lg:size-9 [&_svg]:size-4",
-                FOCUS,
-                button.isActive && "text-sidebar-primary-foreground hover:text-sidebar-primary-foreground",
-              )}
-            >
-              {chevron}
-            </CollapsibleTrigger>
-          </>
-        ) : (
-          <CollapsibleTrigger aria-label={row.title} render={<SidebarMenuButton {...button} />}>
-            {face}
-            <span className="ml-auto text-muted-foreground group-data-active/menu-button:text-inherit">{chevron}</span>
-          </CollapsibleTrigger>
-        )}
-        {count}
-        <CollapsiblePanel
-          data-nav-pages=""
-          className="transition-[opacity,translate] duration-150 data-starting-style:-translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none"
-        >
-          <SidebarMenuSub className="mt-1 mr-0 mb-2 ml-5 gap-0.5 pr-0">
-            {row.items.map((item, i) => {
-              const waiting = badgeOf({ ...item, items: [] }, badges)
-              return (
-                <Fragment key={item.href}>
-                  {item.section && item.section !== row.items[i - 1]?.section && (
-                    <li className="px-2 pt-3 pb-1 text-caption text-muted-foreground first:pt-1">{item.section}</li>
-                  )}
-                  <SidebarMenuSubItem>
-                  <SidebarMenuSubButton
-                    isActive={!nav.pendingHref && item.href === nav.currentHref}
-                    className="h-10 data-active:font-medium lg:h-8"
-                    render={link(item.href, item.title)}
-                  >
-                    {nav.pendingHref === item.href && <Loader2Icon className="animate-spin" aria-hidden />}
-                    <span>{item.title}</span>
-                    {waiting && (
-                      <span className={cn(BADGE, "ml-auto")}>
-                        <span aria-hidden>{waiting.text}</span>
-                      </span>
+    if (!pendingHref) return
+    const giveUp = setTimeout(() => setPendingHref(null), 10_000)
+    return () => clearTimeout(giveUp)
+  }, [pendingHref])
+  const isActive = (href: string) =>
+    href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/")
+  // Only the most specific matching item is highlighted (e.g. Import history, not also Excel
+  // imports; Branding, not also Settings): longest href wins, exactly one active item.
+  const activeHref = groups
+    .flatMap((g) => g.items)
+    .filter((i) => isActive(i.href))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href
+  // Once navigation lands on the clicked page it is simply active: keeping it "pending" for the
+  // frame before the effect clears it highlighted two items at once during the transition.
+  const effectivePendingHref = pendingHref && pendingHref !== activeHref ? pendingHref : null
+  return (
+    <>
+      {groups.map((group) => {
+        const items = group.items.filter((i) => !i.tabOf)
+        return (
+          <SidebarGroup key={group.label}>
+            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarMenu>
+              {items.map((item) => {
+                const Icon = ICONS[item.icon] ?? LayoutDashboardIcon
+                const pending = effectivePendingHref === item.href
+                return (
+                  <SidebarMenuItem key={item.href}>
+                    <SidebarMenuButton
+                      // While a navigation is pending, only the clicked item is highlighted (as
+                      // pending, below) — never the old page's item plus the clicked one together.
+                      isActive={!effectivePendingHref && item.href === activeHref}
+                      aria-busy={pending || undefined}
+                      data-pending={pending || undefined}
+                      className={pending ? "bg-sidebar-accent text-sidebar-accent-foreground" : undefined}
+                      tooltip={item.title}
+                      render={
+                        // prefetch={false} + single intent prefetch (warm/warmOnHover above): warming all
+                        // ~29 links on mount burst the session pool and made the whole app busy/slow.
+                        <Link
+                          href={item.href}
+                          prefetch={false}
+                          aria-label={item.title}
+                          aria-current={!effectivePendingHref && item.href === activeHref ? "page" : undefined}
+                          onMouseEnter={() => warmOnHover(item.href)}
+                          onMouseLeave={cancelWarm}
+                          onFocus={() => warm(item.href)}
+                          onTouchStart={() => warm(item.href)}
+                          onMouseDown={(e) => {
+                            // A partly visible item (bottom of the scrollable list) used to spend the first
+                            // click on focus-scrolling itself fully into view: the list moved between
+                            // mousedown and mouseup, so the click landed elsewhere and only the second
+                            // click navigated. Suppressing focus on pointer press keeps the item still;
+                            // keyboard focus (Tab) still scrolls and shows the ring as before.
+                            if (e.button === 0) e.preventDefault()
+                          }}
+                          onClick={(e) => {
+                            // Tapping the page you are already on: no navigation follows, so close now.
+                            if (isMobile && item.href === rawPathname) setOpenMobile(false)
+                            else if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) setPendingHref(item.href)
+                          }}
+                        />
+                      }
+                    >
+                      {pending ? <Loader2Icon className="animate-spin" aria-hidden /> : <Icon />}
+                      <span className="group-data-[collapsible=icon]:hidden">{item.title}</span>
+                      {pending && <span className="sr-only">Loading…</span>}
+                    </SidebarMenuButton>
+                    {item.href === "/dashboard/follow-ups" && followUpCount > 0 && (
+                      <SidebarMenuBadge aria-label={`${followUpCount} follow-ups overdue or due today`} className="bg-destructive/10 font-semibold text-destructive">
+                        {followUpCount > 99 ? "99+" : followUpCount}
+                      </SidebarMenuBadge>
                     )}
-                  </SidebarMenuSubButton>
-                  {waiting && <span className="sr-only">{waiting.label}</span>}
-                  </SidebarMenuSubItem>
-                </Fragment>
-              )
-            })}
-          </SidebarMenuSub>
-        </CollapsiblePanel>
-      </Collapsible>
-    )
-  }
-
-  return (
-    <div ref={list}>
-      <SidebarGroup>
-        <SidebarMenu>{rows.map(renderRow)}</SidebarMenu>
-      </SidebarGroup>
-    </div>
-  )
-}
-
-/** Below 1024px: the five daily pages under the thumb, on every page. The menu button at the top opens the full list. */
-export function PhoneTabs({ badges = {}, ...access }: NavProps) {
-  const nav = useNav(access)
-  const tabs = phoneTabs(nav.groups)
-  // A page inside Business Development lights up BD, unless it has a tab of its own.
-  const current = tabs.find((t) => t.href === nav.currentHref) ?? tabs.find((t) => t.items.some((i) => i.href === nav.currentHref))
-  return (
-    <nav
-      aria-label="Daily pages"
-      className="fixed inset-x-0 bottom-0 z-40 h-(--app-tabs-h) border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
-    >
-      <ul className="mx-auto flex h-full max-w-xl">
-        {tabs.map((tab) => {
-          const badge = badgeOf(tab, badges)
-          const active = !nav.pendingHref && tab === current
-          const pending = nav.pendingHref === tab.href
-          return (
-            <li key={tab.href} className="min-w-0 flex-1">
-              <Link
-                {...nav.linkProps(tab.href!)}
-                aria-label={badge ? `${tab.title}, ${badge.label}` : tab.title}
-                className={cn(
-                  "group flex h-full flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] leading-4 font-medium text-muted-foreground [-webkit-tap-highlight-color:transparent]",
-                  FOCUS,
-                  "focus-visible:ring-inset focus-visible:ring-offset-0",
-                  (active || pending) && "text-primary",
-                )}
-              >
-                <span
-                  className={cn(
-                    "relative grid h-7 w-12 place-items-center rounded-full transition-[background-color,scale] duration-150 group-active:scale-90 motion-reduce:transition-none [&_svg]:size-5",
-                    active && "bg-secondary",
-                  )}
-                >
-                  <NavIcon name={tab.icon} pending={pending} />
-                  {badge && (
-                    <span aria-hidden className={cn(BADGE, "absolute -top-1 left-7 h-4 min-w-4 px-1 text-[10px] ring-2 ring-card")}>
-                      {badge.text}
-                    </span>
-                  )}
-                </span>
-                <span className="max-w-full truncate px-0.5">{tab.title}</span>
-              </Link>
-            </li>
-          )
-        })}
-      </ul>
-    </nav>
+                  </SidebarMenuItem>
+                )
+              })}
+            </SidebarMenu>
+          </SidebarGroup>
+        )
+      })}
+    </>
   )
 }
 
