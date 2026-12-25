@@ -13,8 +13,8 @@ describe("R10 majors", () => {
     expect(service).toContain("employerLeadId: v.employerLeadId")
     expect(service).toContain("employerLeadId: x.vacancy.employerLeadId")
     const jobs = read("src/components/recruitment/candidate-jobs.tsx")
-    expect(jobs).toContain("employerLeadId: v.employerLeadId, vacancyId: v.id")
-    expect(jobs).toContain("employerLeadId: x.employerLeadId,\n    vacancyId: x.vacancyId")
+    expect(jobs).toMatch(/employerLeadId: v\.employerLeadId,\s*vacancyId: v\.id/)
+    expect(jobs).toMatch(/employerLeadId: x\.employerLeadId,\s*vacancyId: x\.vacancyId/)
     expect(read("src/components/recruitment/hiring-board.tsx")).toContain("employerLeadId: job.employerLeadId, vacancyId: job.id")
   })
 

@@ -45,7 +45,7 @@ describe("N1/N2 CV sharing", () => {
     const service = read("src/lib/recruitment/service.ts")
     expect(service).toContain("isNull(candidateLead.archivedAt)")
     expect(service).toContain("isNull(employerLead.archivedAt)")
-    expect(service).toContain("isNull(candidateLead.archivedAt),\n          isNull(employerLead.archivedAt)")
+    expect(service).toMatch(/isNull\(candidateLead\.archivedAt\),\s*isNull\(employerLead\.archivedAt\)/)
   })
 })
 
