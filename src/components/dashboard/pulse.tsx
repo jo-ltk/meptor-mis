@@ -71,7 +71,15 @@ export function Pulse({
   return (
     <section aria-label="This period at a glance" className="fx-rise grid gap-3 lg:grid-cols-5 lg:gap-4">
       <GoalCard period={period} goal={goal} money={money} bd={bd} unpaid={unpaid} href={goalHref} />
-      <Suspense fallback={<Skeleton className="h-44 rounded-2xl lg:col-span-2 lg:h-auto" />}>
+      <Suspense
+        fallback={
+          // Phones show it as two cards. Both keep their place, so nothing below them jumps.
+          <>
+            <Skeleton className="h-47 rounded-2xl lg:col-span-2 lg:h-auto" />
+            <Skeleton className="order-1 h-55 rounded-2xl lg:hidden" />
+          </>
+        }
+      >
         <NextUp actions={actions} />
       </Suspense>
       <div className="grid grid-cols-3 gap-2 sm:gap-4 lg:col-span-5">
@@ -184,12 +192,12 @@ function GoalCard({
           Recruitment and HR services.
           {others.length > 0 && ` Also ${others.map((m) => formatMoney(m.collected, m.currency)).join(" and ")}.`}
           {bd && (
-            <Suspense fallback={null}>
+            <Suspense fallback={<span aria-hidden className="block h-10 lg:h-4" />}>
               <PlusBd bd={bd} goal={goal} />
             </Suspense>
           )}
         </p>
-        <Suspense fallback={null}>
+        <Suspense fallback={<div aria-hidden className="h-11 lg:h-9" />}>
           <UnpaidLine unpaid={unpaid} />
         </Suspense>
       </div>
