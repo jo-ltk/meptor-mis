@@ -12,11 +12,12 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("@/app/(app)/dashboard/business-development/actions", () => ({}))
 vi.mock("@/app/(app)/dashboard/business-development/flow-actions", () => ({}))
+vi.mock("@/components/business-development/pay-when-owed", () => ({ PayWhenOwed: () => "asks if an invoice is unpaid" }))
 
 import { DealBoard } from "@/components/business-development/board"
 import { BdList, statusTabs } from "@/components/business-development/bd-list"
 import { DealTrack } from "@/components/business-development/deal-track"
-import { BdPage } from "@/components/business-development/shared"
+import { BdPage } from "@/components/business-development/bd-page"
 import type { Board, BoardCard, BoardColumn, Track } from "@/lib/business-development/flow"
 import { BOARD_COLUMNS, cardStep, dealStep, dropStep, nextFreeNumber, trackStops } from "@/lib/business-development/next-step"
 
@@ -131,9 +132,12 @@ describe("the board", () => {
 
 describe("one family of pages", () => {
   const access = { can: ALL, archive: false, employee: false, tabs: [{ label: "Board", href: "/dashboard/business-development" }, { label: "Payments", href: "/dashboard/payments" }] }
-  it("shows the same tabs and Record payment on every page", () => {
+  it("shows the same tabs everywhere, and Record payment only where money can come in", () => {
     const html = markup(BdPage, { title: "Payments", access, section: "/dashboard/payments", children: null })
     expect(text(html)).toContain("Record payment")
+    const enquiry = text(markup(BdPage, { title: "Acme", access, section: "/dashboard/enquiries", payFrom: { id: "c1", name: "Acme" }, children: null }))
+    expect(enquiry).toContain("asks if an invoice is unpaid")
+    expect(enquiry).not.toContain("Record payment")
     expect(html).toMatch(/aria-current="page"[^>]*>\s*Payments|href="\/dashboard\/payments"[^>]*aria-current="page"/)
     expect(text(markup(BdPage, { title: "Payments", access: { ...access, can: NONE }, children: null }))).not.toContain("Record payment")
     expect(text(markup(BdPage, { title: "Archived", access, payFrom: null, children: null }))).not.toContain("Record payment")

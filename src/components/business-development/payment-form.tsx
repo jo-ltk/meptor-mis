@@ -106,7 +106,7 @@ function Fields({ defaults, company, start }: { defaults: PaymentDefaults; compa
       setInvoices(invoices)
       setChosen(invoice?.id)
       fill({
-        ...(message?.method ? {} : { method }),
+        ...(message?.method || !method ? {} : { method }),
         ...(keep ? {} : { amount }),
         ...(invoice ? { currency: invoice.currency } : {}),
       })

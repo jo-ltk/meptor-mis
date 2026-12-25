@@ -1,8 +1,8 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { useRedraw } from "@/components/business-development/popup"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { markQuotationSentAction, quotationStatusAction } from "../business-development/actions"
@@ -37,7 +37,7 @@ export function MarkSentButton({
   className?: string
   children?: React.ReactNode
 }) {
-  const router = useRouter()
+  const redraw = useRedraw()
   const [phase, setPhaseState] = useState<Phase>("idle")
   const phaseRef = useRef<Phase>("idle")
   const setPhase = (p: Phase) => {
@@ -52,7 +52,7 @@ export function MarkSentButton({
     setPhase("sent")
     quotationWasSent(quotationId)
     toast.success(`Quotation ${quoteNumber} marked as sent.`, { id: `quotation-sent-${quotationId}` })
-    router.refresh()
+    redraw()
   }
   const fail = (message: string) => {
     if (settled.current) return

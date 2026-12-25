@@ -63,13 +63,14 @@ export function Popup({
           opening.current = true
           return false
         }
+        // Every save redraws the page behind, also when another popup follows: its header must not keep the old status.
+        redraw()
         if (onSaved) {
           onSaved()
           return true
         }
         onClose()
         toast.success(typeof stay === "string" ? stay : (SAVED[url?.searchParams.get("saved") ?? ""] ?? "Saved."))
-        redraw()
         return true
       },
     }),

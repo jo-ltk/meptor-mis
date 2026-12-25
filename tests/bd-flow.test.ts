@@ -24,6 +24,7 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import {
+  bdOpenWork,
   bdWaiting,
   createCompany,
   createEnquiry,
@@ -34,6 +35,7 @@ import {
   dealTrack,
   decideQuotation,
   enquiryDefaults,
+  hasUnpaidInvoice,
   invoiceDefaults,
   paymentDefaults,
   quotationDefaults,
@@ -176,6 +178,28 @@ describe("what the popups open with", () => {
     ])
     expect(d.method).toBe("Cheque")
     expect((await paymentDefaults()).companies.map((c) => c.name)).toContain("Payer Co")
+  })
+
+  it("offers Record payment only while an invoice is unpaid", async () => {
+    const { company, work } = await acceptedWork("Owes Nothing Yet")
+    expect(await hasUnpaidInvoice(company.id)).toBe(false)
+    await updateWorkStatus({ workOrderId: work.id, status: "In Progress" })
+    const before = await bdOpenWork()
+    const invoice = await createInvoice({ workOrderId: work.id, invoiceNumber: "OWE-1", invoiceDate: TODAY, dueDate: addDays(TODAY, 5), amount: "100" })
+    expect(await hasUnpaidInvoice(company.id)).toBe(true)
+    expect(await hasUnpaidInvoice()).toBe(true)
+    expect((await bdOpenWork()).invoices).toBe(before.invoices + 1)
+    await recordPayment({
+      companyId: company.id,
+      paymentDate: TODAY,
+      amount: "100",
+      currency: "INR",
+      method: "UPI",
+      idempotencyKey: crypto.randomUUID(),
+      allocations: [{ invoiceId: invoice.id, amount: "100" }],
+    })
+    expect(await hasUnpaidInvoice(company.id)).toBe(false)
+    expect((await bdOpenWork()).invoices).toBe(before.invoices)
   })
 
   it("the menu counts an invoice to collect once it is past due, until it is paid in full", async () => {

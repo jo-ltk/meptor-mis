@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
-import { BdCard, BdPage, BdTable } from "@/components/business-development/shared"
+import { BdPage } from "@/components/business-development/bd-page"
+import { BdCard, BdTable } from "@/components/business-development/shared"
 import { bdAccess } from "@/lib/business-development/access"
 import { settingsRows } from "@/lib/business-development/service"
 import { requirePage } from "@/lib/session"

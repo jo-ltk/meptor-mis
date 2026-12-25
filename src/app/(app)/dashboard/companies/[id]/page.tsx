@@ -6,18 +6,8 @@ import { PencilIcon } from "lucide-react"
 import { BdList, BdStatus } from "@/components/business-development/bd-list"
 import { CompanyForm } from "@/components/business-development/company-form"
 import { PopupButton } from "@/components/business-development/popup"
-import {
-  BdArchivedNotice,
-  BdArchiveSection,
-  BdCard,
-  BdChanges,
-  BdCursorPager,
-  BdFacts,
-  BdLink,
-  BdPage,
-  BdSaved,
-  str,
-} from "@/components/business-development/shared"
+import { BdPage } from "@/components/business-development/bd-page"
+import { BdArchivedNotice, BdArchiveSection, BdCard, BdChanges, BdCursorPager, BdFacts, BdLink, BdSaved, str } from "@/components/business-development/shared"
 import { NewEnquiryButton, StepButton } from "@/components/business-development/steps"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { bdAccess } from "@/lib/business-development/access"

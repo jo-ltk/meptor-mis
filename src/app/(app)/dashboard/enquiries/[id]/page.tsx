@@ -7,20 +7,8 @@ import { PencilIcon } from "lucide-react"
 import { BdStatus } from "@/components/business-development/bd-list"
 import { DealTrack } from "@/components/business-development/deal-track"
 import { PopupButton } from "@/components/business-development/popup"
-import {
-  BdArchivedNotice,
-  BdArchiveSection,
-  BdCard,
-  BdChanges,
-  BdCursorPager,
-  BdFacts,
-  BdLink,
-  BdPage,
-  BdSaved,
-  BdTable,
-  money,
-  str,
-} from "@/components/business-development/shared"
+import { BdPage } from "@/components/business-development/bd-page"
+import { BdArchivedNotice, BdArchiveSection, BdCard, BdChanges, BdCursorPager, BdFacts, BdLink, BdSaved, BdTable, money, str } from "@/components/business-development/shared"
 import { StepButton } from "@/components/business-development/steps"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { bdAccess } from "@/lib/business-development/access"

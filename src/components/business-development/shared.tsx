@@ -2,8 +2,6 @@ import { formatDateTime } from "@/lib/dates"
 import { pagerLabel } from "@/lib/format"
 import Link from "next/link"
 import { HoverLink } from "@/components/hover-link"
-import { PageContainer } from "@/components/page-header"
-import { PageHero } from "@/components/page-hero"
 import { Button } from "@/components/ui/button"
 import { PlusIcon } from "lucide-react"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -11,56 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { SavedBanner } from "@/components/business-development/saved-banner"
-import { RecordPaymentButton, StepHost } from "@/components/business-development/steps"
-import type { BdAccess } from "@/lib/business-development/access"
 import { SAVED } from "@/lib/saved-message"
-
-/** Every Business Development page: the same header, the same tabs, and Record payment always in the same place. */
-export function BdPage({
-  title,
-  subtitle,
-  action,
-  access,
-  section,
-  payFrom,
-  children,
-}: {
-  title: string
-  subtitle?: React.ReactNode
-  action?: React.ReactNode
-  /** From bdAccess(): the tabs, and whether money may be recorded. */
-  access?: BdAccess
-  /** The tab this page belongs to. */
-  section?: string
-  /** Record payment opens for this company. Null: not here (archived, or the page is that form). */
-  payFrom?: { id: string; name: string } | null
-  children: React.ReactNode
-}) {
-  const tabs = access?.tabs.map((t) => ({ ...t, active: t.href === section }))
-  const pay = access?.can.finance && payFrom !== null
-  return (
-    <PageContainer>
-      <StepHost>
-        <PageHero
-          eyebrow="Business Development"
-          title={title}
-          subtitle={subtitle}
-          tabs={tabs}
-          tabsLabel="Business Development"
-          action={
-            action || pay ? (
-              <>
-                {pay && <RecordPaymentButton company={payFrom} />}
-                {action}
-              </>
-            ) : undefined
-          }
-        />
-        {children}
-      </StepHost>
-    </PageContainer>
-  )
-}
 
 /** The one "add something" button in a page header. */
 export function BdAddAction({ href, children }: { href: string; children: React.ReactNode }) {

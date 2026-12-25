@@ -42,7 +42,7 @@ import { quotationStatusChanged } from "@/lib/quotation-sent"
 import { CompanyForm } from "./company-form"
 import { PaymentForm } from "./payment-form"
 import { EnquiryPopup } from "./enquiry-form"
-import { Loaded, Popup, useRedraw } from "./popup"
+import { Loaded, Popup } from "./popup"
 import { QuotationItemsEditor } from "./quotation-items"
 
 type Opened =
@@ -148,14 +148,9 @@ function PaymentPopup({ company, invoiceId, name, onClose }: { company?: { id: s
   )
 }
 
-function StepPopup({ step: first, stay, onClose: close }: { step: Step; stay?: boolean; onClose: () => void }) {
-  const redraw = useRedraw()
+function StepPopup({ step: first, stay, onClose }: { step: Step; stay?: boolean; onClose: () => void }) {
   // Finished work goes straight on to its invoice.
   const [step, setStep] = useState(first)
-  const onClose = () => {
-    if (step !== first) redraw()
-    close()
-  }
   switch (step.kind) {
     case "call":
       return (

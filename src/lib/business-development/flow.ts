@@ -12,7 +12,7 @@ import { createCompany, findCompanyDuplicates, listCompanies } from "./companies
 import { createEnquiry } from "./enquiries"
 import { invoiceNumberCandidates, suggestedDueDate, type OpenInvoice } from "./next-step"
 import { itemName } from "./paste"
-import { companyNameKey, normalisePaymentMethod, PAYMENT_METHODS } from "./rules"
+import { companyNameKey, normalisePaymentMethod } from "./rules"
 import { bdLookups, assignableEmployees } from "./settings"
 import { bd, bdRead, finance, invoicedOnWork, isoToday, manage, notArchivedSql, requirePermission } from "./shared"
 
@@ -225,10 +225,24 @@ async function _paymentDefaults(companyId?: string) {
     today,
     companies,
     invoices: invoices.map((x) => ({ ...x, outstandingMinor: Number(x.outstandingMinor) })),
-    method: normalisePaymentMethod(method?.method) ?? PAYMENT_METHODS[0],
+    /** Empty when no payment was recorded before: staff choose, nothing is guessed. */
+    method: normalisePaymentMethod(method?.method) ?? "",
     currencies: settings.currencies,
     baseCurrency: settings.baseCurrency,
   }
+}
+
+/** Is there an invoice to pay: of this company, or of any company. */
+async function _hasUnpaidInvoice(companyId?: string) {
+  await finance()
+  const [row] = executeRows<{ owed: boolean }>(
+    await getUserDb().execute(sql`
+      SELECT EXISTS (
+        SELECT 1 FROM bd_invoices i JOIN bd_work_orders w ON w.id = i.work_order_id
+        WHERE i.amount_minor > ${paid(isoToday())}${companyId ? sql` AND i.company_id = ${z.uuid().parse(companyId)}` : sql``}${notArchivedSql("i")}${notArchivedSql("w")}
+      ) AS owed`),
+  )
+  return !!row?.owed
 }
 
 /**
@@ -265,5 +279,6 @@ export const enquiryDefaults = bd(_enquiryDefaults)
 export const companyChoices = bd(_companyChoices)
 export const quotationDefaults = bd(_quotationDefaults)
 export const invoiceDefaults = bd(_invoiceDefaults)
+export const hasUnpaidInvoice = bdRead("hasUnpaidInvoice", _hasUnpaidInvoice)
 export const paymentDefaults = bd(_paymentDefaults)
 export const createEnquiryForCompany = bd(_createEnquiryForCompany)

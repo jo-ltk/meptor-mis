@@ -4,17 +4,8 @@ import { notFound } from "next/navigation"
 import { DownloadIcon, ExternalLinkIcon, PencilIcon } from "lucide-react"
 import { DealTrack } from "@/components/business-development/deal-track"
 import { PopupButton } from "@/components/business-development/popup"
-import {
-  BdArchivedNotice,
-  BdArchiveSection,
-  BdCard,
-  BdFacts,
-  BdLink,
-  BdPage,
-  BdSaved,
-  BdTable,
-  money,
-} from "@/components/business-development/shared"
+import { BdPage } from "@/components/business-development/bd-page"
+import { BdArchivedNotice, BdArchiveSection, BdCard, BdFacts, BdLink, BdSaved, BdTable, money } from "@/components/business-development/shared"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { Button } from "@/components/ui/button"
 import { bdAccess } from "@/lib/business-development/access"
