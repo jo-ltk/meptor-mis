@@ -28,6 +28,7 @@ import { useConfirmedChanges } from "@/lib/use-confirmed-changes"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { incomeAfterPayment, withPayment, type LiveIncome } from "@/lib/income-live"
 import { inRange } from "@/lib/dates"
+import { INCOME_TYPE_LABEL, type IncomeType } from "@/lib/domain"
 import { answerOf } from "@/lib/use-action"
 import { useIncomeLive, WhileIncomePending } from "./income-live"
 import { deleteConsultantBudget, recordIncomePayment, saveConsultantBudget, saveTargetReasons } from "./actions"
@@ -37,7 +38,7 @@ import { useTargetLive } from "./target-live"
 // ───────────────────────────── record a payment received
 export type OpenIncome = LiveIncome & {
   externalId: string
-  typeLabel: string
+  type: string
   paid: number
   lastPayment: string | null
   related: string | null
@@ -128,7 +129,7 @@ function PaymentFields({ entries, today }: { entries: OpenIncome[]; today: strin
         placeholder="Choose a record"
         options={entries.map((e) => ({
           value: e.id,
-          label: `${e.externalId} · ${e.typeLabel}${e.related ? ` · ${e.related}` : ""} · ${formatMoney(e.amount - e.paid, e.currency)} due`,
+          label: `${e.externalId} · ${INCOME_TYPE_LABEL[e.type as IncomeType] ?? e.type}${e.related ? ` · ${e.related}` : ""} · ${formatMoney(e.amount - e.paid, e.currency)} due`,
         }))}
         defaultValue={only?.id ?? ""}
         className="sm:col-span-2"

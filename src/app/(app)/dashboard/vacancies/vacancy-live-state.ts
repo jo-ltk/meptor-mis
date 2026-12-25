@@ -1,3 +1,5 @@
+import type { VacancyView } from "@/lib/recruitment/vacancy-view"
+
 /** What the vacancy list shows between a save and the refreshed page: the server's rows with the saved changes on top. */
 export type VacancySummary = {
   id: string
@@ -12,12 +14,16 @@ export type VacancySummary = {
   closedDate: string
 }
 
+/** The vacancies the page does not send one by one, already counted. */
+export type VacancyRest = { open: number; positions: number; views: Record<VacancyView, number> }
+export const NO_REST: VacancyRest = { open: 0, positions: 0, views: { open: 0, needs: 0, closed: 0, all: 0 } }
+
 export const mergeVacancies = (server: readonly VacancySummary[], changes: readonly VacancySummary[]): VacancySummary[] => [
   ...changes.filter((c) => !server.some((v) => v.id === c.id)),
   ...server.map((v) => changes.find((c) => c.id === v.id) ?? v),
 ]
 
-export const openFigures = (list: readonly VacancySummary[]) => {
+export const openFigures = (list: readonly Pick<VacancySummary, "status" | "positions">[]) => {
   const open = list.filter((v) => v.status === "open")
   return { open: open.length, positions: open.reduce((n, v) => n + v.positions, 0) }
 }

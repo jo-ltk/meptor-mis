@@ -115,7 +115,8 @@ describe("vacancies employer filter scope", () => {
     const pageSrc = read("src/app/(app)/dashboard/vacancies/page.tsx")
     expect(pageSrc).toContain("const employerFilter = presetEmployer")
     expect(pageSrc).toContain("const scoped = employerFilter ? data.vacancies.filter")
-    expect(pageSrc).toContain("const summaries = scoped.map")
+    expect(pageSrc).toContain("const sent = scoped.filter")
+    expect(pageSrc).toContain("const others = scoped.filter")
     expect(pageSrc).not.toContain("data.employers.some((e) => e.id === presetEmployer) ||")
   })
 

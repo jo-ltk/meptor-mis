@@ -76,7 +76,7 @@ export function VacancyList({
   focus?: string
   /** The vacancy to open, which this view may not list. */
   focusRow: VacancyRow | null
-  /** Where the candidates of every vacancy are, for the counts on the tabs. */
+  /** Where the candidates of the vacancies in VacancyLive are, for the counts on the tabs. */
   figures: Record<string, StepCounts>
   view: VacancyView
   search: string
@@ -240,7 +240,7 @@ export function VacancyList({
                 value={view}
                 items={VACANCY_VIEWS.map((v) => ({
                   value: v,
-                  label: `${VACANCY_VIEW_LABEL[v]} (${formatInt(states.filter((s) => inView(v, s)).length)})`,
+                  label: `${VACANCY_VIEW_LABEL[v]} (${formatInt(states.filter((s) => inView(v, s)).length + (live?.rest.views[v] ?? 0))})`,
                   href: viewHref(v),
                 }))}
               />

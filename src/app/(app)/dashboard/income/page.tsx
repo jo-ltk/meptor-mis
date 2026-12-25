@@ -22,7 +22,7 @@ import { formatRangeShort, inRange, today as todayFn } from "@/lib/dates"
 import { livePaymentSql } from "@/lib/business-development/received"
 import { bdAccess } from "@/lib/business-development/access"
 import { nextFreeNumber } from "@/lib/business-development/next-step"
-import { INCOME_TYPE_LABEL, type IncomeType } from "@/lib/domain"
+import type { IncomeType } from "@/lib/domain"
 import { consultantSummary, targetProgress } from "@/lib/reporting/client"
 import { formatMoney, formatPct } from "@/lib/format"
 import { engineCacheScope, loadEngine } from "@/lib/reporting/load"
@@ -246,30 +246,10 @@ async function Content({ searchParams }: Props) {
       .map((p) => p.date)
       .sort()
       .at(-1) ?? null
-  const openIncome = m.income
-    .filter((i) => i.status !== "cancelled" && types.includes(i.type))
-    .map((i) => ({
-      id: i.id,
-      externalId: i.externalId ?? i.id.slice(0, 8),
-      typeLabel: INCOME_TYPE_LABEL[i.type],
-      currency: i.currency,
-      amount: i.amount,
-      status: i.status,
-      incomeDate: i.incomeDate,
-      invoiceDate: i.invoiceDate,
-      ...paidParts(m.paymentsOf(i.id), { range: ctx.range, asOf }),
-      lastPayment: lastPaymentOf(i.id),
-      related: i.relatedLeadId ? (leadExt.get(i.relatedLeadId) ?? null) : null,
-    }))
-    .filter((i) => i.amount - i.paid > 0.004)
-  const rows: IncomeRow[] = m.income
+  const sectionRows = m.income
     .filter((i) => types.includes(i.type))
-    .filter(
-      (i) =>
-        inRange(i.incomeDate, ctx.range) || m.paymentsOf(i.id).some((p) => inRange(p.date, ctx.range)) || inRange(i.invoiceDate, ctx.range),
-    )
-    .map((i) => {
-      const pays = m.paymentsOf(i.id)
+    .map((i): IncomeRow => {
+      const consultantId = consultantOf.get(i.id) ?? null
       return {
         id: i.id,
         externalId: i.externalId ?? i.id.slice(0, 8),
@@ -279,14 +259,20 @@ async function Content({ searchParams }: Props) {
         amount: i.amount,
         currency: i.currency,
         invoiceDate: i.invoiceDate,
-        ...paidParts(pays, { range: ctx.range, asOf }),
+        ...paidParts(m.paymentsOf(i.id), { range: ctx.range, asOf }),
         lastPayment: lastPaymentOf(i.id),
         related: i.relatedLeadId ? (leadExt.get(i.relatedLeadId) ?? null) : null,
-        consultantId: consultantOf.get(i.id) ?? null,
-        consultant: consultantOf.get(i.id) ? (userName.get(consultantOf.get(i.id)!) ?? null) : null,
+        consultantId,
+        consultant: consultantId ? (userName.get(consultantId) ?? null) : null,
         notes: extra.incomeNotes?.[i.id] ?? null,
       }
     })
+  // The same row objects in both lists, so a record in both is sent to the browser once.
+  const openIncome = sectionRows.filter((i) => i.status !== "cancelled" && i.amount - i.paid > 0.004)
+  const rows = sectionRows.filter(
+    (i) =>
+      inRange(i.incomeDate, ctx.range) || m.paymentsOf(i.id).some((p) => inRange(p.date, ctx.range)) || inRange(i.invoiceDate, ctx.range),
+  )
   // A payment can be recorded on a record this period does not list; the figures need its row to count it at once.
   const listedIds = new Set(rows.map((r) => r.id))
   const liveRows = [...rows, ...openIncome.filter((i) => !listedIds.has(i.id))]

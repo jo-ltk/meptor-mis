@@ -14,8 +14,11 @@ import { inView, stepCounts, VACANCY_PAGE, VACANCY_VIEWS, vacancyState, type Vac
 import { requireModulePage, requirePage } from "@/lib/session"
 import { AddVacancyButton, VacancyList } from "./vacancy-list"
 import { VacancyCounts, VacancyLive } from "./vacancy-live"
-import type { VacancySummary } from "./vacancy-live-state"
+import { openFigures, type VacancyRest, type VacancySummary } from "./vacancy-live-state"
 import type { VacancyRow } from "./vacancy-parts"
+
+/** Sent although they may not be on screen, so that a save which moves a vacancy to another tab is still confirmed. */
+const LAST_CHANGED = 30
 
 export const metadata: Metadata = { title: "Vacancies" }
 
@@ -83,16 +86,25 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       updatedAt: x.updatedAt,
     })),
   })
-  const summaries = scoped.map(summary)
   const focus = first(sp.add) ? "add" : first(sp.vacancy)
   const focused = data.vacancies.find((v) => v.id === focus)
+  const rows = shown.slice(0, Math.max(VACANCY_PAGE, Number(first(sp.show)) || 0))
+  const lastChanged = scoped.toSorted((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, LAST_CHANGED)
+  const sentIds = new Set([...rows, ...lastChanged, ...(focused ? [focused] : [])].map((v) => v.id))
+  const sent = scoped.filter((v) => sentIds.has(v.id))
+  const others = scoped.filter((v) => !sentIds.has(v.id))
+  const states = others.map((v) => vacancyState(v, stepCounts(v.submissions)))
+  const rest: VacancyRest = {
+    ...openFigures(others),
+    views: Object.fromEntries(VACANCY_VIEWS.map((x) => [x, states.filter((s) => inView(x, s)).length])) as VacancyRest["views"],
+  }
   // Header counts follow the same scope as the list; global counts above one employer's list read as theirs.
   // While scoped to a known employer, the Add form only offers that employer, so a vacancy added here can
   // never land invisibly under a different employer. Edit forms keep the full list (moving a vacancy stays possible).
   const addEmployers = employerFilter ? data.employers.filter((e) => e.id === employerFilter) : data.employers
 
   return (
-    <VacancyLive vacancies={summaries}>
+    <VacancyLive vacancies={sent.map(summary)} rest={rest}>
       <PageContainer>
         <PageHero
           title="Vacancies"
@@ -112,11 +124,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           />
         ) : (
           <VacancyList
-            rows={shown.slice(0, Math.max(VACANCY_PAGE, Number(first(sp.show)) || 0)).map(row)}
+            rows={rows.map(row)}
             total={shown.length}
             focus={focus}
             focusRow={focused ? row(focused) : null}
-            figures={Object.fromEntries(scoped.filter((v) => v.submissions.length).map((v) => [v.id, stepCounts(v.submissions)]))}
+            figures={Object.fromEntries(sent.filter((v) => v.submissions.length).map((v) => [v.id, stepCounts(v.submissions)]))}
             view={view}
             search={search}
             employerId={employerFilter}

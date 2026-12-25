@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation"
 import { Badge } from "@/components/ui/badge"
 import { formatInt } from "@/lib/format"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
-import { mergeVacancies, openFigures, unconfirmedChanges, type VacancySummary } from "./vacancy-live-state"
+import { mergeVacancies, NO_REST, openFigures, unconfirmedChanges, type VacancyRest, type VacancySummary } from "./vacancy-live-state"
 
 type Live = {
   list: VacancySummary[]
+  rest: VacancyRest
   added: VacancySummary[]
   /** Show a saved vacancy now; the refreshed page confirms it. */
   saved: (v: VacancySummary) => void
@@ -28,7 +29,17 @@ export const useVacancyLive = () => useContext(Ctx)
 /** After this long the server's version is shown even if it differs (someone else changed the vacancy meanwhile). */
 const KEEP_MS = 45_000
 
-export function VacancyLive({ vacancies, children }: { vacancies: VacancySummary[]; children: React.ReactNode }) {
+export function VacancyLive({
+  vacancies,
+  rest = NO_REST,
+  children,
+}: {
+  /** The vacancies on screen and the ones changed last: a save made here is confirmed by them. */
+  vacancies: VacancySummary[]
+  /** All the others. */
+  rest?: VacancyRest
+  children: React.ReactNode
+}) {
   const router = useRouter()
   const [changes, setChanges] = useState<VacancySummary[]>([])
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set())
@@ -69,6 +80,7 @@ export function VacancyLive({ vacancies, children }: { vacancies: VacancySummary
     const list = mergeVacancies(vacancies, changes).filter((v) => !deletedIds.has(v.id))
     return {
       list,
+      rest,
       added: changes.filter((c) => !vacancies.some((v) => v.id === c.id)),
       saved,
       deletedIds,
@@ -80,12 +92,15 @@ export function VacancyLive({ vacancies, children }: { vacancies: VacancySummary
         if (current) saved({ ...current, status, closedDate: closedDate < current.openedDate ? current.openedDate : closedDate })
       },
     }
-  }, [vacancies, changes, saved, deletedIds, deleted, adding])
+  }, [vacancies, rest, changes, saved, deletedIds, deleted, adding])
   return <Ctx.Provider value={live}>{children}</Ctx.Provider>
 }
 
 export function VacancyCounts() {
-  const { open, positions } = openFigures(useVacancyLive()?.list ?? [])
+  const { list, rest } = useVacancyLive() ?? { list: [], rest: NO_REST }
+  const shown = openFigures(list)
+  const open = shown.open + rest.open
+  const positions = shown.positions + rest.positions
   return (
     <Badge variant="secondary">
       {formatInt(open)} open · {formatInt(positions)} position{positions === 1 ? "" : "s"}

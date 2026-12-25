@@ -1,7 +1,7 @@
 import { getCurrentUser, requireAreaPage } from "@/lib/session"
 import { Suspense } from "react"
 import type { Metadata } from "next"
-import Link from "next/link"
+import { HoverLink } from "@/components/hover-link"
 import { CircleCheckIcon, PhoneIcon } from "lucide-react"
 import { LEAD_PATH } from "@/lib/assistant/links"
 import { DataFreshness } from "@/components/data-freshness"
@@ -101,9 +101,22 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     week: upcoming.length + (bd?.week ?? 0),
   }
   const leadKey = (l: RLead) => leadFollowUpKey(l.id, l.nextFollowUp!)
-  /** Every follow-up in this payload: a completed one counts as confirmed when it is no longer here. */
+  // Oldest first, keyset-paged on (follow-up date, id) so every follow-up is reachable.
+  const pageOf = (list: RLead[], cursorParam: string) =>
+    pageInMemory(
+      list,
+      first(sp[cursorParam]),
+      SHOWN,
+      (l) => l.nextFollowUp!,
+      (l) => l.id,
+      false,
+    )
+  const dueList = show === "today" ? dueToday : upcoming
+  const overduePage = pageOf(showOverdue ? overdue : [], "ocursor")
+  const duePage = pageOf(showDue ? dueList : [], "ucursor")
+  /** Every follow-up on screen: a completed one counts as confirmed when it is no longer here. */
   const serverKeys = [
-    ...[...overdue, ...upcoming].map(leadKey),
+    ...[...overduePage.rows, ...duePage.rows].map(leadKey),
     ...[...(bd?.overdueList?.rows ?? []), ...(bd?.dueList?.rows ?? [])].map((r) => bdFollowUpKey(r.task.id)),
   ]
 
@@ -166,32 +179,21 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     }))
   const pager = { params: sp as Record<string, string | string[] | undefined>, path: "/dashboard/follow-ups" }
 
-  const rows = (list: RLead[], cursorParam: string) => {
-    // Oldest first, keyset-paged on (follow-up date, id) so every follow-up is reachable.
-    const page = pageInMemory(
-      list,
-      first(sp[cursorParam]),
-      SHOWN,
-      (l) => l.nextFollowUp!,
-      (l) => l.id,
-      false,
-    )
-    return (
-      <>
-        <DayList items={leadItems(page.rows)} today={today} />
-        <FollowUpPager
-          {...pager}
-          keys={page.rows.map(leadKey)}
-          total={page.total}
-          start={page.offset}
-          shown={page.rows.length}
-          prevCursor={page.prevCursor}
-          nextCursor={page.nextCursor}
-          cursorParam={cursorParam}
-        />
-      </>
-    )
-  }
+  const rows = (page: typeof duePage, cursorParam: string) => (
+    <>
+      <DayList items={leadItems(page.rows)} today={today} />
+      <FollowUpPager
+        {...pager}
+        keys={page.rows.map(leadKey)}
+        total={page.total}
+        start={page.offset}
+        shown={page.rows.length}
+        prevCursor={page.prevCursor}
+        nextCursor={page.nextCursor}
+        cursorParam={cursorParam}
+      />
+    </>
+  )
   const bdRows = (list: NonNullable<NonNullable<typeof bd>["dueList"]>, total: number, cursorParam: string) => (
     <>
       <DayList items={bdItems(list.rows)} today={today} />
@@ -230,7 +232,6 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     )
   const dueOf = show === "today" ? "today" : "week"
   const dueCount = count[dueOf]
-  const dueList = show === "today" ? dueToday : upcoming
 
   const whose = user.role !== "employee" && (
     <LinkTabs
@@ -305,7 +306,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                 {count.overdue
                   ? lists(
                       "overdue",
-                      overdue.length ? rows(overdue, "ocursor") : null,
+                      overdue.length ? rows(overduePage, "ocursor") : null,
                       bd?.overdueList ? bdRows(bd.overdueList, bd.overdue, "bocursor") : null,
                     )
                   : UPDATING}
@@ -334,7 +335,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                 {dueCount
                   ? lists(
                       dueOf,
-                      dueList.length ? rows(dueList, "ucursor") : null,
+                      dueList.length ? rows(duePage, "ucursor") : null,
                       bd?.dueList ? bdRows(bd.dueList, dueCount - dueList.length, "bucursor") : null,
                     )
                   : UPDATING}
@@ -383,12 +384,12 @@ function DayList({ items, today }: { items: Item[]; today: string }) {
                       <div className="flex min-w-0 items-center gap-3">
                         <RecordAvatar name={x.name} />
                         <div className="min-w-0">
-                          <Link
+                          <HoverLink
                             href={x.href}
                             className="font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
                           >
                             {x.name}
-                          </Link>
+                          </HoverLink>
                           <p className="text-body-sm text-muted-foreground [overflow-wrap:anywhere]">
                             {x.about.filter(Boolean).join(" · ")}
                           </p>
