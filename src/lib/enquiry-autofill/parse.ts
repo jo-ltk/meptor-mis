@@ -73,18 +73,18 @@ export function findService(text: string, services: readonly string[]): string |
 function best(from: string[], services: readonly string[]): string | null {
   const said = new Set(from.map(stem))
   const scored = services
-    .map((service) => ({
-      service,
-      hits: new Set(
-        words(service)
-          .map(stem)
-          .filter((w) => said.has(w)),
-      ).size,
-    }))
+    .map((service) => {
+      const all = [...new Set(words(service).map(stem))].sort()
+      const hit = all.filter((w) => said.has(w))
+      return { service, hit: hit.join(), hits: hit.length, extra: all.length - hit.length }
+    })
     .filter((x) => x.hits)
-    .sort((a, b) => b.hits - a.hits)
-  // Two services that fit equally well: leave the choice to the person.
-  return scored[0] && scored[0].hits !== scored[1]?.hits ? scored[0].service : null
+    .sort((a, b) => b.hits - a.hits || a.extra - b.extra)
+  const [top, ...others] = scored
+  // "payroll" means "Payroll Management", not the "Payroll Advisory" somebody typed once. Two different services that fit equally
+  // well are left to the person.
+  const tied = others.some((x) => x.hits === top.hits && (x.hit !== top.hit || x.extra === top.extra))
+  return top && !tied ? top.service : null
 }
 
 const tidy = (v: string | undefined | null, max = 180) =>
