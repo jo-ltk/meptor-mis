@@ -1,6 +1,6 @@
 /** Shared Business Development plumbing: verified-user/RLS wrapper, permissions, audit, input primitives and pagination constants. Domain modules import from here; service.ts is the public barrel. */
 import "server-only"
-import { getTableName, isNull, sql, type AnyColumn, type InferSelectModel } from "drizzle-orm"
+import { getTableName, isNull, sql, type AnyColumn, type InferSelectModel, type SQLWrapper } from "drizzle-orm"
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
 import { getCurrentOrgId, getUserDb, hasVerifiedContext } from "@/db/rls"
@@ -271,6 +271,10 @@ export const notArchived = (column: AnyColumn) => (archiveSchemaReady() ? isNull
 
 /** Raw-SQL variant for correlated subqueries, e.g. notArchivedSql("e") -> `AND e.archived_at IS NULL`. */
 export const notArchivedSql = (alias: string) => (archiveSchemaReady() ? sql` AND ${sql.identifier(alias)}.archived_at IS NULL` : sql``)
+
+/** Invoiced so far on a work order, in minor units. */
+export const invoicedOnWork = (workId: SQLWrapper) =>
+  sql`coalesce((SELECT sum(i.amount_minor) FROM bd_invoices i WHERE i.work_order_id = ${workId}${notArchivedSql("i")}), 0)`
 
 /** A BD row as BD queries return it: every column except the archive trio (see above). */
 export type BdRow<T> = Omit<T, "archivedAt" | "archivedBy" | "archiveReason">

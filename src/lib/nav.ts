@@ -229,15 +229,15 @@ export const NAV_ACTIONS: NavAction[] = [
     module: "business-development",
     title: "Company",
     hint: "Start a new client record",
-    href: "/dashboard/companies#add-company",
+    href: "/dashboard/companies?intent=company",
     icon: "building-2",
     permission: "bd:manage",
   },
   {
     module: "business-development",
     title: "Enquiry",
-    hint: "Open the company, then create the enquiry",
-    href: "/dashboard/companies",
+    hint: "Someone asked for something",
+    href: "/dashboard/enquiries?intent=enquiry",
     icon: "message-square-text",
     permission: "bd:manage",
   },
@@ -371,8 +371,8 @@ export type BreadcrumbLocation = {
 
 /** "+ New" intent flows land on a list page (?intent=…): the breadcrumb names the intent, not just the list. */
 const INTENT_LEAF: Record<string, Record<string, string>> = {
-  "/dashboard/companies": { enquiry: "New enquiry" },
-  "/dashboard/enquiries": { quotation: "New quotation" },
+  "/dashboard/companies": { enquiry: "New enquiry", company: "New company" },
+  "/dashboard/enquiries": { quotation: "New quotation", enquiry: "New enquiry" },
   "/dashboard/quotations": { work: "New work order" },
   "/dashboard/work": { invoice: "New invoice" },
 }

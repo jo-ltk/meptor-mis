@@ -678,7 +678,8 @@ async function _enquiriesPageData(opts: {
   queueCursor?: string
 }) {
   const [result, employees, tasks] = await inTurn(
-    () => enquiryPage({ search: opts.search, status: opts.status, assigneeId: opts.assigneeId, cursor: opts.cursor }),
+    // A queue is its own list: the enquiries behind it are not shown then.
+    () => (opts.queue ? Promise.resolve(null) : enquiryPage({ search: opts.search, status: opts.status, assigneeId: opts.assigneeId, cursor: opts.cursor })),
     () => assignableEmployees(),
     () => opts.queue ? followUpQueue(opts.queue, opts.queueCursor) : Promise.resolve(null),
   )

@@ -12,7 +12,8 @@ describe("daily test 2026-12-22 fixes", () => {
     expect(actions).toContain('dedupeKey: `paid-status|${savedId}|')
     expect(actions).toContain("Partly paid needs a recorded payment")
     const page = read("src/app/(app)/dashboard/income/page.tsx")
-    expect(page).toContain("{!ctx.canImport && <NoDataEmpty")
+    // Whoever may add income sees the list with its Add button; the "no data" banner is for the others only.
+    expect(page).toMatch(/hasData \|\| ctx\.canImport \? \(\s*<IncomeTable/)
   })
   it("payments success clears submitted errors and returns redirectTo", () => {
     const form = read("src/components/form/form-kit.tsx")

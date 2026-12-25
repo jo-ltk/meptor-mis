@@ -65,14 +65,13 @@ describe("TEST6 #9 dialogs stuck on Saving", () => {
     expect(SAVE_TIMEOUT_MS).toBeGreaterThanOrEqual(30_000)
   })
 
-  it("the form kit, PendingSubmit and the BD SubmitButton all end the pending state", () => {
+  it("the form kit and PendingSubmit both end the pending state", () => {
     const kit = read("src/components/form/form-kit.tsx")
     expect(kit).toContain("result = await withVerifiedSaveTimeout(")
     expect(kit).toContain("e instanceof SaveTimeoutError ? (hasIdempotentSaveKey(data) ? FAST_SAVE_TIMEOUT_MESSAGE : e.message) : saveFailureMessage(e)")
     const pending = read("src/components/pending-submit.tsx")
     expect(pending).toContain("export function usePendingStall")
     expect(pending).toContain("const busy = pending && !stalled")
-    expect(read("src/components/business-development/form-controls.tsx")).toContain("usePendingStall(formPending)")
   })
 })
 

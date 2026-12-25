@@ -4,6 +4,7 @@
  */
 import { expect, test, type Page } from "@playwright/test"
 import { signInAsFirstAdmin, waitForHydration } from "./first-admin"
+import { acceptAndStart, makeQuotation, newCompany, newEnquiryHere, nextStep, openCompanyForm, popup, saveQuotation } from "./bd-steps"
 
 const run = Date.now().toString(36)
 const PHONE = { width: 390, height: 844 }
@@ -57,7 +58,7 @@ test.beforeEach(async ({ page }) => {
 for (const size of ["desktop", "phone"] as const) {
   test(`1. the first typed character is kept in every create form (${size})`, async ({ page }) => {
     if (size === "phone") await page.setViewportSize(PHONE)
-    for (const path of ["/dashboard/leads/new?type=hr_service", "/dashboard/leads/new?type=employer", "/dashboard/candidates/new", "/dashboard/companies"]) {
+    for (const path of ["/dashboard/leads/new?type=hr_service", "/dashboard/leads/new?type=employer", "/dashboard/candidates/new", "/dashboard/companies?intent=company"]) {
       await openForm(page, path)
       await field(page, "name").click()
       await page.keyboard.type("QA-HARK")
@@ -72,43 +73,30 @@ for (const size of ["desktop", "phone"] as const) {
 
 test("2. Record payment pre-selects the invoice it was opened from", async ({ page }) => {
   test.setTimeout(300_000)
-  await openForm(page, "/dashboard/companies")
-  await setField(page, "name", `Payer ${run}`)
-  await page.getByRole("button", { name: "Create company" }).click()
-  await page.waitForURL(/\/companies\/[0-9a-f-]{36}/)
-  await setField(page, "description", "Payroll")
-  await page.getByRole("button", { name: "Create enquiry" }).click()
-  await page.waitForURL(/\/enquiries\/[0-9a-f-]{36}/)
-  await page.getByLabel("Item 1 description").fill("Payroll setup")
-  await page.getByLabel("Item 1 unit price").fill("1000")
-  await page.getByRole("button", { name: "Save draft quotation" }).click()
-  await page.waitForURL(/\/quotations\/[0-9a-f-]{36}/)
-  for (const step of ["Mark as sent", "Accept and create work order"]) {
-    await page.getByRole("button", { name: step }).click()
-    await page.getByRole("button", { name: "Confirm", exact: true }).click()
-    if (step === "Mark as sent") await expect(page.getByRole("button", { name: step })).toHaveCount(0)
-  }
-  await page.waitForURL(/\/work\/[0-9a-f-]{36}/)
-  const work = page.url().split("?")[0]
-  await choose(page, "Set status", "In Progress")
-  await page.getByRole("button", { name: "Save status" }).click()
-  await expect(page.locator('input[name="invoiceNumber"]').filter({ visible: true })).toBeVisible()
+  await newCompany(page, `Payer ${run}`)
+  await newEnquiryHere(page, "Payroll")
+  await makeQuotation(page, [{ description: "Payroll setup", price: "1000" }])
+  await saveQuotation(page)
+  const work = `/dashboard/work/${await acceptAndStart(page)}`
   const numbers = [`${run}-INV-01`, `${run}-INV-02`]
   for (const n of numbers) {
     await page.goto(work)
-    await waitForHydration(page, 'input[name="invoiceNumber"]')
+    await waitForHydration(page, "main button")
+    await nextStep(page, "Create invoice").click()
     await setField(page, "invoiceNumber", n)
     await setField(page, "amount", "300")
-    await page.getByRole("button", { name: "Issue invoice" }).click()
+    await popup(page).getByRole("button", { name: "Create invoice" }).click()
     await page.waitForURL(/\/invoices\/[0-9a-f-]{36}/)
   }
   await page.goto("/dashboard/invoices")
   for (const n of [numbers[1], numbers[0]]) {
-    await page.getByRole("link", { name: n }).filter({ visible: true }).first().click()
+    await page.getByRole("list", { name: "Invoices" }).getByRole("listitem").filter({ hasText: n }).getByRole("link").first().click()
     await page.waitForURL(/\/invoices\/[0-9a-f-]{36}/)
-    await page.getByRole("link", { name: "Record payment" }).or(page.getByRole("button", { name: "Record payment" })).filter({ visible: true }).first().click()
-    await page.waitForURL(/\/payments\/new/)
-    await expect(page.getByRole("combobox", { name: "Invoice 1" }).filter({ visible: true })).toContainText(n)
+    await nextStep(page, "Record payment").click()
+    await expect(popup(page).getByRole("region", { name: "Where this money goes" })).toContainText(n)
+    await expect(popup(page).getByLabel("Amount received")).toHaveValue("300.00")
+    await popup(page).getByRole("button", { name: "Close" }).click()
+    await expect(popup(page)).toBeHidden()
     await page.locator('a[href="/dashboard/invoices"]').filter({ visible: true }).first().click()
     await page.waitForURL(/\/invoices$/)
   }
@@ -253,9 +241,9 @@ test("7. KPIs are current after Back, and the list shows everyone whatever the p
 
 test("8. the same company is not saved twice without a confirmation", async ({ page }) => {
   const make = async (name: string) => {
-    await openForm(page, "/dashboard/companies")
+    await openCompanyForm(page)
     await setField(page, "name", name)
-    await page.getByRole("button", { name: "Create company" }).click()
+    await page.getByRole("button", { name: "Save company" }).click()
   }
   await make(`Hark Traders ${run}`)
   await page.waitForURL(/\/companies\/[0-9a-f-]{36}/)
@@ -266,7 +254,7 @@ test("8. the same company is not saved twice without a confirmation", async ({ p
     expect(new URL(page.url()).pathname).toBe("/dashboard/companies")
   }
   await page.getByText("This is a different company — create it anyway").click()
-  await page.getByRole("button", { name: "Create company" }).click()
+  await page.getByRole("button", { name: "Save company" }).click()
   await page.waitForURL(/\/companies\/[0-9a-f-]{36}/)
 })
 

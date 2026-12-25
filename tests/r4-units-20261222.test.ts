@@ -22,7 +22,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { AdSpendSection } from "@/app/(app)/dashboard/ad-spend-section"
 import { CandidateList } from "@/app/(app)/dashboard/candidates/candidate-list"
 import { positionsWarning } from "@/app/(app)/dashboard/vacancies/vacancy-form-values"
-import { BdCursorPager, BdPager } from "@/components/business-development/shared"
+import { BdCursorPager } from "@/components/business-development/shared"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { DayInput } from "@/components/form/day-input"
 import { withoutStaleErrors } from "@/components/form/form-kit"
@@ -217,9 +217,8 @@ describe("R4-11 spacing and dates", () => {
     expect(showingLabel("51–100", 1630)).toBe("Showing 51–100 of 1,630")
     expect(pageLabel(1, 2)).toBe("Page 1 of 2")
     expect(pageLabel(5, 0)).toBe("Page 1 of 1")
-    const pager = text(renderToStaticMarkup(h(BdPager, { total: 60, page: 1, pageSize: 50, params: {}, path: "/x" })))
-    expect(pager).toContain("Showing 1–50 of 60")
-    expect(pager).toContain("Page 1 of 2")
+    const first = h(BdCursorPager, { total: 60, shown: 50, prevCursor: null, nextCursor: "c", params: {}, path: "/x" })
+    expect(text(renderToStaticMarkup(first))).toContain("Showing 1–50 of 60")
     const cursor = h(BdCursorPager, { total: 6, shown: 6, start: 0, prevCursor: null, nextCursor: null, params: {}, path: "/x" })
     expect(text(renderToStaticMarkup(cursor))).toContain("Showing 1–6 of 6")
   })

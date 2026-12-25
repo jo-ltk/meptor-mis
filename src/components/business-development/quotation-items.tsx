@@ -1,6 +1,7 @@
 "use client"
 
 import { AppDropdown } from "@/components/ui/app-dropdown"
+import { cn } from "@/lib/utils"
 import { useMemo, useState } from "react"
 import {
   computeQuoteLine,
@@ -14,6 +15,8 @@ type Row = { key: number; description: string; quantity: string; unitPrice: stri
 const blank = (key: number, description = ""): Row => ({ key, description, quantity: "1", unitPrice: "", discount: "", taxRate: "" })
 const cell =
   "h-9 w-full rounded-md border border-input bg-input-background px-2 text-sm outline-none hover:border-input-hover focus-visible:ring-2 focus-visible:ring-ring"
+
+const link = "rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
 
 /** One crore in major units: not a limit, only a prompt to look again. */
 const LARGE_QUOTE_MINOR = 1_000_000_000
@@ -31,8 +34,9 @@ export function QuotationItemsEditor({
   currencies: string[]
   defaultDescription?: string
 }) {
-  const [rows, setRows] = useState<Row[]>([blank(1, defaultDescription?.slice(0, 500) ?? "")])
+  const [rows, setRows] = useState<Row[]>([blank(1, defaultDescription ?? "")])
   const [cur, setCur] = useState(currency)
+  const [extras, setExtras] = useState(false)
   const computed = useMemo(
     () =>
       rows.map((r) => {
@@ -67,16 +71,6 @@ export function QuotationItemsEditor({
 
   return (
     <div className="grid gap-3" data-testid="quotation-items">
-      <div className="grid gap-1.5 text-sm font-medium">
-        Currency
-        <AppDropdown
-          aria-label="Currency"
-          name="currency"
-          value={cur}
-          onChange={setCur}
-          options={currencies.map((c) => ({ value: c, label: c }))}
-        />
-      </div>
       <div className="grid gap-3">
         {rows.map((r, i) => {
           const c = computed[i]
@@ -95,7 +89,7 @@ export function QuotationItemsEditor({
                   onChange={(e) => update(r.key, { description: e.target.value })}
                 />
               </label>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className={cn("grid grid-cols-2 gap-2", extras && "sm:grid-cols-4")}>
                 <label className="grid gap-1 text-xs font-medium">
                   Qty
                   <input
@@ -121,7 +115,7 @@ export function QuotationItemsEditor({
                     onChange={(e) => update(r.key, { unitPrice: e.target.value })}
                   />
                 </label>
-                <label className="grid gap-1 text-xs font-medium">
+                <label hidden={!extras} className={cn("gap-1 text-xs font-medium", extras && "grid")}>
                   Discount
                   <input
                     aria-label={`Item ${i + 1} discount`}
@@ -133,7 +127,7 @@ export function QuotationItemsEditor({
                     onChange={(e) => update(r.key, { discount: e.target.value })}
                   />
                 </label>
-                <label className="grid gap-1 text-xs font-medium">
+                <label hidden={!extras} className={cn("gap-1 text-xs font-medium", extras && "grid")}>
                   Tax %
                   <input
                     aria-label={`Item ${i + 1} tax rate`}
@@ -169,30 +163,46 @@ export function QuotationItemsEditor({
           )
         })}
       </div>
-      {rows.length < 50 && (
-        <button
-          type="button"
-          className="justify-self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
-          onClick={() => setRows((rs) => [...rs, blank(Math.max(...rs.map((x) => x.key)) + 1)])}
-        >
-          + Add item
-        </button>
-      )}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {rows.length < 50 && (
+          <button type="button" className={link} onClick={() => setRows((rs) => [...rs, blank(Math.max(...rs.map((x) => x.key)) + 1)])}>
+            + Add item
+          </button>
+        )}
+        {!extras && (
+          <button type="button" className={link} onClick={() => setExtras(true)}>
+            + Discount or tax
+          </button>
+        )}
+        <div className={cn("ms-auto w-28", currencies.length < 2 && "hidden")}>
+          <AppDropdown
+            aria-label="Currency"
+            name="currency"
+            value={cur}
+            onChange={setCur}
+            options={currencies.map((c) => ({ value: c, label: c }))}
+          />
+        </div>
+      </div>
       <dl className="grid gap-1 rounded-lg bg-muted/40 p-3 text-sm" aria-label="Quotation totals">
-        <div className="flex justify-between">
-          <dt>Subtotal</dt>
-          <dd>{fmt(sum((l) => l.grossMinor))}</dd>
-        </div>
-        <div className="flex justify-between">
-          <dt>Discount</dt>
-          <dd>− {fmt(sum((l) => l.discountMinor))}</dd>
-        </div>
-        <div className="flex justify-between">
-          <dt>Tax</dt>
-          <dd>{fmt(sum((l) => l.taxMinor))}</dd>
-        </div>
-        <div className="flex justify-between font-semibold">
-          <dt>Grand total</dt>
+        {extras && (
+          <>
+            <div className="flex justify-between">
+              <dt>Subtotal</dt>
+              <dd>{fmt(sum((l) => l.grossMinor))}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt>Discount</dt>
+              <dd>− {fmt(sum((l) => l.discountMinor))}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt>Tax</dt>
+              <dd>{fmt(sum((l) => l.taxMinor))}</dd>
+            </div>
+          </>
+        )}
+        <div className="flex justify-between text-base font-semibold">
+          <dt>Total</dt>
           <dd data-testid="quote-grand-total">{fmt(sum((l) => l.totalMinor))}</dd>
         </div>
       </dl>

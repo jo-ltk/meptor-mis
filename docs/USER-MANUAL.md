@@ -41,7 +41,7 @@ The production site is [meptor-mis.vercel.app](https://meptor-mis.vercel.app).
 | Recruitment          | Candidates          | Find candidates, move their stage, plan follow-ups and share CVs.          |
 | Recruitment          | Employers           | See who is hiring, whom to call, open roles and the next follow-up.        |
 | HR Services          | Other HR services   | Enquiries for payroll, HR consultancy, compliance and other services.      |
-| Business Development | BD dashboard        | Current BD pipeline and financial summary.                                 |
+| Business Development | BD dashboard        | Board of open deals, with counts, charts and money by currency below it.   |
 | Business Development | Companies           | Company directory and company records.                                     |
 | Business Development | Enquiries           | Company enquiries, filters and follow-up queues.                           |
 | Business Development | Quotations          | Draft, sent, accepted, rejected and expired quotations.                    |
@@ -346,7 +346,8 @@ This area is for **recruitment and HR services income**. It is separate from the
 payment workflow. Below the income cards, **Business Development payments received** adds those payments to show the combined total, the
 same on both tabs.
 
-- Income can be imported from Excel/CSV or added/edited by a user with permission.
+- Income can be imported from Excel/CSV or added/edited by a user with permission. **Add income record** needs only the
+  amount; the date and record ID are filled in. Targets, consultants and charts have their own tab on the page.
 - A record has an ID, income date, income type, status, amount and currency; it can also include an
   invoice date, related lead and notes.
 - The statuses are **Proposed**, **Expected**, **Invoiced**, **Partly paid**, **Paid** and **Cancelled**.
@@ -363,66 +364,68 @@ same on both tabs.
 
 The BD workflow is separate from the recruitment lead lists. A typical journey is:
 
-**Company -> Enquiry -> Follow-ups -> Quotation -> Work order -> Invoice -> Payment**
+**Enquiry -> Quotation -> Work order -> Invoice -> Payment**
+
+Every record shows these five stops and one **Next step** button. What the button opens is already filled in: check it
+and save. **Record payment** is at the top of every page.
+
+### The board (BD dashboard)
+
+Every open deal is a card in one of four columns: **To quote**, **Waiting for yes**, **Doing the work** and
+**To collect**. Click the button on a card, or drag the card to the next column. **Figures** below the board has the
+counts, charts and balances by currency, and the link to the BD lead sources and service types. These lists are
+distinct from the recruitment settings.
 
 ### Companies
 
-Open **Companies** to search the directory or add a company. Add a name first; industry, contact,
-phone, email, address and notes are optional. If the app shows a possible duplicate, open the
-existing company and check before confirming a new one.
+A company is added by itself when you save an enquiry with its name. You can also use **New company**; only the name is
+needed. If the app shows a possible duplicate, open the existing company and check before confirming a new one.
 
-Open a company name to see its enquiries and financial balance, and (if your role allows) add an
-enquiry or update company information.
+Open a company to see its enquiries, change its details, or see **What they owe and paid**.
 
-### Enquiries and follow-ups
+### Enquiries and calls
 
-An enquiry belongs to a company and describes what the company needs. It can include the service,
-source, contact, assigned employee, priority and notes. Use the **due today**, **overdue** and
-**upcoming** follow-up queues to decide what to do next.
+Click **New enquiry**. Paste a WhatsApp message or an email and the form fills itself, or type the company and what they
+need. The full message is kept in the notes. This works without AI; when AI is set up it also helps with the company,
+the contact and a short summary.
 
-Record each follow-up with its date, outcome and notes. A **Callback Requested** outcome needs a
-next action. Three **No Response** attempts close the enquiry as **Closed - No Response**. Closed or
-not-interested enquiries need an authorized, audited reopen before more follow-ups can be added.
+**Call today**, **Overdue calls** and **Next 7 days** show whom to call. Use **Log call** to save what happened and when
+to call again. A **Callback Requested** outcome needs a next action. Three **No Response** attempts close the enquiry as
+**Closed - No Response**. An administrator can reopen a closed enquiry with a reason.
 
 Common enquiry statuses are **New**, **Follow-up Required**, **Interested**, **Quoted**,
 **Work Confirmed**, **Not Interested** and **Closed - No Response**.
 
 ### Quotations
 
-Create a draft quotation from an enquiry. Add clear line descriptions, quantities and amounts; check
-the total, discount/tax and validity date. Mark the quotation **Sent** when it has been sent to the
-company. Record the decision as **Accepted**, **Rejected** or **Expired**.
+Click **Make quotation** and type the price. Items, discount, tax, validity and terms can be added. After you sent it to
+the client, click **Mark as sent**; the app does not email it. Then **Client said yes**, or **Client said no** on the
+quotation's page (rejected or expired, with a reason).
 
-Accepting a quotation creates one work order automatically. It does not create an invoice or payment.
+A yes creates one work order automatically. It does not create an invoice or payment.
 
 ### Work orders
 
-Work orders are created from accepted quotations. Open a work order to see its company, agreed
-amount, assignment, schedule and history. Authorized users can set the status to **Not Started**,
-**In Progress**, **On Hold**, **Completed** or **Cancelled**, add a note, and record schedule dates.
+Click **Start work** and later **Work is done**. If you may handle invoices, the invoice opens next. On the work order's
+page you can also put it on hold or cancel it (**Change status**), add a note, and set who does it and when.
+**Completed** and **Cancelled** are final.
 
 ### Invoices
 
-Once work has started, an authorized finance user can issue an invoice from the work-order page for
-part or all of the remaining agreed amount. The work cannot be **Not Started** or **Cancelled**.
-Check the invoice number, invoice date, optional due date and amount carefully: an issued invoice
-cannot be edited or deleted. The invoice register shows total, paid/allocated and outstanding
-amounts. Statuses include **Unpaid**, **Outstanding**, **Overdue**, **Partially paid** and **Paid**.
+The invoice opens with the amount that is still to be invoiced, the next free number, today's date and the usual payment
+term. Change the amount to invoice only a part. The work cannot be **Not Started** or **Cancelled**; an invoice made
+from the board starts the work too. An invoice can be corrected until money is received for it. Statuses include
+**Unpaid**, **Outstanding**, **Overdue**, **Partially paid** and **Paid**.
 
 ### Payments
 
-Record the date, amount, currency, method and reference for money received from a company. Then
-allocate the receipt to one or more eligible invoices. A payment that is not allocated remains
-**unapplied** and does not count as collected against an invoice until allocated.
+Click **Record payment**. Paste the bank SMS or UPI message, or choose who paid. The money goes to the invoice you opened
+it from and then to the oldest ones; click **Change** to split it yourself. Money left over is kept as an advance and can
+be put on an invoice later with **Put on invoice**. Pasted payment messages are read on your own device and never sent
+to AI.
 
-Payments and allocations are financial records. If one is wrong, use the authorized **Reverse**
-action with a reason. A reversal is recorded as a correction; it is not silently erased.
-
-### BD dashboard and settings
-
-The BD dashboard links to important queues and summarizes pipeline counts and financial balances
-separately by currency. **BD settings** controls the BD lead-source and service-type lists. These
-settings are distinct from the recruitment settings.
+Payments are financial records. If one is wrong, use **Correct** on the Payments page and give a reason. The payment
+stays visible as reversed; it is not silently erased.
 
 ## 10. Administration and account security
 

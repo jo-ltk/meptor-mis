@@ -5,6 +5,7 @@
  * Direct DB access here is only for ASSERTIONS (owner/auth/app clients on the disposable database).
  */
 import { waitForHydration } from "./first-admin"
+import { logCall, newCompany, newEnquiryHere } from "./bd-steps"
 import { expect, test, type Page } from "@playwright/test"
 import postgres from "postgres"
 import { appClient, ensureVerified, ownerClient } from "../tests/pg/env"
@@ -553,21 +554,9 @@ test("employee sees only assigned Business Development records (UI and direct UR
     ["RLS Alpha", U.employee],
     ["RLS Beta", U.employee2],
   ] as const) {
-    await page.goto("/dashboard/companies")
-    await page.getByLabel("Company name").fill(`${label} Co (PG)`)
-    await page.getByLabel("Contact person").fill("Fictional Contact")
-    await page.getByLabel("Email").fill(`${label.replace(" ", "-").toLowerCase()}@example.com`)
-    await page.getByRole("button", { name: "Create company" }).click()
-    await page.waitForURL(/\/companies\/[0-9a-f-]{36}(\?.*)?$/)
-    ids[`${label}:company`] = new URL(page.url()).pathname.split("/").at(-1)!
-    await page.locator('textarea[name="description"]').fill(`${label} fictional enquiry`)
+    ids[`${label}:company`] = await newCompany(page, `${label} Co (PG)`, `${label.replace(" ", "-").toLowerCase()}@example.com`)
     // The assignee list must contain the employees (user table read through the RLS user directory).
-    const sel = page.locator('select[name="assigneeId"]')
-    await expect(sel.locator("option", { hasText: assignee.name })).toHaveCount(1)
-    await sel.selectOption({ label: assignee.name })
-    await page.getByRole("button", { name: "Create enquiry" }).click()
-    await page.waitForURL(/\/enquiries\/[0-9a-f-]{36}(\?.*)?$/)
-    ids[`${label}:enquiry`] = new URL(page.url()).pathname.split("/").at(-1)!
+    ids[`${label}:enquiry`] = await newEnquiryHere(page, `${label} fictional enquiry`, assignee.name)
   }
   await logoutViaApi(page)
 
@@ -589,13 +578,12 @@ test("employee sees only assigned Business Development records (UI and direct UR
     await expect(page.getByText(`${other} fictional enquiry`)).toHaveCount(0)
     // Employees cannot create companies / enquiries (no manage permission): form absent + API refused.
     await page.goto("/dashboard/companies")
-    await expect(page.getByRole("button", { name: "Create company" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "New company" })).toHaveCount(0)
     // But they can record a follow-up on their own enquiry.
     const otherBefore = (await owner`select count(*)::int n from bd_follow_ups where enquiry_id=${ids[`${other}:enquiry`]}`)[0].n
     await page.goto(`/dashboard/enquiries/${ids[`${mine}:enquiry`]}`)
     await expect(page.getByText(`${mine} fictional enquiry`)).toBeVisible()
-    await page.getByLabel("Outcome", { exact: true }).selectOption({ label: "Interested" })
-    await page.getByRole("button", { name: "Save follow-up" }).click()
+    await logCall(page, "Interested")
     await expect
       .poll(async () => (await owner`select count(*)::int n from bd_follow_ups where enquiry_id=${ids[`${mine}:enquiry`]}`)[0].n, {
         timeout: 20000,
@@ -619,7 +607,7 @@ test("employee sees only assigned Business Development records (UI and direct UR
   // Viewer cannot write follow-ups even by direct form post to a known enquiry page.
   await login(page, U.viewer)
   await page.goto(`/dashboard/enquiries/${ids["RLS Alpha:enquiry"]}`)
-  await expect(page.getByRole("button", { name: "Save follow-up" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Log call/ })).toHaveCount(0)
   await logoutViaApi(page)
   results.bd = ids
 })
@@ -703,9 +691,9 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
   await page.goto("/dashboard/income")
   await expect(page.getByText(/Something went wrong/)).toHaveCount(0)
+  await page.getByRole("tab", { name: "Targets" }).click()
   await page.getByRole("button", { name: "Set target" }).click()
-  await page.locator("#ps").fill(today.slice(0, 8) + "01")
-  await page.locator("#amt").fill("123456")
+  await page.getByLabel("Target amount").fill("123456")
   await page.getByRole("button", { name: "Save target" }).click()
   await expect(
     page
@@ -740,6 +728,7 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
 test("legacy modules: viewer reads reports, cannot import/target; employee cannot reach any recruitment page", async ({ page }) => {
   await login(page, U.viewer)
   await page.goto("/dashboard/income")
+  await page.getByRole("tab", { name: "Targets" }).click()
   await expect(page.getByRole("button", { name: "Set target" })).toHaveCount(0)
   await page.goto("/dashboard/employers?period=last_12_months")
   await expect(page.getByText("Fictional Employer One (PG)").filter({ visible: true }).first()).toBeVisible()

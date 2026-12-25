@@ -1,19 +1,27 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { confirmDialog } from "@/components/confirm-dialog"
-import { AppDropdown } from "@/components/ui/app-dropdown"
+import { Popup } from "@/components/business-development/popup"
+import {
+  DateField,
+  MONEY_TYPING,
+  moneyNumber,
+  SelectField,
+  SubmitButton,
+  TextareaField,
+  TextField,
+  useFormFill,
+  useFormValue,
+  ValidatedForm,
+} from "@/components/form/form-kit"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Textarea } from "@/components/ui/textarea"
-import { DayInput, MonthInput } from "@/components/form/day-input"
+import { MonthInput } from "@/components/form/day-input"
 import { formatDate, formatMonth } from "@/lib/dates"
 import { formatMoney, formatPct } from "@/lib/format"
 import { useConfirmedChanges } from "@/lib/use-confirmed-changes"
@@ -25,7 +33,6 @@ import { useIncomeLive, WhileIncomePending } from "./income-live"
 import { deleteConsultantBudget, recordIncomePayment, saveConsultantBudget, saveTargetReasons } from "./actions"
 import { applyTargetChanges } from "@/lib/target-changes"
 import { useTargetLive } from "./target-live"
-
 
 // ───────────────────────────── record a payment received
 export type OpenIncome = LiveIncome & {
@@ -43,39 +50,31 @@ export function PaymentsCard({ entries: serverEntries, today }: { entries: OpenI
   const entries = serverEntries.map((e) => withPayment(e, live.pending.get(e.id))).filter((e) => e.amount - e.paid > 0.004)
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [entryId, setEntryId] = useState("")
-  // Same key for every Save press in this dialog, new one after a payment is recorded (see recordIncomePayment).
+  // Same key for every Save press in this popup, new one after a payment is recorded (see recordIncomePayment).
   const [submissionKey, setSubmissionKey] = useState(() => crypto.randomUUID())
-  const picked = entries.find((e) => e.id === entryId)
   // The collected figures arrive with `entries`: refresh until this record shows the payment (or has left the open list).
   const [paidEntry, setPaidEntry] = useState<{ id: string; before: number } | null>(null)
   useRefreshUntilConfirmed(router, !!paidEntry && serverEntries.some((e) => e.id === paidEntry.id && e.paid === paidEntry.before))
-  const due = picked ? Math.max(Math.round((picked.amount - picked.paid) * 100) / 100, 0) : null
   async function submit(form: FormData) {
-    if (busy) return
-    setBusy(true)
-    const payment = { date: String(form.get("paymentDate") ?? ""), amount: Number(form.get("amount")) }
+    const value = (name: string) => String(form.get(name) ?? "")
+    const payment = { date: value("paymentDate"), amount: moneyNumber(value("amount")) }
+    const picked = entries.find((e) => e.id === value("incomeEntryId"))
     const res = await recordIncomePayment({
       submissionKey,
-      incomeEntryId: entryId,
+      incomeEntryId: value("incomeEntryId"),
       paymentDate: payment.date,
       amount: payment.amount,
-      reference: String(form.get("reference") ?? ""),
+      reference: value("reference"),
     })
-    setBusy(false)
-    if (res.ok) {
-      toast.success("Payment recorded.", { description: "The amount still due is updated." })
-      setOpen(false)
-      router.refresh()
-      if (picked) {
-        // The figures and the row take the payment in the same moment, not when the refreshed page arrives.
-        if (live.basis) live.publish(picked.id, incomeAfterPayment(picked, payment, live.basis))
-        setPaidEntry({ id: picked.id, before: serverEntries.find((e) => e.id === picked.id)?.paid ?? picked.paid })
-      }
-      setEntryId("")
-      setSubmissionKey(crypto.randomUUID())
-    } else toast.error(res.error)
+    if (!res.ok) return { error: res.error, fields: "fields" in res ? res.fields : undefined }
+    toast.success("Payment recorded.", { description: "The amount still due is updated." })
+    router.refresh()
+    if (picked) {
+      // The figures and the row take the payment in the same moment, not when the refreshed page arrives.
+      if (live.basis) live.publish(picked.id, incomeAfterPayment(picked, payment, live.basis))
+      setPaidEntry({ id: picked.id, before: serverEntries.find((e) => e.id === picked.id)?.paid ?? picked.paid })
+    }
+    setSubmissionKey(crypto.randomUUID())
   }
   return (
     <>
@@ -88,55 +87,67 @@ export function PaymentsCard({ entries: serverEntries, today }: { entries: OpenI
         <PlusIcon />
         Record a payment
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Record a payment received</DialogTitle>
-            <DialogDescription>
-              Money actually received, on the date it was received. It is added to the income record&apos;s payment history and counted as
-              collected on that date.
-            </DialogDescription>
-          </DialogHeader>
-          <form action={submit} className="grid gap-3">
-            <div className="grid gap-1 text-sm">
-              Income record
-              <AppDropdown
-                aria-label="Income record"
-                required
-                placeholder="Choose a record"
-                value={entryId}
-                onChange={setEntryId}
-                options={entries.map((e) => ({
-                  value: e.id,
-                  label: `${e.externalId} · ${e.typeLabel}${e.related ? ` · ${e.related}` : ""} · ${formatMoney(e.amount - e.paid, e.currency)} due`,
-                }))}
-              />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="grid gap-1 text-sm">
-                Payment date
-                <DayInput name="paymentDate" required max={today} defaultValue={today} />
-              </label>
-              <label className="grid gap-1 text-sm">
-                Amount received{picked ? ` (${picked.currency})` : ""}
-                <Input name="amount" type="number" min="0.01" step="0.01" required max={due ?? undefined} />
-              </label>
-            </div>
-            {due !== null && (
-              <p className="text-xs text-muted-foreground">Still due on this record: {formatMoney(due, picked!.currency)}.</p>
-            )}
-            <label className="grid gap-1 text-sm">
-              Payment reference (receipt, UTR…)
-              <Input name="reference" maxLength={180} />
-            </label>
-            <DialogFooter>
-              <Button type="submit" disabled={busy || !entryId}>
-                {busy ? <Spinner /> : null}Save payment
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {open && (
+        <Popup
+          title="Record a payment received"
+          description="For an income record in this list"
+          onSaved={() => setOpen(false)}
+          onClose={() => setOpen(false)}
+        >
+          <ValidatedForm action={submit} errorTitle="Payment not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+            <PaymentFields entries={entries} today={today} />
+            <SubmitButton className="sm:col-span-2">Save payment</SubmitButton>
+          </ValidatedForm>
+        </Popup>
+      )}
+    </>
+  )
+}
+
+const dueOn = (e: OpenIncome) => Math.max(Math.round((e.amount - e.paid) * 100) / 100, 0)
+
+function PaymentFields({ entries, today }: { entries: OpenIncome[]; today: string }) {
+  const fill = useFormFill()
+  const only = entries.length === 1 ? entries[0] : undefined
+  const chosen = useFormValue("incomeEntryId")
+  const picked = entries.find((e) => e.id === chosen)
+  const due = picked ? dueOn(picked) : 0
+  const id = picked?.id
+  // Usually the whole amount was paid, so it is filled in.
+  useEffect(() => {
+    if (id) fill({ amount: due.toFixed(2) })
+  }, [id, due, fill])
+  return (
+    <>
+      <SelectField
+        name="incomeEntryId"
+        label="Which income?"
+        required
+        placeholder="Choose a record"
+        options={entries.map((e) => ({
+          value: e.id,
+          label: `${e.externalId} · ${e.typeLabel}${e.related ? ` · ${e.related}` : ""} · ${formatMoney(e.amount - e.paid, e.currency)} due`,
+        }))}
+        defaultValue={only?.id ?? ""}
+        className="sm:col-span-2"
+      />
+      <TextField
+        name="amount"
+        label={`Amount received${picked ? ` (${picked.currency})` : ""}`}
+        required
+        inputMode="decimal"
+        allow={MONEY_TYPING}
+        validate={(v) =>
+          moneyNumber(v) > 0
+            ? picked && moneyNumber(v) > due
+              ? `Only ${formatMoney(due, picked.currency)} is still due.`
+              : null
+            : "Enter an amount above 0."
+        }
+        hint={picked ? `Still due: ${formatMoney(due, picked.currency)}` : undefined}
+      />
+      <DateField name="paymentDate" label="Received on" required max={today} defaultValue={today} />
+      <TextField name="reference" label="Reference (receipt, UTR)" maxLength={180} className="sm:col-span-2" />
     </>
   )
 }
@@ -167,25 +178,15 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
   })
   const rows = applyTargetChanges(serverRows, pending).map((r) => ({ ...r, ...texts.pending.get(r.id) }))
   const [edit, setEdit] = useState<TargetProgressRow | null>(null)
-  const [busy, setBusy] = useState(false)
   async function submit(form: FormData) {
     if (!edit) return
-    setBusy(true)
-    const res = await answerOf(() => saveTargetReasons({
-      id: edit.id,
-      shortfallReason: String(form.get("reason") ?? ""),
-      improvementSuggestion: String(form.get("suggestion") ?? ""),
-    }))
-    setBusy(false)
-    if (res.ok) {
-      texts.publish(edit.id, {
-        reason: String(form.get("reason") ?? "").trim() || null,
-        suggestion: String(form.get("suggestion") ?? "").trim() || null,
-      })
-      toast.success("Saved.", { description: "The shortfall reason and suggestion are updated." })
-      setEdit(null)
-      router.refresh()
-    } else toast.error(res.error)
+    const reason = String(form.get("reason") ?? ""),
+      suggestion = String(form.get("suggestion") ?? "")
+    const res = await answerOf(() => saveTargetReasons({ id: edit.id, shortfallReason: reason, improvementSuggestion: suggestion }))
+    if (!res.ok) return { error: res.error }
+    texts.publish(edit.id, { reason: reason.trim() || null, suggestion: suggestion.trim() || null })
+    toast.success("Saved.", { description: "The shortfall reason and suggestion are updated." })
+    router.refresh()
   }
   return (
     <Card>
@@ -249,33 +250,20 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
           <p className="text-body-sm text-muted-foreground">No targets overlap this period.</p>
         )}
       </CardContent>
-      <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Reason and suggestion</DialogTitle>
-            <DialogDescription>
-              {edit
-                ? `${edit.incomeLabel} · ${edit.periodType === "month" ? formatMonth(edit.periodStart) : formatDate(edit.periodStart)} · ${formatPct(edit.achievement)} achieved`
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <form action={submit} className="grid gap-3" key={edit?.id}>
-            <label className="grid gap-1 text-sm">
-              Reason for not achieving the target
-              <Textarea name="reason" rows={3} maxLength={2000} defaultValue={edit?.reason ?? ""} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              Suggestion for facing the barrier
-              <Textarea name="suggestion" rows={3} maxLength={2000} defaultValue={edit?.suggestion ?? ""} />
-            </label>
-            <DialogFooter>
-              <Button type="submit" disabled={busy}>
-                {busy ? <Spinner /> : null}Save
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {edit && (
+        <Popup
+          title="Reason and suggestion"
+          description={`${edit.incomeLabel} · ${edit.periodType === "month" ? formatMonth(edit.periodStart) : formatDate(edit.periodStart)} · ${formatPct(edit.achievement)} achieved`}
+          onSaved={() => setEdit(null)}
+          onClose={() => setEdit(null)}
+        >
+          <ValidatedForm action={submit} errorTitle="Not saved" className="grid gap-4">
+            <TextareaField name="reason" label="Why was the target not reached?" rows={3} maxLength={2000} defaultValue={edit.reason ?? ""} />
+            <TextareaField name="suggestion" label="What could help?" rows={3} maxLength={2000} defaultValue={edit.suggestion ?? ""} />
+            <SubmitButton>Save</SubmitButton>
+          </ValidatedForm>
+        </Popup>
+      )}
     </Card>
   )
 }
@@ -349,38 +337,38 @@ export function ConsultantsCard({
     [...saved.pending.keys()].some((key) => key.startsWith(`${r.consultantId}|`) && key.endsWith(`|${r.currency}`))
   const [open, setOpen] = useState(false)
   const [edit, setEdit] = useState<ConsultantBudgetRow | null>(null)
-  const [busy, setBusy] = useState(false)
-  async function submit(form: FormData) {
-    setBusy(true)
-    const typed = (name: string) => String(form.get(name) ?? "").trim() || null
-    const res = await answerOf(() => saveConsultantBudget({
-      consultantId: String(form.get("consultantId") ?? ""),
-      periodStart: `${String(form.get("month") ?? "")}-01`,
-      currency: String(form.get("currency") ?? currencies[0]),
-      budgetAmount: String(form.get("budgetAmount") ?? ""),
-      feedback: String(form.get("feedback") ?? ""),
-      improvementSuggestions: String(form.get("suggestions") ?? ""),
-    }))
-    setBusy(false)
-    if (res.ok) {
-      const row: ConsultantBudgetRow = {
-        id: "",
-        consultantId: typed("consultantId") ?? "",
-        consultant: consultants.find((c) => c.id === typed("consultantId"))?.name ?? "",
-        periodStart: `${typed("month")}-01`,
-        currency: typed("currency") ?? currencies[0],
-        budget: typed("budgetAmount") === null ? null : Number(typed("budgetAmount")),
-        feedback: typed("feedback"),
-        suggestions: typed("suggestions"),
-      }
-      saved.publish(budgetKey(row), { ...row, id: budgetKey(row) })
-      toast.success("Consultant details saved.", { description: "The budget, feedback and suggestions for that month are updated." })
-      setOpen(false)
-      router.refresh()
-      setEdit(null)
-    } else toast.error(res.error)
+  const close = () => {
+    setOpen(false)
+    setEdit(null)
   }
-  const dialogOpen = open || !!edit
+  async function submit(form: FormData) {
+    const typed = (name: string) => String(form.get(name) ?? "").trim() || null
+    const budget = typed("budgetAmount")
+    const row: ConsultantBudgetRow = {
+      id: "",
+      consultantId: typed("consultantId") ?? "",
+      consultant: consultants.find((c) => c.id === typed("consultantId"))?.name ?? "",
+      periodStart: `${typed("month")}-01`,
+      currency: typed("currency") ?? currencies[0],
+      budget: budget === null ? null : moneyNumber(budget),
+      feedback: typed("feedback"),
+      suggestions: typed("suggestions"),
+    }
+    const res = await answerOf(() =>
+      saveConsultantBudget({
+        consultantId: row.consultantId,
+        periodStart: row.periodStart,
+        currency: row.currency,
+        budgetAmount: row.budget === null ? "" : String(row.budget),
+        feedback: row.feedback ?? "",
+        improvementSuggestions: row.suggestions ?? "",
+      }),
+    )
+    if (!res.ok) return { error: res.error, fields: "fields" in res ? res.fields : undefined }
+    saved.publish(budgetKey(row), { ...row, id: budgetKey(row) })
+    toast.success("Consultant details saved.", { description: "The budget, feedback and suggestions for that month are updated." })
+    router.refresh()
+  }
   return (
     <Card>
       <CardHeader>
@@ -501,68 +489,47 @@ export function ConsultantsCard({
           </div>
         )}
       </CardContent>
-      {canManage && (
-        <Dialog
-          open={dialogOpen}
-          onOpenChange={(o) => {
-            if (!o) {
-              setOpen(false)
-              setEdit(null)
-            }
-          }}
+      {canManage && (open || edit) && (
+        <Popup
+          title={edit ? "Edit consultant entry" : "Consultant budget and feedback"}
+          description="One entry per consultant, month and currency. Saving again replaces it"
+          onSaved={close}
+          onClose={close}
         >
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{edit ? "Edit consultant entry" : "Consultant budget and feedback"}</DialogTitle>
-              <DialogDescription>
-                One entry per consultant, month and currency; saving again for the same month replaces it.
-              </DialogDescription>
-            </DialogHeader>
-            <form action={submit} className="grid max-h-[70vh] gap-3 overflow-y-auto sm:grid-cols-2" key={edit?.id ?? "new"}>
-              <div className="grid gap-1 text-sm sm:col-span-2">
-                Consultant
-                <AppDropdown
-                  aria-label="Consultant"
-                  name="consultantId"
-                  required
-                  placeholder="Choose a user"
-                  defaultValue={edit?.consultantId ?? ""}
-                  options={consultants.map((c) => ({ value: c.id, label: c.name }))}
-                />
-              </div>
-              <label className="grid gap-1 text-sm">
-                Month
-                <MonthInput name="month" required defaultValue={edit?.periodStart.slice(0, 7) ?? defaultMonth} />
-              </label>
-              <div className="grid gap-1 text-sm">
-                Currency
-                <AppDropdown
-                  aria-label="Currency"
-                  name="currency"
-                  defaultValue={edit?.currency ?? currencies[0]}
-                  options={currencies.map((c) => ({ value: c, label: c }))}
-                />
-              </div>
-              <label className="grid gap-1 text-sm sm:col-span-2">
-                Budget estimate for the consultant (optional)
-                <Input name="budgetAmount" type="number" min="0" step="0.01" defaultValue={edit?.budget ?? ""} />
-              </label>
-              <label className="grid gap-1 text-sm sm:col-span-2">
-                Feedback from the consultant
-                <Textarea name="feedback" rows={3} maxLength={4000} defaultValue={edit?.feedback ?? ""} />
-              </label>
-              <label className="grid gap-1 text-sm sm:col-span-2">
-                Anything to improve, suggestions
-                <Textarea name="suggestions" rows={3} maxLength={4000} defaultValue={edit?.suggestions ?? ""} />
-              </label>
-              <DialogFooter className="sm:col-span-2">
-                <Button type="submit" disabled={busy}>
-                  {busy ? <Spinner /> : null}Save
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+          <ValidatedForm key={edit?.id ?? "new"} action={submit} errorTitle="Not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+            <SelectField
+              name="consultantId"
+              label="Consultant"
+              required
+              placeholder="Choose a user"
+              defaultValue={edit?.consultantId ?? ""}
+              options={consultants.map((c) => ({ value: c.id, label: c.name }))}
+              className="sm:col-span-2"
+            />
+            <label className="grid content-start gap-1.5 text-label">
+              Month
+              <MonthInput name="month" required defaultValue={edit?.periodStart.slice(0, 7) ?? defaultMonth} />
+            </label>
+            <SelectField
+              name="currency"
+              label="Currency"
+              defaultValue={edit?.currency ?? currencies[0]}
+              options={currencies.map((c) => ({ value: c, label: c }))}
+            />
+            <TextField
+              name="budgetAmount"
+              label="Budget estimate (optional)"
+              inputMode="decimal"
+              allow={MONEY_TYPING}
+              validate={(v) => (!v || moneyNumber(v) >= 0 ? null : "Enter 0 or more.")}
+              defaultValue={edit?.budget === null || edit?.budget === undefined ? "" : String(edit.budget)}
+              className="sm:col-span-2"
+            />
+            <TextareaField name="feedback" label="Feedback from the consultant" rows={3} maxLength={4000} defaultValue={edit?.feedback ?? ""} className="sm:col-span-2" />
+            <TextareaField name="suggestions" label="Anything to improve?" rows={3} maxLength={4000} defaultValue={edit?.suggestions ?? ""} className="sm:col-span-2" />
+            <SubmitButton className="sm:col-span-2">Save</SubmitButton>
+          </ValidatedForm>
+        </Popup>
       )}
     </Card>
   )

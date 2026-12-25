@@ -22,8 +22,8 @@ describe("top navbar shortcuts", () => {
 
   it("keeps the + New menu to create flows, not a copy of the sidebar", () => {
     const pages = NAV_ACTIONS.filter((a) => navHrefs.includes(a.href))
-    // Only the Excel upload and the companies form are sidebar pages; every action has a hint and a module.
-    expect(pages.map((a) => a.href).sort()).toEqual(["/dashboard/companies", "/dashboard/imports"])
+    // Only the Excel upload is a sidebar page; the others open a form. Every action has a hint and a module.
+    expect(pages.map((a) => a.href)).toEqual(["/dashboard/imports"])
     for (const a of NAV_ACTIONS) expect(a.hint.length).toBeGreaterThan(0)
   })
 

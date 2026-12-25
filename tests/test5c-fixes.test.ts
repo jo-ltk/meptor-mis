@@ -19,7 +19,7 @@ describe("payment method select (TEST5 C)", () => {
     expect(normalisePaymentMethod("")).toBeNull()
   })
   it("the payment form is a select over that list, not free text", () => {
-    const form = read("src/app/(app)/dashboard/payments/new/payment-form.tsx")
+    const form = read("src/components/business-development/payment-form.tsx")
     expect(form).toContain("PAYMENT_METHODS.map")
     expect(form).toMatch(/<SelectField[^>]*name="method"/s)
     expect(form).not.toContain('placeholder="Bank transfer, UPI, cheque"')
@@ -39,7 +39,7 @@ describe("duplicate warning placement (TEST5 C)", () => {
     for (const f of [
       "src/app/(app)/dashboard/candidates/new/candidate-form.tsx",
       "src/app/(app)/dashboard/leads/lead-form.tsx",
-      "src/app/(app)/dashboard/companies/company-create-form.tsx",
+      "src/components/business-development/company-form.tsx",
     ]) {
       const src = read(f)
       expect(src, f).toContain("<DuplicateConfirmField")

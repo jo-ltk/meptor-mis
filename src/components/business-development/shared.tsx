@@ -1,31 +1,62 @@
-import { controlClass } from "@/components/ui/control"
 import { formatDateTime } from "@/lib/dates"
-import { pageLabel, pagerLabel } from "@/lib/format"
+import { pagerLabel } from "@/lib/format"
 import Link from "next/link"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { Button } from "@/components/ui/button"
 import { PlusIcon } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Disclosure } from "@/components/sdk/disclosure"
+import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { SavedBanner } from "@/components/business-development/saved-banner"
+import { RecordPaymentButton, StepHost } from "@/components/business-development/steps"
+import type { BdAccess } from "@/lib/business-development/access"
 import { SAVED } from "@/lib/saved-message"
 
+/** Every Business Development page: the same header, the same tabs, and Record payment always in the same place. */
 export function BdPage({
   title,
   subtitle,
   action,
+  access,
+  section,
+  payFrom,
   children,
 }: {
   title: string
   subtitle?: React.ReactNode
   action?: React.ReactNode
+  /** From bdAccess(): the tabs, and whether money may be recorded. */
+  access?: BdAccess
+  /** The tab this page belongs to. */
+  section?: string
+  /** Record payment opens for this company. Null: not here (archived, or the page is that form). */
+  payFrom?: { id: string; name: string } | null
   children: React.ReactNode
 }) {
+  const tabs = access?.tabs.map((t) => ({ ...t, active: t.href === section }))
+  const pay = access?.can.finance && payFrom !== null
   return (
     <PageContainer>
-      <PageHero eyebrow="Business Development" title={title} subtitle={subtitle} action={action} />
-      {children}
+      <StepHost>
+        <PageHero
+          eyebrow="Business Development"
+          title={title}
+          subtitle={subtitle}
+          tabs={tabs}
+          tabsLabel="Business Development"
+          action={
+            action || pay ? (
+              <>
+                {pay && <RecordPaymentButton company={payFrom} />}
+                {action}
+              </>
+            ) : undefined
+          }
+        />
+        {children}
+      </StepHost>
     </PageContainer>
   )
 }
@@ -64,19 +95,12 @@ export function BdArchivedNotice({ archivedAt, label }: { archivedAt: string | n
   )
 }
 
-export function BdError({ message }: { message?: string }) {
-  return message ? (
-    <Alert variant="destructive">
-      <AlertDescription>{message}</AlertDescription>
-    </Alert>
-  ) : null
-}
-
-export function BdCard({ title, children }: { title: string; children: React.ReactNode }) {
+export function BdCard({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
+        {action && <CardAction>{action}</CardAction>}
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
@@ -91,13 +115,77 @@ export function BdLink({ href, children }: { href: string; children: React.React
   )
 }
 
-export const inputClass = controlClass
-export const buttonClass =
-  "inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-export const secondaryButtonClass =
+/** The facts of a record. Empty ones show a dash, so staff see what is still missing. */
+export function BdFacts({ items }: { items: (readonly [label: string, value: React.ReactNode, wide?: boolean])[] }) {
+  return (
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-body-sm sm:grid-cols-3">
+      {items.map(([label, value, wide]) => (
+        <div key={label} className={wide ? "col-span-full" : "min-w-0"}>
+          <dt className="text-caption text-muted-foreground">{label}</dt>
+          <dd className="mt-0.5 font-medium break-words whitespace-pre-wrap">{value || "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function BdTable({ head, rows, empty, right = 0 }: {
+  head: string[]
+  rows: { id: string | number; cells: React.ReactNode[] }[]
+  empty?: string
+  /** This many of the last columns hold amounts. */
+  right?: number
+}) {
+  const side = (i: number) => (i >= head.length - right ? "text-right tabular-nums" : undefined)
+  if (!rows.length && empty) return <p className="py-4 text-center text-body-sm text-muted-foreground">{empty}</p>
+  return (
+    <div className="overflow-x-auto">
+      <table className={tableClass}>
+        <thead>
+          <tr>
+            {head.map((h, i) => (
+              <th key={h} className={side(i)}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              {r.cells.map((c, i) => (
+                <td key={i} className={side(i)}>
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Archiving is rare, so it is folded away at the end of a record page. Open when the record is archived. */
+export function BdArchiveSection({
+  allowed,
+  archive,
+  ...action
+}: { allowed: boolean; archive: { schemaReady: boolean; archivedAt: string | null; archiveReason: string | null } } & Pick<
+  React.ComponentProps<typeof BdArchiveAction>,
+  "kind" | "id" | "title" | "description"
+>) {
+  if (!allowed && !archive.archivedAt) return null
+  return (
+    <Disclosure title="Archive" summary="Take it out of lists, totals and reports" defaultOpen={!!archive.archivedAt}>
+      <BdArchiveAction {...action} {...archive} />
+    </Disclosure>
+  )
+}
+
+const secondaryButtonClass =
   "inline-flex min-h-10 items-center justify-center rounded-md border border-input bg-input-background px-4 py-2 text-sm font-medium hover:bg-muted"
-export const labelClass = "grid gap-1.5 text-sm font-medium"
-export const tableClass =
+const tableClass =
   "w-full text-left text-sm [&_td]:border-t [&_td]:border-row-border [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-table-head-foreground"
 
 /** Success feedback after a server action redirect (?saved=…); route-scoped, see SavedBanner. */
@@ -105,59 +193,6 @@ export function BdSaved({ saved }: { saved?: string | string[] }) {
   const key = typeof saved === "string" ? saved : undefined
   if (!key || !SAVED[key]) return null
   return <SavedBanner message={SAVED[key]} />
-}
-
-/** Server-rendered pager that keeps the other query parameters. */
-export function BdPager({
-  total,
-  page,
-  pageSize,
-  params,
-  path,
-}: {
-  total: number
-  page: number
-  pageSize: number
-  params: Record<string, string | string[] | undefined>
-  path: string
-}) {
-  const pages = Math.max(1, Math.ceil(total / pageSize))
-  const href = (p: number) => {
-    const q = new URLSearchParams()
-    for (const [k, v] of Object.entries(params))
-      if (typeof v === "string" && v && k !== "page" && k !== "saved" && k !== "error") q.set(k, v)
-    if (p > 1) q.set("page", String(p))
-    const s = q.toString()
-    return s ? `${path}?${s}` : path
-  }
-  const from = total ? (page - 1) * pageSize + 1 : 0,
-    to = Math.min(page * pageSize, total)
-  return (
-    <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-      <span>
-        {pagerLabel({ shown: Math.max(0, to - from + (total ? 1 : 0)), total, start: total ? from - 1 : 0 })}
-      </span>
-      <span className="flex gap-2">
-        {page > 1 ? (
-          <Link className={secondaryButtonClass} href={href(page - 1)}>
-            Previous
-          </Link>
-        ) : (
-          <span className={`${secondaryButtonClass} pointer-events-none opacity-50`}>Previous</span>
-        )}
-        <span className="self-center">
-          {pageLabel(page, pages)}
-        </span>
-        {page < pages ? (
-          <Link className={secondaryButtonClass} href={href(page + 1)}>
-            Next
-          </Link>
-        ) : (
-          <span className={`${secondaryButtonClass} pointer-events-none opacity-50`}>Next</span>
-        )}
-      </span>
-    </nav>
-  )
 }
 
 /** Keyset pager: Previous/Next carry opaque cursors, so rows added or removed between requests never repeat or vanish. Keeps other filters. */
@@ -223,17 +258,23 @@ export function BdCursorPager({
 export const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "")
 export const money = (minor: number, currency: string) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(minor / 100)
-/**
- * The first line of a change history: how the record came to exist. Business Development has no import, so every company and enquiry was
- * typed in. Shown on the oldest page of the history, under the edits.
- */
-export function CreatedRow({ at, by }: { at: Date | string; by: string | null }) {
+
+/** The change history of a company or an enquiry. Its oldest page ends with how the record came to exist: BD records are always typed in. */
+export function BdChanges({
+  rows,
+  created,
+}: {
+  rows: { h: { id: string | number; changedAt: Date | string; changes: Record<string, { from: unknown; to: unknown }> }; actor: string | null }[]
+  created: { at: Date | string; by: string | null } | null
+}) {
   return (
-    <tr>
-      <td className="whitespace-nowrap">{formatDateTime(at)}</td>
-      <td>{by ?? "—"}</td>
-      <td>Created manually</td>
-    </tr>
+    <BdTable
+      head={["When", "By", "Changes"]}
+      rows={[
+        ...rows.map(({ h, actor }) => ({ id: h.id, cells: [formatDateTime(h.changedAt), actor ?? "—", <ChangeList key="c" changes={h.changes} />] })),
+        ...(created ? [{ id: "created", cells: [formatDateTime(created.at), created.by ?? "—", "Created manually"] }] : []),
+      ]}
+    />
   )
 }
 

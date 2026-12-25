@@ -14,17 +14,17 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/(app)/dashboard/business-development/actions", () =>
   Object.fromEntries(
     [
-      "allocatePaymentAction", "reversePaymentAction", "decideQuotationAction", "decideQuotationFormAction", "markQuotationSentAction",
+      "allocatePaymentAction", "reversePaymentAction", "decideQuotationFormAction", "markQuotationSentAction",
       "quotationStatusAction", "archiveBdAction", "archiveStatusAction", "restoreBdAction", "deleteArchivedBdAction",
     ].map((name) => [name, async () => ({})]),
   ),
 )
+vi.mock("@/app/(app)/dashboard/business-development/flow-actions", () => ({}))
 vi.mock("@/app/(app)/dashboard/leads-actions", () => ({ deleteArchivedLead: vi.fn(), restoreLead: vi.fn() }))
 
 import { ArchivedShell } from "@/app/(app)/dashboard/admin/archived/archived-shell"
-import { PaymentRegisterForms } from "@/app/(app)/dashboard/payments/payment-register-forms"
-import { QuotationDecision } from "@/app/(app)/dashboard/quotations/[id]/quotation-decision"
-import { QuotationStatus } from "@/app/(app)/dashboard/quotations/quotation-status"
+import { PaymentActions } from "@/app/(app)/dashboard/payments/payment-actions"
+import { QuotationNextStep, QuotationStatus } from "@/app/(app)/dashboard/quotations/quotation-status"
 import { MONEY_TYPING, TextField, ValidatedForm } from "@/components/form/form-kit"
 import { applySpendChanges, deleteSpend, type SpendEntry } from "@/lib/ads/spend-changes"
 import { datesInQuestion } from "@/lib/assistant/date-range"
@@ -103,13 +103,13 @@ describe("R5-10 same location", () => {
 const markup = (c: unknown, props: Record<string, unknown>, ...children: never[]) => renderToStaticMarkup(h(c as ComponentType, props, ...children))
 
 describe("R5-04 a quotation marked as sent", () => {
-  it("shows Sent and Accept at once in the header and the decision card, for that quotation only", () => {
-    const decision = (id: string) => markup(QuotationDecision, { id, quoteNumber: "Q-1", status: "Draft" })
+  it("shows Sent and 'Client said yes' at once in the header and the next step, for that quotation only", () => {
+    const decision = (id: string) => markup(QuotationNextStep, { id, number: "Q-1", status: "Draft", can: { manage: true, finance: true, write: true } })
     expect(decision("q1")).toContain("Mark as sent")
-    expect(decision("q1")).not.toContain("Accept and create work order")
+    expect(decision("q1")).not.toContain("Client said yes")
     quotationWasSent("q1")
     expect(markup(QuotationStatus, { quotationId: "q1", status: "Draft" })).toBe("Sent")
-    expect(decision("q1")).toContain("Accept and create work order")
+    expect(decision("q1")).toContain("Client said yes")
     expect(decision("q1")).not.toContain("Mark as sent")
     expect(decision("q2")).toContain("Mark as sent")
     // What the server says later always wins.
@@ -200,10 +200,10 @@ describe("R5-13 one date format", () => {
 })
 
 describe("R5-14 payment corrections", () => {
-  it("a collapsed row has no reverse or archive controls", () => {
-    const html = markup(PaymentRegisterForms, { paymentId: "p1", invoices: [], amount: "", canAllocate: false, archive: h("button", null, "Archive this payment") })
-    expect(html).toContain('aria-expanded="false"')
-    expect(html).not.toMatch(/Archive this payment|Correction reason|<form/)
+  it("a row has no reverse or archive controls until Correct is pressed", () => {
+    const html = markup(PaymentActions, { paymentId: "p1", name: "Acme", reversed: false, invoices: [], amount: "", archive: h("button", null, "Archive this payment") })
+    expect(html).toContain("Correct")
+    expect(html).not.toMatch(/Archive this payment|What went wrong|Put on invoice|<form/)
   })
 })
 

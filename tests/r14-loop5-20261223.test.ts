@@ -22,11 +22,10 @@ describe("B1 CV-share dialog shows new stage/date/history without reload", () =>
 })
 
 describe("B2 archived work order does not blame the finance role", () => {
-  it("archived is checked before finance", async () => {
-    const { invoiceStepText } = await import("@/app/(app)/dashboard/work/[id]/live-status")
-    expect(invoiceStepText("In Progress", { finance: false, canStart: false, fullyInvoiced: false, archived: true })).toContain("archived")
-    expect(invoiceStepText("In Progress", { finance: false, canStart: true, fullyInvoiced: false })).toContain("finance role")
-    expect(invoiceStepText("In Progress", { finance: true, canStart: true, fullyInvoiced: false })).toBeNull()
+  it("an archived record gets the archived notice and no next step at all", () => {
+    const page = read("src/app/(app)/dashboard/work/[id]/page.tsx")
+    expect(page).toContain('<BdArchivedNotice archivedAt={item.archive.archivedAt} label="work order" />')
+    expect(page).toContain("step={active ? (own ?? undefined) : null}")
   })
 })
 

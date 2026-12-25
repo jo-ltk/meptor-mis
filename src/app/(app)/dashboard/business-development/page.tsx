@@ -1,15 +1,19 @@
-import { formatDate } from "@/lib/dates"
-import { can } from "@/lib/permissions"
-import { isPartEnabledFor } from "@/lib/modules/access"
-import { requirePage } from "@/lib/session"
 import { Suspense } from "react"
-import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
-import { BdCard, BdLink, BdPage, buttonClass, BdAddAction } from "@/components/business-development/shared"
-import { dashboardData } from "@/lib/business-development/service"
+import { DealBoard } from "@/components/business-development/board"
+import { BdCard, BdLink, BdPage } from "@/components/business-development/shared"
+import { NewEnquiryButton } from "@/components/business-development/steps"
+import { PageSkeleton } from "@/components/page-skeleton"
+import { Disclosure } from "@/components/sdk/disclosure"
+import { Badge } from "@/components/ui/badge"
+import { bdAccess } from "@/lib/business-development/access"
+import { BOARD_COLUMNS } from "@/lib/business-development/next-step"
 import { formatMinorAmount } from "@/lib/business-development/rules"
-import { BdCharts } from "./bd-charts"
+import { dashboardData } from "@/lib/business-development/service"
+import { formatDate } from "@/lib/dates"
+import { requirePage } from "@/lib/session"
 import { cn } from "@/lib/utils"
+import { BdCharts } from "./bd-charts"
 
 export const metadata = { title: "Business Development" }
 
@@ -21,79 +25,73 @@ export default function BusinessDevelopmentPage() {
   )
 }
 
+const PAGE_OF = { quote: "/dashboard/enquiries", decide: "/dashboard/quotations", work: "/dashboard/work", collect: "/dashboard/invoices" }
+
 async function Content() {
   const user = await requirePage("bd:view")
-  const [data, partEnabled] = await Promise.all([
-    dashboardData(),
-    can(user.role, "bd:manage") ? isPartEnabledFor(user, "bd-companies") : Promise.resolve(false),
-  ])
-  const canAdd = can(user.role, "bd:manage") && partEnabled
-  // [label, value, link, what it means, tone when the number needs attention]
-  const metrics: [string, number, string, string, "warn" | "alert" | null][] = [
-    ["New enquiries", data.counts.new, "/dashboard/enquiries", "Not contacted yet", null],
-    ["Interested", data.counts.interested, "/dashboard/enquiries?status=Interested", "Keen - send a quote", null],
-    ["Not interested", data.counts.notInterested, "/dashboard/enquiries?status=Not+Interested", "Said no", null],
-    ["Closed - no response", data.counts.closedNoResponse, "/dashboard/enquiries?status=Closed+-+No+Response", "Never replied", null],
-    ["Due today", data.counts.dueToday, "/dashboard/enquiries?queue=due", "Follow-ups to do today", "warn"],
-    ["Overdue follow-ups", data.counts.overdue, "/dashboard/enquiries?queue=overdue", "Missed - call back now", "alert"],
-    ["Quotes sent", data.counts.quotesSent, "/dashboard/quotations?status=Sent", "Waiting for the client", null],
-    ["Quotes accepted", data.counts.quotesAccepted, "/dashboard/quotations?status=Accepted", "Won - start the work", null],
-    ["Work in progress", data.counts.workInProgress, "/dashboard/work?status=In+Progress", "Being delivered now", null],
-    ["Work completed", data.counts.workCompleted, "/dashboard/work?status=Completed", "Done - ready to invoice", null],
+  const [data, access] = await Promise.all([dashboardData(), bdAccess(user)])
+  const { counts } = data
+  const has = (href: string) => access.tabs.some((t) => t.href === href)
+  const calls = [
+    { label: "Overdue calls", n: counts.overdue, queue: "overdue", tone: "border-destructive/40 bg-destructive-soft text-destructive" },
+    { label: "Calls to make today", n: counts.dueToday, queue: "due", tone: "border-warning/40 bg-warning-soft text-warning" },
+  ].filter((x) => x.n > 0 && has(PAGE_OF.quote))
+  const metrics: [string, number, string][] = [
+    ["New enquiries", counts.new, "/dashboard/enquiries?status=New"],
+    ["Interested", counts.interested, "/dashboard/enquiries?status=Interested"],
+    ["Not interested", counts.notInterested, "/dashboard/enquiries?status=Not+Interested"],
+    ["Closed - no response", counts.closedNoResponse, "/dashboard/enquiries?status=Closed+-+No+Response"],
+    ["Due today", counts.dueToday, "/dashboard/enquiries?queue=due"],
+    ["Overdue follow-ups", counts.overdue, "/dashboard/enquiries?queue=overdue"],
+    ["Quotes sent", counts.quotesSent, "/dashboard/quotations?status=Sent"],
+    ["Quotes accepted", counts.quotesAccepted, "/dashboard/quotations?status=Accepted"],
+    ["Work in progress", counts.workInProgress, "/dashboard/work?status=In+Progress"],
+    ["Work completed", counts.workCompleted, "/dashboard/work?status=Completed"],
   ]
   return (
     <BdPage
       title="Business Development"
-      subtitle={`Live pipeline and financial balances · ${formatDate(data.today)}`}
-      action={canAdd ? <BdAddAction href="/dashboard/companies#add-company">Add company</BdAddAction> : undefined}
+      subtitle={`Every open deal and what it needs next · ${formatDate(data.today)}`}
+      access={access}
+      section="/dashboard/business-development"
+      action={access.can.manage && has("/dashboard/companies") && has(PAGE_OF.quote) ? <NewEnquiryButton /> : undefined}
     >
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>a]:shrink-0 [&>a]:whitespace-nowrap max-sm:[&>a]:min-h-9 max-sm:[&>a]:px-3.5">
-        <Link className={buttonClass} href="/dashboard/companies">
-          Companies
-        </Link>
-        <Link className={buttonClass} href="/dashboard/enquiries">
-          Enquiries
-        </Link>
-        <Link className={buttonClass} href="/dashboard/quotations">
-          Quotations
-        </Link>
-        <Link className={buttonClass} href="/dashboard/work">
-          Work
-        </Link>
-        <Link className={buttonClass} href="/dashboard/invoices">
-          Invoices
-        </Link>
-      </div>
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
-        {metrics.map(([label, value, href, hint, tone]) => {
-          const hot = tone && value > 0
-          return (
+      {calls.length > 0 && (
+        <nav aria-label="Calls to make" className="flex flex-wrap gap-2">
+          {calls.map((x) => (
             <Link
-              href={href}
-              key={label}
+              key={x.queue}
+              href={`/dashboard/enquiries?queue=${x.queue}`}
               className={cn(
-                "flex min-w-0 flex-col gap-1 rounded-xl border bg-card px-3.5 py-3 transition-colors hover:bg-muted/40 sm:gap-1.5 sm:px-5 sm:py-4",
-                hot && (tone === "alert" ? "border-destructive/40" : "border-warning/40"),
+                "inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-label outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+                x.tone,
               )}
             >
-              <span className="line-clamp-2 min-h-[2lh] text-caption font-medium text-muted-foreground sm:min-h-0 sm:text-sm sm:font-normal">
-                {label}
-              </span>
-              <span
-                className={cn(
-                  "text-2xl leading-none sm:text-3xl font-semibold tabular-nums",
-                  hot && (tone === "alert" ? "text-destructive" : "text-warning"),
-                )}
-              >
-                {value}
-              </span>
-              <span className="line-clamp-2 text-[11px] leading-snug text-muted-foreground/80 sm:text-xs">{hint}</span>
+              <span className="text-base font-semibold tabular-nums">{x.n}</span>
+              {x.label}
             </Link>
-          )
-        })}
-      </div>
-      <BdCharts d={{ currencies: data.currencies, ...data.charts }} />
-      <div className="grid gap-4 lg:grid-cols-2">
+          ))}
+        </nav>
+      )}
+      <DealBoard board={data.board} can={access.can} today={data.today} columns={BOARD_COLUMNS.filter((k) => has(PAGE_OF[k]))} />
+      <Disclosure
+        title="Figures"
+        summary="Counts, charts and money by currency"
+        badges={data.financial.map((x) => (
+          <Badge key={x.currency} variant="secondary">
+            {formatMinorAmount(x.outstandingMinor, x.currency)} to collect
+          </Badge>
+        ))}
+      >
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3 lg:grid-cols-5">
+          {metrics.map(([label, value, href]) => (
+            <Link key={label} href={href} className="bg-card px-4 py-3 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+              <dt className="text-caption text-muted-foreground">{label}</dt>
+              <dd className="text-xl font-semibold tabular-nums">{value}</dd>
+            </Link>
+          ))}
+        </dl>
+        <BdCharts d={{ currencies: data.currencies, ...data.charts }} />
         <BdCard title="Finance by currency">
           {!data.financial.length ? (
             <p className="text-sm text-muted-foreground">No invoices or quotations yet.</p>
@@ -101,7 +99,7 @@ async function Content() {
             <div className="grid gap-3 sm:grid-cols-2">
               {data.financial.map((x) => (
                 <div className="rounded-lg border p-4" key={x.currency}>
-                  <h2 className="font-semibold">{x.currency}</h2>
+                  <h3 className="font-semibold">{x.currency}</h3>
                   <dl className="mt-3 grid gap-2 text-sm">
                     <div className="flex justify-between">
                       <dt>Invoiced</dt>
@@ -121,11 +119,8 @@ async function Content() {
             </div>
           )}
         </BdCard>
-        <BdCard title="Settings rows">
-          <p className="text-sm text-muted-foreground">Manage lead sources and service types as database settings.</p>
-          <BdLink href="/dashboard/business-development/settings">Open BD settings</BdLink>
-        </BdCard>
-      </div>
+        <BdLink href="/dashboard/business-development/settings">Lead sources and service types</BdLink>
+      </Disclosure>
     </BdPage>
   )
 }
