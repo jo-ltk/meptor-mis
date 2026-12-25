@@ -3,7 +3,7 @@ import { apiError } from "@/lib/api"
 import { LEAD_TYPES, type LeadType } from "@/lib/domain"
 import { searchRecords } from "@/lib/global-search"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
-import { can } from "@/lib/permissions"
+import { can, leadPermission } from "@/lib/permissions"
 import { getCurrentUser, requireLeadTypeModule, requirePart, requirePermission, SessionEndedError } from "@/lib/session"
 import { getCurrentOrgId } from "@/db/rls"
 
@@ -15,8 +15,8 @@ export async function GET(request: NextRequest) {
     if (!user) throw new SessionEndedError()
     const allowed = (check: Promise<unknown>) => check.then(() => true, () => false)
     const leadTypes: LeadType[] = []
-    if (await allowed(requirePermission("reports:view")))
-      for (const type of LEAD_TYPES) if (await allowed(requireLeadTypeModule(type))) leadTypes.push(type)
+    for (const type of LEAD_TYPES)
+      if ((await allowed(requirePermission(leadPermission(type, "view")))) && (await allowed(requireLeadTypeModule(type)))) leadTypes.push(type)
     // Each BD kind is searched only when its own part is switched on, as on its page;
     // payments are finance-only, so employees never get payment rows.
     const bd =

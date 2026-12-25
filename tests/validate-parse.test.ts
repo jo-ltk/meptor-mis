@@ -395,8 +395,12 @@ describe("permissions", () => {
       "bd:finance",
       "bd:reopen",
       "bd:settings",
+      "leads:view",
+      "leads:edit",
     ],
     manager: [
+      "leads:view",
+      "leads:edit",
       "reports:view",
       "reports:export",
       "imports:manage",
@@ -408,7 +412,9 @@ describe("permissions", () => {
       "bd:finance",
     ],
     employee: ["bd:view", "bd:assigned:write"],
-    viewer: ["reports:view", "reports:export", "bd:view"],
+    // Candidates, employers and vacancies only: no reports, money, imports or Business Development.
+    recruiter: ["leads:view", "leads:edit"],
+    viewer: ["reports:view", "reports:export", "leads:view", "bd:view"],
   }
   it("each role has exactly its permissions", () => {
     const all: Permission[] = matrix.admin

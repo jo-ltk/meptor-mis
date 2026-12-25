@@ -11,6 +11,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CircleUserRoundIcon,
+  UserSearchIcon,
   CornerDownLeftIcon,
   EyeIcon,
   HistoryIcon,
@@ -823,6 +824,7 @@ const DEMO_ROLE_ICON: Record<Role, LucideIcon> = {
   admin: ShieldIcon,
   manager: BriefcaseBusinessIcon,
   employee: CircleUserRoundIcon,
+  recruiter: UserSearchIcon,
   viewer: EyeIcon,
 }
 

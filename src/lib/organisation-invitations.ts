@@ -7,7 +7,7 @@ import { organisationInvitations, organisationMembers, user as userTable } from 
  * Organisation invitation rules shared by the invitation API and the admin "Add user" action.
  * The role list and role parsing are pure (no server-only imports) so they can be unit tested.
  */
-export const ORG_ROLES = ["owner", "admin", "manager", "employee", "viewer"] as const
+export const ORG_ROLES = ["owner", "admin", "manager", "employee", "recruiter", "viewer"] as const
 export type OrgRole = (typeof ORG_ROLES)[number]
 
 export const ORG_ROLE_LABEL: Record<OrgRole, string> = {
@@ -15,6 +15,7 @@ export const ORG_ROLE_LABEL: Record<OrgRole, string> = {
   admin: "Administrator",
   manager: "MIS Manager",
   employee: "Employee",
+  recruiter: "Recruiter",
   viewer: "Viewer",
 }
 

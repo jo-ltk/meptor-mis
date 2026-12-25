@@ -13,6 +13,8 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     items: [
       { permission: "reports:view", label: "View dashboards and reports" },
       { permission: "reports:export", label: "Export reports" },
+      { permission: "leads:view", label: "View candidates, employers and vacancies" },
+      { permission: "leads:edit", label: "Add and update candidates, employers and vacancies" },
       { permission: "imports:manage", label: "Import and validate spreadsheets" },
       { permission: "targets:manage", label: "Set targets" },
       { permission: "mappings:manage", label: "Manage import mappings" },

@@ -9,6 +9,7 @@ export const TEAM_ROLES = [
   { value: "admin", label: "Administrator" },
   { value: "manager", label: "MIS Manager" },
   { value: "employee", label: "Employee" },
+  { value: "recruiter", label: "Recruiter" },
   { value: "viewer", label: "Viewer" },
 ] as const
 type TeamRole = (typeof TEAM_ROLES)[number]["value"]

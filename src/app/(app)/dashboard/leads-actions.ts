@@ -6,7 +6,8 @@ import { z } from "zod"
 import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
-import { requireLeadTypeModule, requirePermission } from "@/lib/session"
+import { can, leadPermission } from "@/lib/permissions"
+import { PermissionError, requireLeadTypeModule, requirePermission } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { isISODate, today } from "@/lib/dates"
 import { contactLockKeys, duplicateContactCondition, emailKey, lockContacts, phoneKey, phoneProblem } from "@/lib/contact-keys"
@@ -48,7 +49,7 @@ function checkStatus(label: string, value: string, allowed: readonly string[], c
 /** Lead details + stage history (for the side sheet on the lead pages). */
 export async function getLeadDetail(id: string) {
   return runAction(async () => {
-    const user = await requirePermission("reports:view")
+    const user = await requirePermission("leads:view")
     return withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
       const parsedId = z.uuid().safeParse(String(id ?? ""))
       if (!parsedId.success) throw new BusinessRuleError("This recruitment record could not be found.")
@@ -56,6 +57,7 @@ export async function getLeadDetail(id: string) {
       const db = getDb()
       const [lead] = await db.select().from(s.leads).where(eq(s.leads.id, leadId))
       if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
+      if (!can(user.role, leadPermission(lead.leadType, "view"))) throw new PermissionError()
       await requireLeadTypeModule(lead.leadType)
       // Independent reads in parallel: opening a record was 6 sequential round trips.
       const [[stage], [hr], stages, sources, events, snaps] = await inTurn(
@@ -181,7 +183,7 @@ const editLeadSchema = z.object({
 export async function updateRecruitmentLead(form: FormData) {
   const timer = entryTimer("lead-edit")
   return runAction(async () => {
-    const user = await requirePermission("imports:manage")
+    const user = await requirePermission(leadPermission(String(form.get("leadType") ?? ""), "edit"))
     return withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
       const keys = [
         "id",

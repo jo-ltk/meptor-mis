@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import * as s from "@/db/schema"
 import type { Tx } from "@/db"
 import { today } from "@/lib/dates"
+import { leadPermission } from "@/lib/permissions"
 import { PermissionError, requireLeadTypeModule, requirePermission } from "@/lib/session"
 import { OrganisationAccessError, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { audit } from "@/lib/audit"
@@ -126,7 +127,7 @@ function duplicateMatch(dup: { phone: string | null; email: string | null }, pho
 /** Called from the client form: validation problems come back as a result so the form keeps what was typed. */
 async function createCandidate(form: FormData): Promise<CandidateFormResult | undefined> {
   const timer = entryTimer("candidate")
-  const user = await requirePermission("imports:manage")
+  const user = await requirePermission("leads:edit")
   await requireLeadTypeModule("candidate")
   timer.mark("permission")
   // Validate before opening the organisation transaction: a form that needs fixing should not pay for
@@ -270,7 +271,7 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
 /** Manual employer and HR-service entry. Candidate entry has its own established form/action. */
 async function createRecruitmentLead(form: FormData): Promise<CandidateFormResult | undefined> {
   const timer = entryTimer(form.get("leadType") === "employer" ? "employer" : "hr_service")
-  const user = await requirePermission("imports:manage")
+  const user = await requirePermission(leadPermission(String(form.get("leadType") ?? ""), "edit"))
   await requireLeadTypeModule(form.get("leadType") === "employer" ? "employer" : "hr_service")
   const destination = form.get("leadType") === "employer" ? "employers" : "hr-services"
   timer.mark("permission")

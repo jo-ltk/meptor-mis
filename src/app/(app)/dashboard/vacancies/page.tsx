@@ -30,7 +30,7 @@ export default function Page({ searchParams }: { searchParams: Promise<SearchPar
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
   // Sequential gates, like candidates/new: parallel gates fan out against the
   // one-socket pool and crashed this page on direct load under burst.
-  const user = await requirePage("reports:view")
+  const user = await requirePage("leads:view")
   await requireModulePage("recruitment")
   const sp = await searchParams
   const presetEmployer = first(sp.employer) ?? ""
@@ -41,7 +41,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const search = (first(sp.q) ?? "").trim()
   const q = search.toLowerCase()
   const data = await organisationPageData("vacancies", user, [], (tx) => vacanciesPageData(tx, requireCurrentOrgId()))
-  const canEdit = can(user.role, "imports:manage")
+  const canEdit = can(user.role, "leads:edit")
   const canDelete = can(user.role, "records:archive")
   // An employer in the URL always scopes the page to that employer — even one with no vacancies yet, an
   // archived employer, or a stale/unknown id. Falling back to every employer's vacancies (the old behaviour

@@ -34,6 +34,8 @@ const ORG_GRANTS: Record<OrgRole, readonly OrgPermission[]> = {
     "org:members:view",
     "reports:view",
     "reports:export",
+    "leads:view",
+    "leads:edit",
     "imports:manage",
     "targets:manage",
     "mappings:manage",
@@ -43,7 +45,8 @@ const ORG_GRANTS: Record<OrgRole, readonly OrgPermission[]> = {
     "bd:finance",
   ],
   employee: ["org:view", "bd:view", "bd:assigned:write"],
-  viewer: ["org:view", "reports:view", "reports:export", "bd:view"],
+  recruiter: ["org:view", "leads:view", "leads:edit"],
+  viewer: ["org:view", "reports:view", "reports:export", "leads:view", "bd:view"],
 }
 
 export function canOrg(role: string | null | undefined, permission: OrgPermission): boolean {
@@ -92,7 +95,13 @@ export async function requireOrganisationPage(permission: OrgPermission = "org:v
   if (!membership) redirect("/dashboard/onboarding")
 
   if (!canOrg(membership.role, permission)) {
-    redirect(canOrg(membership.role, "reports:view") ? "/dashboard?denied=1" : "/dashboard/business-development?denied=1")
+    redirect(
+      canOrg(membership.role, "reports:view")
+        ? "/dashboard?denied=1"
+        : canOrg(membership.role, "bd:view")
+          ? "/dashboard/business-development?denied=1"
+          : "/dashboard/candidates?denied=1",
+    )
   }
   if (await twoFactorEnrolmentRequired({ ...user, activeOrganisationId: membership.organisationId }, membership.role)) {
     redirect(TWO_FACTOR_ENROLMENT_PATH)

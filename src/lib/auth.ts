@@ -34,6 +34,7 @@ export const authRoles = {
   admin: ac.newRole({ ...adminAc.statements }),
   manager: ac.newRole({ user: [], session: [] }),
   employee: ac.newRole({ user: [], session: [] }),
+  recruiter: ac.newRole({ user: [], session: [] }),
   viewer: ac.newRole({ user: [], session: [] }),
 }
 

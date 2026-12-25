@@ -93,6 +93,7 @@ const ACTION_LABEL: Record<string, string> = {
   "bd.invoice.create": "Created an invoice",
   "bd.invoice.update": "Edited an invoice",
   "bd.invoice.pdf": "Downloaded an invoice PDF",
+  "bd.quotation.pdf": "Downloaded a quotation PDF",
   "bd.invoice.archive": "Archived an invoice",
   "bd.payment.record": "Recorded a payment",
   "bd.payment.allocate": "Allocated a payment",

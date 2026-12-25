@@ -11,7 +11,8 @@ import { audit } from "@/lib/audit"
 import { BusinessRuleError, FOLLOW_UP_OUTCOMES } from "@/lib/business-development/rules"
 import * as bd from "@/lib/business-development/service"
 import { isISODate, today } from "@/lib/dates"
-import { requireLeadTypeModule, requirePermission } from "@/lib/session"
+import { can, leadPermission } from "@/lib/permissions"
+import { PermissionError, requireLeadTypeModule, requirePermission } from "@/lib/session"
 
 type Result = { error?: string }
 
@@ -30,7 +31,7 @@ const leadInput = z.object({
 /** Completes the follow-up of a candidate, employer or HR service lead; `nextDate` schedules the following one. Audited. */
 export async function completeLeadFollowUpAction(form: FormData): Promise<Result> {
   const result = await runAction(async () => {
-    const user = await requirePermission("imports:manage")
+    const user = await requirePermission("leads:edit")
     const parsed = leadInput.safeParse(Object.fromEntries(["id", "date", "nextDate"].map((k) => [k, String(form.get(k) ?? "")])))
     if (!parsed.success) throw new BusinessRuleError(parsed.error.issues[0].message)
     const p = parsed.data
@@ -43,6 +44,7 @@ export async function completeLeadFollowUpAction(form: FormData): Promise<Result
       .where(and(eq(s.leads.id, p.id), eq(s.leads.organisationId, orgId)))
       .for("update")
     if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
+    if (!can(user.role, leadPermission(lead.leadType, "edit"))) throw new PermissionError()
     await requireLeadTypeModule(lead.leadType)
     if (lead.archivedAt) throw new BusinessRuleError("This record is archived. An administrator must restore it first.")
     const [hr] = lead.leadType === "hr_service" ? await db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, lead.id)) : []

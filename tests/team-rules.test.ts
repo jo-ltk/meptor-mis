@@ -18,8 +18,8 @@ describe("role assignment (no escalation)", () => {
   it("lets only an owner hand out the owner role", () => {
     expect(assignableOrgRoles("owner")).toContain("owner")
     expect(assignableOrgRoles("admin")).not.toContain("owner")
-    expect(assignableOrgRoles("admin")).toEqual(["admin", "manager", "employee", "viewer"])
-    for (const r of ["manager", "employee", "viewer", "nonsense"]) expect(assignableOrgRoles(r)).toEqual([])
+    expect(assignableOrgRoles("admin")).toEqual(["admin", "manager", "employee", "recruiter", "viewer"])
+    for (const r of ["manager", "employee", "recruiter", "viewer", "nonsense"]) expect(assignableOrgRoles(r)).toEqual([])
   })
 
   it("refuses to promote to a role above the actor's and to change an owner without being one", () => {

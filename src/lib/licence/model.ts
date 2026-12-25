@@ -119,6 +119,7 @@ export function isWritable(status: LicenceStatus | "none"): boolean {
 
 /** Permissions that change business data: refused while the licence is not active (reads and exports are unaffected). */
 export const LICENCE_WRITE_PERMISSIONS = [
+  "leads:edit",
   "imports:manage",
   "targets:manage",
   "mappings:manage",

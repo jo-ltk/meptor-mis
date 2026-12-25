@@ -57,7 +57,7 @@ export async function completeOnboardingAction() {
 const teamMemberSchema = z.object({
   name: z.string().trim().min(2, "Enter a name.").max(100),
   email: z.email("Enter a valid email."),
-  role: z.enum(["admin", "manager", "employee", "viewer"]),
+  role: z.enum(["admin", "manager", "employee", "recruiter", "viewer"]),
 })
 
 /**

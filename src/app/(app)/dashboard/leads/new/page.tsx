@@ -12,6 +12,7 @@ import { orgRenderContext } from "@/lib/org-render-context"
 import { employerSuggestions } from "@/lib/recruitment/employer-list"
 import { hrServiceSuggestions } from "@/lib/recruitment/hr-service-list"
 import { LEAD_WORDS } from "@/lib/recruitment/lead-view"
+import { leadPermission } from "@/lib/permissions"
 import { requireModulePage, requirePage, requirePartPage } from "@/lib/session"
 import { getConfig } from "@/lib/settings"
 import { LeadForm } from "../lead-form"
@@ -36,7 +37,7 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
   const query = await searchParams
   const type = query.type === "employer" ? "employer" : "hr_service"
   // Sequential gates (see candidates/new): parallel page queries crash under session-pool burst.
-  const user = await requirePage("imports:manage")
+  const user = await requirePage(leadPermission(type, "edit"))
   await requireModulePage(type === "employer" ? "recruitment" : "hr-services")
   if (type === "employer") await requirePartPage("employers")
   const { config, own } = await organisationPageData("lead-form", user, [type], async (tx) => {

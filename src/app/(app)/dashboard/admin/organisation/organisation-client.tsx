@@ -92,10 +92,11 @@ const ROLE_LABELS: Record<string, string> = {
   admin: "Administrator",
   manager: "MIS Manager",
   employee: "Employee",
+  recruiter: "Recruiter",
   viewer: "Viewer",
 }
 
-const ORG_ROLES = ["owner", "admin", "manager", "employee", "viewer"] as const
+const ORG_ROLES = ["owner", "admin", "manager", "employee", "recruiter", "viewer"] as const
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
 const POPUP_MOTION =
   "transition-[opacity,scale] duration-150 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none"

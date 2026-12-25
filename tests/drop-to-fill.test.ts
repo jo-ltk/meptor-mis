@@ -502,7 +502,7 @@ describe("POST /api/drop-to-fill/read", () => {
       auth.state = state
       expect((await readFile(upload("cv.pdf", pdf(CV_LINES)))).status).toBe(status)
     }
-    expect([auth.permission, auth.leadType]).toEqual(["imports:manage", "candidate"])
+    expect([auth.permission, auth.leadType]).toEqual(["leads:edit", "candidate"])
     auth.state = "forbidden"
     for (const [id, permission] of [
       ["enquiry", "bd:manage"],

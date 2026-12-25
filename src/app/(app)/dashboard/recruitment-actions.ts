@@ -19,7 +19,6 @@ import {
   setVacancyStatus,
   updateSubmission,
 } from "@/lib/recruitment/service"
-import { readVacancyWithAi } from "@/lib/recruitment/read-vacancy-ai"
 import { requireModule, requirePermission } from "@/lib/session"
 
 function revalidateRecruitment() {
@@ -38,7 +37,7 @@ function revalidateRecruitment() {
 
 export async function getCandidateRecruitment(candidateLeadId: string) {
   return runAction(async (tx) => {
-    await requirePermission("reports:view")
+    await requirePermission("leads:view")
     await requireModule("recruitment")
     return candidateRecruitment(tx, requireCurrentOrgId(), z.uuid().parse(candidateLeadId))
   })
@@ -46,7 +45,7 @@ export async function getCandidateRecruitment(candidateLeadId: string) {
 
 export async function getEmployerRecruitment(employerLeadId: string) {
   return runAction(async (tx) => {
-    await requirePermission("reports:view")
+    await requirePermission("leads:view")
     await requireModule("recruitment")
     return employerRecruitment(tx, requireCurrentOrgId(), z.uuid().parse(employerLeadId))
   })
@@ -56,7 +55,7 @@ export async function saveVacancyAction(input: unknown) {
   // An edit writes the same values again; a create carries its form's submission key: both are safe to repeat.
   const { id, submissionKey } = (input ?? {}) as { id?: string; submissionKey?: string }
   return runCreateAction(id || submissionKey, async (tx) => {
-    const user = await requirePermission("imports:manage")
+    const user = await requirePermission("leads:edit")
     await requireModule("recruitment")
     const row = await saveVacancy(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
@@ -67,7 +66,7 @@ export async function saveVacancyAction(input: unknown) {
 /** Close or reopen one vacancy (the quick action on the vacancy card and the employer record). */
 export async function setVacancyStatusAction(input: unknown) {
   return runAction(async (tx) => {
-    const user = await requirePermission("imports:manage")
+    const user = await requirePermission("leads:edit")
     await requireModule("recruitment")
     const row = await setVacancyStatus(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
@@ -89,7 +88,7 @@ export async function deleteVacancyAction(input: unknown) {
 export async function createSubmissionAction(input: unknown) {
   const { submissionKey } = (input ?? {}) as { submissionKey?: string }
   return runCreateAction(submissionKey, async (tx) => {
-    const user = await requirePermission("imports:manage")
+    const user = await requirePermission("leads:edit")
     await requireModule("recruitment")
     const row = await createSubmission(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
@@ -100,19 +99,12 @@ export async function createSubmissionAction(input: unknown) {
 
 export async function updateSubmissionAction(input: unknown) {
   return runAction(async (tx) => {
-    const user = await requirePermission("imports:manage")
+    const user = await requirePermission("leads:edit")
     await requireModule("recruitment")
     const row = await updateSubmission(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
     return { id: row.id, panel: await candidateRecruitment(tx, requireCurrentOrgId(), row.candidateLeadId) }
   })
-}
-
-/** What the AI can add to a pasted employer message. An empty answer (no AI, busy, too slow) leaves the form as it is. */
-export async function readVacancyAction(text: string) {
-  const user = await requirePermission("imports:manage")
-  await requireModule("recruitment")
-  return readVacancyWithAi(user.id, z.string().max(4000).parse(text))
 }
 
 const searchInput = z.object({
@@ -123,7 +115,7 @@ const searchInput = z.object({
 /** Candidates to share with an employer: the best matches for a vacancy, or whoever is searched for. Readers of the page may see them too. */
 export async function findCandidatesAction(input: unknown) {
   return runAction(async (tx) => {
-    await requirePermission("reports:view")
+    await requirePermission("leads:view")
     await requireModule("recruitment")
     return candidateChoices(tx, requireCurrentOrgId(), searchInput.parse(input))
   })

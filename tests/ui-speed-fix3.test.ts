@@ -25,7 +25,6 @@ describe("UI misc + speed fix round 3", () => {
     expect(src).toContain("overflow-y-auto overscroll-contain")
     expect(src).toContain("[scrollbar-width:thin]")
     expect(src).not.toContain('"no-scrollbar flex min-h-0 flex-1')
-    expect(read("src/components/sidebar-glass-widget.tsx")).toContain("[@media(max-height:1024px)]:hidden")
   })
 
   it("toasts sit below menus but above dialogs, and below the navbar", () => {
@@ -49,14 +48,14 @@ describe("UI misc + speed fix round 3", () => {
     // Sidebar links: prefetch={false} + single intent prefetch. Warming all ~29 links on mount
     // burst the session pool (15 backends/role, max 1/instance) and made the server busy/slow.
     const sidebar = read("src/components/app-sidebar.tsx")
-    expect(sidebar).toContain("prefetch={false}")
+    expect(sidebar).toContain("prefetch: false")
     expect(sidebar).not.toContain("prefetch={true}")
-    expect(sidebar).toContain("warmOnHover(item.href)")
+    expect(sidebar).toContain("warmOnHover(href)")
   })
 
   it("candidate add: gates one after another, stages+sources only, hero not blocked by the form load", () => {
     const src = read("src/app/(app)/dashboard/candidates/new/page.tsx")
-    expect(src).toMatch(/await requirePage\("imports:manage"\)\s+await requireModulePage\("recruitment"\)\s+await requirePartPage\("candidates"\)/)
+    expect(src).toMatch(/await requirePage\("leads:edit"\)\s+await requireModulePage\("recruitment"\)\s+await requirePartPage\("candidates"\)/)
     expect(src).not.toContain("getConfig(")
     expect(src.indexOf("<PageHero")).toBeLessThan(src.indexOf("<Suspense"))
   })

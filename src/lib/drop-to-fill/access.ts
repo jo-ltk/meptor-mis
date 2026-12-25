@@ -1,10 +1,11 @@
 /** Who may drop something into a section: the same people who may save its form. */
 import "server-only"
+import { leadPermission } from "@/lib/permissions"
 import { requireLeadTypeModule, requireModule, requirePart, requirePermission, type CurrentUser } from "@/lib/session"
 import type { SectionId } from "./sections"
 
 async function lead(type: "candidate" | "employer" | "hr_service") {
-  const user = await requirePermission("imports:manage")
+  const user = await requirePermission(leadPermission(type, "edit"))
   await requireLeadTypeModule(type)
   return user
 }
@@ -14,7 +15,7 @@ const ACCESS: Record<SectionId, () => Promise<CurrentUser>> = {
   employer: () => lead("employer"),
   hr_service: () => lead("hr_service"),
   vacancy: async () => {
-    const user = await requirePermission("imports:manage")
+    const user = await requirePermission("leads:edit")
     await requireModule("recruitment")
     return user
   },
@@ -28,7 +29,7 @@ const ACCESS: Record<SectionId, () => Promise<CurrentUser>> = {
   invoice: () => finance(),
   payment: () => finance(),
   income: () => requirePermission("imports:manage"),
-  follow_up: () => requirePermission("reports:view"),
+  follow_up: () => requirePermission("leads:view"),
 }
 
 async function finance() {

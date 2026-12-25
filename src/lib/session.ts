@@ -222,7 +222,9 @@ export async function requirePage(permission: Permission = "reports:view"): Prom
         ? "/dashboard?denied=1"
         : can(user.role, "bd:view")
           ? "/dashboard/business-development?denied=1"
-          : "/login",
+          : can(user.role, "leads:view")
+            ? "/dashboard/candidates?denied=1"
+            : "/login",
     )
   }
   // Module availability is a second, separate check: a switched-off module is not found, whatever the role may do.

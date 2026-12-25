@@ -12,6 +12,7 @@ import { formatDate, isISODate, today } from "@/lib/dates"
 import { LEAD_TYPES, type LeadType } from "@/lib/domain"
 import { checkLeadDates } from "@/lib/lead-milestones"
 import { recordIntermediateStages } from "@/lib/lead-milestones-db"
+import { leadPermission } from "@/lib/permissions"
 import { requireLeadTypeModule, requirePermission } from "@/lib/session"
 import { addConversation, isFinished, LEAD_WORDS, NOTES_MAX } from "./lead-view"
 import { closePendingSubmissions } from "./service"
@@ -126,8 +127,8 @@ function revalidateLead(type: LeadType) {
  */
 export async function saveLeadStage(input: StageInput) {
   return runAction(async (tx) => {
-    const user = await requirePermission("imports:manage")
     const p = parse(stageInput, input)
+    const user = await requirePermission(leadPermission(p.type, "edit"))
     await requireLeadTypeModule(p.type)
     const orgId = requireCurrentOrgId()
     const { one } = LEAD_WORDS[p.type]
@@ -209,8 +210,8 @@ export async function saveLeadStage(input: StageInput) {
  */
 export async function saveLeadFollowUp(input: FollowUpInput) {
   return runAction(async (tx) => {
-    const user = await requirePermission("imports:manage")
     const p = parse(followUpInput, input)
+    const user = await requirePermission(leadPermission(p.type, "edit"))
     await requireLeadTypeModule(p.type)
     const orgId = requireCurrentOrgId()
     const { lead, followUp: before } = await lockLead(tx, p)

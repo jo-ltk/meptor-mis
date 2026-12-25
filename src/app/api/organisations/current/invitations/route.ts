@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
 
     const parsedRole = parseInvitationRole(body.role)
     if (!parsedRole.ok) {
-      return NextResponse.json({ error: "Invalid role. Use owner, admin, manager, employee or viewer." }, { status: 400 })
+      return NextResponse.json({ error: "Invalid role. Use owner, admin, manager, employee, recruiter or viewer." }, { status: 400 })
     }
     const role = parsedRole.role
     if (role === "owner" && membership.role !== "owner") {

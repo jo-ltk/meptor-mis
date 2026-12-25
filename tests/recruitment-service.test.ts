@@ -188,18 +188,24 @@ describe("vacancies and CV submissions", () => {
     expect(actions).toContain("candidate_submission.update")
   })
 
-  it("migration 0052 created both tables org-scoped with tenant RLS policies", async () => {
+  it("migrations 0052 and 0066 keep both tables org-scoped, with tenant and recruiter RLS policies", async () => {
     const policies = (await client.query(
       "SELECT tablename, policyname FROM pg_policies WHERE tablename IN ('vacancies','candidate_submissions') ORDER BY tablename, policyname",
     )) as { rows: { tablename: string; policyname: string }[] }
     expect(policies.rows.map((r) => r.policyname)).toEqual([
       "candidate_submissions_delete",
       "candidate_submissions_insert",
+      "candidate_submissions_recruiter_insert",
+      "candidate_submissions_recruiter_select",
+      "candidate_submissions_recruiter_update",
       "candidate_submissions_select",
       "candidate_submissions_tenant_isolation",
       "candidate_submissions_update",
       "vacancies_delete",
       "vacancies_insert",
+      "vacancies_recruiter_insert",
+      "vacancies_recruiter_select",
+      "vacancies_recruiter_update",
       "vacancies_select",
       "vacancies_tenant_isolation",
       "vacancies_update",

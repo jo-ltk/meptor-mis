@@ -80,7 +80,7 @@ async function NewCandidateForm({ searchParams }: { searchParams: Query }) {
   // that, degrade to a friendly reload card instead of the crash boundary.
   let stageRows, sourceRows, suggestions
   try {
-    const user = await requirePage("imports:manage")
+    const user = await requirePage("leads:edit")
     await requireModulePage("recruitment")
     await requirePartPage("candidates")
     // Only stages + sources, not the full config loader's 5 tables: aliases/lookups are never used here.
