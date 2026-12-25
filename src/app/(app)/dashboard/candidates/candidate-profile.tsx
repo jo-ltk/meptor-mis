@@ -142,6 +142,7 @@ export function CandidateProfile({
       onRequestClose={async () => {
         if (await mayLeave()) onClose()
       }}
+      size={editing ? "lg" : "md"}
       title={title}
       leading={<RecordAvatar name={lead?.name ?? name ?? ""} size="lg" />}
       description={
@@ -263,7 +264,7 @@ export function CandidateProfile({
           </div>
         </ValidatedForm>
       ) : (
-        <Tabs value={tab} onValueChange={(v) => setTab(v as ProfileTab)} className="gap-5">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as ProfileTab)} className="gap-4">
           <TabsList aria-label="Candidate details" className="max-sm:w-full">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="cvs">CVs &amp; vacancies</TabsTrigger>
@@ -294,7 +295,7 @@ function Overview({ detail, today }: { detail: CandidateDetail; today: string })
   const extra = Object.entries(lead.extra ?? {}).map(([label, v]) => ({ label, value: v === null || v === "" ? null : String(v) }))
   const dates = LEAD_DATE_FIELDS.candidate.map((f) => ({ label: f.label, value: lead.dates[f.key] ? formatDate(lead.dates[f.key]) : null }))
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {lead.archived && (
         <p role="status" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-destructive">
           Archived on {formatDate(lead.archivedAt)}
@@ -302,6 +303,7 @@ function Overview({ detail, today }: { detail: CandidateDetail; today: string })
         </p>
       )}
       <Facts
+        hideEmpty
         items={[
           {
             label: "Phone",
@@ -320,17 +322,11 @@ function Overview({ detail, today }: { detail: CandidateDetail; today: string })
               </a>
             ),
           },
-          { label: "Applied position", value: lead.jobRole },
           { label: "Location", value: lead.location },
           { label: "Assigned to", value: lead.assignedTo },
           { label: "Next follow-up", value: lead.nextFollowUp && <FollowUpText date={lead.nextFollowUp} today={today} due /> },
           { label: "Enquiry date", value: formatDate(lead.enquiryDate) },
           { label: "Lead source", value: source },
-        ]}
-      />
-      <Facts
-        hideEmpty
-        items={[
           { label: "CRM ID", value: lead.externalId },
           { label: "Contact person", value: lead.contactPerson },
           { label: "Reason not selected", value: lead.nonConversionReason, wide: true },
@@ -338,13 +334,13 @@ function Overview({ detail, today }: { detail: CandidateDetail; today: string })
         ]}
       />
       {dates.some((x) => x.value) && (
-        <section className="border-t border-border pt-5">
+        <section className="border-t border-border pt-4">
           <Heading>Important dates</Heading>
           <Facts hideEmpty items={dates} />
         </section>
       )}
       {extra.some((x) => x.value) && (
-        <section className="border-t border-border pt-5">
+        <section className="border-t border-border pt-4">
           <Heading>Other columns from the imported file</Heading>
           <Facts hideEmpty items={extra} />
         </section>
