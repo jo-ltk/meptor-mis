@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 /* Meptor: pill buttons (radius-full) · sm 32px · default 36px · lg 40px. Focus = solid 2px ring + 2px offset. */
-const buttonVariants = cva(
+const variants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-[0.8125rem] font-medium whitespace-nowrap transition-colors duration-150 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 aria-busy:pointer-events-none aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/30 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
@@ -37,13 +37,17 @@ const buttonVariants = cva(
   },
 )
 
+/** Merged, so an outline keeps its border: the base's transparent one used to win when this was used on its own. */
+const buttonVariants = ({ className, ...props }: VariantProps<typeof variants> & { className?: string } = {}) =>
+  cn(variants(props), className)
+
 function Button({
   className,
   variant = "default",
   size = "default",
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
-  return <ButtonPrimitive data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props} />
+}: ButtonPrimitive.Props & VariantProps<typeof variants>) {
+  return <ButtonPrimitive data-slot="button" className={cn(variants({ variant, size, className }))} {...props} />
 }
 
 export { Button, buttonVariants }
