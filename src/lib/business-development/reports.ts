@@ -437,6 +437,13 @@ async function _bdReport(from: string, to: string) {
   const moneyExtras = new Map(
     bdMoneyExtras(scopedQuotes, new Set(accepted.map((x) => x.quotationId)), scopedPayments, from, to).map((x) => [x.currency, x]),
   )
+  // Paid per invoice up to the end of the period, added up once: a scan of every allocation per invoice took seconds with 1,000+ invoices.
+  const paidOn = new Map<string, number>()
+  for (const { allocation: a, payment } of scopedAllocations) {
+    if (payment.paymentDate > to || new Date(a.allocatedAt).getTime() > periodEndTs || new Date(a.createdAt).getTime() > periodEndTs) continue
+    paidOn.set(a.invoiceId, (paidOn.get(a.invoiceId) ?? 0) + (a.reversesAllocationId ? -a.amountMinor : a.amountMinor))
+  }
+  const unpaid = (invoice: { id: string; amountMinor: number }) => Math.max(invoice.amountMinor - (paidOn.get(invoice.id) ?? 0), 0)
   const byCurrency = [
     ...new Set([
       ...scopedInvoices.map((x) => x.currency),
@@ -447,17 +454,7 @@ async function _bdReport(from: string, to: string) {
     .sort()
     .map((currency) => {
       const inv = scopedInvoices.filter((x) => x.currency === currency && x.invoiceDate <= to)
-      const outstanding = inv.reduce((sum, invoice) => {
-        const rows = scopedAllocations.filter(
-          (x) =>
-            x.allocation.invoiceId === invoice.id &&
-            x.payment.paymentDate <= to &&
-            new Date(x.allocation.allocatedAt).getTime() <= periodEndTs &&
-            new Date(x.allocation.createdAt).getTime() <= periodEndTs,
-        )
-        const net = rows.reduce((v, x) => v + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0)
-        return sum + Math.max(invoice.amountMinor - net, 0)
-      }, 0)
+      const outstanding = inv.reduce((sum, invoice) => sum + unpaid(invoice), 0)
       const collected = scopedAllocations.reduce((sum, x) => {
         const collectionDate = x.allocation.reversesAllocationId ? localDate(x.allocation.allocatedAt) : x.payment.paymentDate
         if (
@@ -472,20 +469,7 @@ async function _bdReport(from: string, to: string) {
       const invoiced = periodInvoices.filter((x) => x.currency === currency).reduce((sum, x) => sum + x.amountMinor, 0)
       // A period that is still running ends in the future: an invoice due tomorrow is not late today.
       const lateBefore = to < isoToday() ? to : isoToday()
-      const overdue = inv
-        .filter((invoice) => invoice.dueDate && invoice.dueDate < lateBefore)
-        .reduce((count, invoice) => {
-          const net = scopedAllocations
-            .filter(
-              (x) =>
-                x.allocation.invoiceId === invoice.id &&
-                x.payment.paymentDate <= to &&
-                new Date(x.allocation.createdAt).getTime() <= periodEndTs &&
-                new Date(x.allocation.allocatedAt).getTime() <= periodEndTs,
-            )
-            .reduce((v, x) => v + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0)
-          return count + (invoice.amountMinor - net > 0 ? 1 : 0)
-        }, 0)
+      const overdue = inv.filter((invoice) => invoice.dueDate && invoice.dueDate < lateBefore && unpaid(invoice) > 0).length
       const extra = moneyExtras.get(currency)
       return {
         currency,
