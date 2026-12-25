@@ -1,5 +1,6 @@
 "use client"
 
+import { lazy, Suspense, useEffect } from "react"
 import { Button } from "@ui-sdk/react/button"
 import { ArrowRightIcon } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
@@ -7,9 +8,11 @@ import { HR_VIEW_LABEL, HR_VIEWS, nextStep, type HrServiceRow } from "@/lib/recr
 import { cn } from "@/lib/utils"
 import { rowOfDetail } from "../leads/lead-detail"
 import { ABOVE, LeadItem, LeadListShell, ReachLink } from "../leads/lead-list-shell"
-import { LeadProfile } from "../leads/lead-profile"
 import { useLeadList, type LeadListData } from "../leads/use-lead-list"
-import { HrServiceFields, type HrServiceSuggestions } from "./hr-service-fields"
+import type { HrServiceSuggestions } from "./hr-service-fields"
+
+const loadProfile = () => import("./hr-service-profile")
+const HrServiceProfile = lazy(() => loadProfile().then((m) => ({ default: m.HrServiceProfile })))
 
 const GRID =
   "@4xl:grid @4xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1.05fr)_minmax(0,1.05fr)_minmax(0,1.5fr)_minmax(0,0.75fr)_minmax(0,0.85fr)_2.5rem] @4xl:items-center @4xl:gap-4"
@@ -28,6 +31,8 @@ export function HrServiceList(data: LeadListData<HrServiceRow, HrServiceSuggesti
     }),
   })
   const { opened } = list
+  // After the page itself, so that the first enquiry opens at once.
+  useEffect(() => void loadProfile(), [])
   const step = (row: HrServiceRow, className: string) => {
     const next = nextStep(row, list.stages)
     return (
@@ -78,25 +83,16 @@ export function HrServiceList(data: LeadListData<HrServiceRow, HrServiceSuggesti
       )}
     >
       {opened && (
-        <LeadProfile
-          key={`${opened.id}:${opened.nonce}`}
-          {...list.profile}
-          id={opened.id}
-          open={!list.quick}
-          initialTab={opened.tab}
-          startEditing={opened.edit}
-          subtitle={(lead) => lead.hr?.serviceType || UNKNOWN}
-          facts={({ hr }) => [
-            { label: "Service", value: hr?.serviceType },
-            { label: "Fees and terms", value: hr?.commercialDetails, wide: true },
-            { label: "Consultation", value: hr?.consultationStatus },
-            { label: "Proposal / agreement", value: hr?.proposalAgreementStatus },
-            { label: "Follow-up status", value: hr?.followUpStatus },
-            { label: "Conversion", value: hr?.conversionStatus },
-          ]}
-          tools={({ row }) => step(row, buttonVariants({ size: "sm" }))}
-          fields={(p) => <HrServiceFields {...p} suggestions={data.suggestions} />}
-        />
+        <Suspense fallback={null}>
+          <HrServiceProfile
+            key={`${opened.id}:${opened.nonce}`}
+            list={list}
+            opened={opened}
+            suggestions={data.suggestions}
+            unknown={UNKNOWN}
+            tools={(row) => step(row, buttonVariants({ size: "sm" }))}
+          />
+        </Suspense>
       )}
     </LeadListShell>
   )

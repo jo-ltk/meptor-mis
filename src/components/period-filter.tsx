@@ -1,17 +1,19 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { lazy, Suspense, useState, useTransition } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { CalendarIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { useNavigationPending } from "@/components/navigation-progress"
 import { formatDate, type Range } from "@/lib/dates"
 import { PRESETS, type Preset } from "@/lib/period"
+
+const loadCalendar = () => import("@/components/ui/calendar")
+const Calendar = lazy(() => loadCalendar().then((m) => ({ default: m.Calendar })))
 
 function toISO(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
@@ -63,22 +65,28 @@ export function PeriodFilter({ preset, range, weekStartsOn = 1 }: { preset: Pres
         </SelectContent>
       </Select>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<Button variant="outline" className="justify-start font-normal" />}>
+        <PopoverTrigger
+          onPointerEnter={() => void loadCalendar()}
+          onFocus={() => void loadCalendar()}
+          render={<Button variant="outline" className="justify-start font-normal" />}
+        >
           <CalendarIcon />
           <span>
             {formatDate(range.from)} – {formatDate(range.to)}
           </span>
         </PopoverTrigger>
         <PopoverContent className="w-auto p-0" align="end">
-          <Calendar
-            mode="range"
-            numberOfMonths={2}
-            weekStartsOn={(weekStartsOn % 7) as 0 | 1 | 2 | 3 | 4 | 5 | 6}
-            defaultMonth={draft?.from}
-            selected={draft}
-            onSelect={setDraft}
-            captionLayout="dropdown"
-          />
+          <Suspense fallback={<div className="min-h-72 min-w-64" />}>
+            <Calendar
+              mode="range"
+              numberOfMonths={2}
+              weekStartsOn={(weekStartsOn % 7) as 0 | 1 | 2 | 3 | 4 | 5 | 6}
+              defaultMonth={draft?.from}
+              selected={draft}
+              onSelect={setDraft}
+              captionLayout="dropdown"
+            />
+          </Suspense>
           <div className="flex items-center justify-end gap-2 border-t p-3">
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
               Cancel

@@ -1,31 +1,18 @@
 "use client"
 
-import { useState } from "react"
-import Link from "next/link"
-import { useQuery } from "@tanstack/react-query"
-import { MenuItem } from "@ui-sdk/react/menu"
-import { BriefcaseIcon, Building2Icon, ContactIcon, PlusIcon } from "lucide-react"
+import { lazy, Suspense, useEffect, useState } from "react"
+import { BriefcaseIcon, ContactIcon, PlusIcon } from "lucide-react"
 import type { MenuAction } from "@/components/records/action-menu"
-import { EmployerJobs } from "@/components/recruitment/employer-jobs"
-import { MENU_ITEM } from "@/components/sdk/styles"
-import { SUBMISSION_OUTCOME_LABEL, type SubmissionOutcome } from "@/lib/domain"
-import {
-  EMPLOYER_VIEW_LABEL,
-  EMPLOYER_VIEWS,
-  employerHistory,
-  hiringSummary,
-  industryOf,
-  type EmployerRow,
-} from "@/lib/recruitment/employer-view"
+import { EMPLOYER_VIEW_LABEL, EMPLOYER_VIEWS, hiringSummary, industryOf, type EmployerRow } from "@/lib/recruitment/employer-view"
 import { employerNext } from "@/lib/recruitment/next-step"
 import { cn } from "@/lib/utils"
-import type { LeadDetail } from "../leads/lead-detail"
 import { rowOfDetail } from "../leads/lead-detail"
 import { LeadItem, LeadListShell, ReachLink } from "../leads/lead-list-shell"
-import { LeadHistory, LeadProfile, stageHistory } from "../leads/lead-profile"
 import { useLeadList, type LeadListData } from "../leads/use-lead-list"
-import { employerRecruitmentQuery } from "./employer-detail"
-import { EmployerFields, type EmployerSuggestions } from "./employer-fields"
+import type { EmployerSuggestions } from "./employer-fields"
+
+const loadProfile = () => import("./employer-profile")
+const EmployerProfile = lazy(() => loadProfile().then((m) => ({ default: m.EmployerProfile })))
 
 const GRID =
   "@4xl:grid @4xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,0.8fr)_minmax(0,1.3fr)_2.5rem] @4xl:items-center @4xl:gap-4"
@@ -53,6 +40,8 @@ export function EmployerList({
   // The vacancy form over the open employer; asked for from a row, it opens together with the record.
   const [adding, setAdding] = useState(false)
   const { opened } = list
+  // After the page itself, so that the first employer opens at once.
+  useEffect(() => void loadProfile(), [])
   const jobs = (row: EmployerRow, add = false) => {
     setAdding(add)
     list.open(row, { tab: "jobs" })
@@ -109,54 +98,18 @@ export function EmployerList({
       )}
     >
       {opened && (
-        <LeadProfile
-          key={`${opened.id}:${opened.nonce}`}
-          {...list.profile}
-          id={opened.id}
-          open={!list.quick}
-          initialTab={opened.tab}
-          startEditing={opened.edit}
-          subtitle={(lead) => [industryOf(lead.extra), lead.location].filter(Boolean).join(" · ")}
-          hiddenExtra="industry"
-          archiveNote=", and its open vacancies are closed"
-          facts={(lead) => [
-            { label: "Positions required", value: lead.positionsRequired },
-            { label: "Industry", value: industryOf(lead.extra) },
-            { label: "Payment model", value: lead.paymentModel },
-            { label: "Fee discussion", value: lead.feeDiscussion },
-            { label: "Recruitment status", value: lead.recruitmentStatus },
-            { label: "Placement status", value: lead.placementStatus },
-          ]}
-          tabs={[
-            {
-              value: "jobs",
-              label: "Vacancies",
-              panel: ({ lead, editable }) =>
-                lead.archived ? (
-                  <p className="text-muted-foreground">Restore this employer to see its vacancies.</p>
-                ) : (
-                  <EmployerJobs
-                    employer={lead}
-                    canEdit={editable}
-                    canDelete={editable && data.canArchive}
-                    adding={adding}
-                    onAdding={setAdding}
-                    onChanged={list.refresh}
-                  />
-                ),
-            },
-          ]}
-          history={(detail) => <EmployerHistory detail={detail} />}
-          menu={(lead) =>
-            showBusinessDevelopment && (
-              <MenuItem className={MENU_ITEM} render={<Link href={`/dashboard/companies?q=${encodeURIComponent(lead.name)}`} />}>
-                <Building2Icon />
-                Find in Business Development
-              </MenuItem>
-            )
-          }
-          fields={(p) => <EmployerFields {...p} suggestions={data.suggestions} />}
-        />
+        <Suspense fallback={null}>
+          <EmployerProfile
+            key={`${opened.id}:${opened.nonce}`}
+            list={list}
+            opened={opened}
+            suggestions={data.suggestions}
+            canArchive={data.canArchive}
+            adding={adding}
+            setAdding={setAdding}
+            showBusinessDevelopment={showBusinessDevelopment}
+          />
+        </Suspense>
       )}
     </LeadListShell>
   )
@@ -171,29 +124,5 @@ function HiringCell({ row }: { row: EmployerRow }) {
       <span className="sr-only">Hiring for </span>
       <span className="line-clamp-2 [overflow-wrap:anywhere]">{hiring}</span>
     </span>
-  )
-}
-
-function EmployerHistory({ detail }: { detail: LeadDetail }) {
-  const { lead } = detail
-  const recruitment = useQuery({ ...employerRecruitmentQuery(lead.id), enabled: !lead.archived })
-  return (
-    <>
-      {recruitment.isError && (
-        <p className="mb-4 text-muted-foreground">Vacancies and candidates could not be loaded, so they are missing here.</p>
-      )}
-      <LeadHistory
-        detail={detail}
-        items={employerHistory({
-          notes: lead.notes,
-          stages: stageHistory(detail),
-          vacancies: recruitment.data?.vacancies ?? [],
-          submissions: (recruitment.data?.submissions ?? []).map((x) => ({
-            ...x,
-            outcome: SUBMISSION_OUTCOME_LABEL[x.outcome as SubmissionOutcome] ?? x.outcome,
-          })),
-        })}
-      />
-    </>
   )
 }

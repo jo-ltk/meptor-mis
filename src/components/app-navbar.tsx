@@ -64,7 +64,6 @@ import { FOCUS, MENU_ITEM, MENU_LABEL, POPUP, POPUP_MOTION } from "@/components/
 import { useNavigationPending } from "@/components/navigation-progress"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { READ_TIMEOUT_MS, timeoutSignal } from "@/lib/request-timeout"
-import { authClient } from "@/lib/auth-client"
 import type { ClientProfile } from "@/lib/client-profile"
 import {
   actionsForRole,
@@ -855,7 +854,7 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
       confirmLabel: "Sign out",
     })
     if (!ok) return
-    await authClient.signOut()
+    await (await import("@/lib/auth-client")).authClient.signOut()
     router.replace("/")
   }
   return (
