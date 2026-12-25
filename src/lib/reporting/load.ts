@@ -46,7 +46,7 @@ type BatchRow = {
   leadRows: (typeof s.leads.$inferSelect)[]
   hrRows: (typeof s.hrServiceLeads.$inferSelect)[]
   sources: (typeof s.leadSources.$inferSelect)[]
-  /** Lead id → its events in order, each "stage,source,date,observed from": a sixth of the size of one object per event. */
+  /** Lead id → its events, each "id,stage,source,date,observed from": a sixth of the size of one object per event. */
   events: Record<string, string> | null
   income: (typeof s.incomeEntries.$inferSelect)[]
   payments: (typeof s.incomePayments.$inferSelect)[]
@@ -161,7 +161,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
   // dateRange: only leads whose enquiry date falls in the period, or that have stage events in the period, are loaded.
   // All of those leads' events are kept so first-reach calculations stay correct.
   const dateFilter = opts.dateRange
-    ? sql` AND (enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to} OR id IN (SELECT lead_id FROM r_lead_stage_events WHERE event_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}))`
+    ? sql` AND (enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to} OR id IN (SELECT lead_id FROM r_lead_stage_events WHERE in_range))`
     : sql``
   const leadWhere = types
     ? sql`${baseLeads} AND lead_type IN (${sql.join(
@@ -193,11 +193,21 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
   const variant = opts.cacheScope
     ? `${opts.cacheScope}\n${JSON.stringify([demoFlag, scope, types, loadMoney, opts.dateRange ?? null, today, engineSettings])}`
     : null
+  // One row per lead, not per event: everything below then goes through a seventh of the rows. Put in order by buildEngine.
+  const events = sql`r_lead_stage_events AS MATERIALIZED (
+      SELECT lead_id, string_agg(concat_ws(',', id, stage_id, event_source, event_date, observed_from), ';') AS list, max(event_date) AS last_date,
+             count(*) FILTER (WHERE event_source = 'baseline') AS baselines
+             ${opts.dateRange ? sql`, bool_or(event_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}) AS in_range` : sql``}
+      FROM lead_stage_events ${ownRows()} GROUP BY lead_id)`
   return cachedEngine(db, variant, async () => {
     const res = await db.execute(sql`
     WITH ${sql.join(
       // Each table is read once: every read of a table runs the RLS policy functions for each of its rows.
-      REPORT_TABLES.map((t) => sql`${sql.identifier(`r_${t}`)} AS MATERIALIZED (SELECT *, xmin AS row_version FROM ${sql.identifier(t)} ${ownRows()})`),
+      REPORT_TABLES.map((t) =>
+        t === "lead_stage_events"
+          ? events
+          : sql`${sql.identifier(`r_${t}`)} AS MATERIALIZED (SELECT *, xmin AS row_version FROM ${sql.identifier(t)} ${ownRows()})`,
+      ),
       sql`, `,
     )}
     SELECT
@@ -225,13 +235,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, name FROM r_lead_sources
       ) t) AS sources,
-      (SELECT json_object_agg(lead_id, list) FROM (
-        SELECT lead_id, string_agg(concat_ws(',', stage_id, event_source, event_date, observed_from), ';' ORDER BY id) AS list
-        FROM r_lead_stage_events
-        ${eventsWhere}
-        GROUP BY lead_id
-      ) t) AS events,
-      (SELECT count(*)::int FROM r_lead_stage_events WHERE event_source = 'baseline' ${baselineWhere}) AS "baselineEvents",
+      (SELECT json_object_agg(lead_id, list) FROM r_lead_stage_events ${eventsWhere}) AS events,
+      (SELECT coalesce(sum(baselines), 0)::int FROM r_lead_stage_events WHERE baselines > 0 ${baselineWhere}) AS "baselineEvents",
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, external_id AS "externalId", income_type AS "incomeType", status, amount, currency,
                income_date AS "incomeDate", invoice_date AS "invoiceDate", related_lead_id AS "relatedLeadId", consultant_id AS "consultantId"
@@ -262,7 +267,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
       (SELECT max(reporting_date) FROM r_import_batches WHERE status = 'committed' AND is_demo = ${demoFlag}) AS "lastImportDate",
       (SELECT max(d) FROM (
         SELECT max(enquiry_date) AS d FROM r_leads WHERE is_demo = ${demoFlag}
-        UNION ALL SELECT max(event_date) FROM r_lead_stage_events
+        UNION ALL SELECT max(last_date) FROM r_lead_stage_events
           WHERE lead_id IN (SELECT id FROM r_leads WHERE is_demo = ${demoFlag})
         UNION ALL SELECT max(income_date) FROM r_income_entries WHERE is_demo = ${demoFlag}
         UNION ALL SELECT max(invoice_date) FROM r_income_entries WHERE is_demo = ${demoFlag}
@@ -331,10 +336,17 @@ function buildEngine(batch: BatchRow, scope: Platform | null, settings: EngineSe
     events: Object.entries(events ?? {}).flatMap(([leadId, list]) =>
       scope && !leadIds.has(leadId)
         ? []
-        : list.split(";").map((e) => {
-            const [stageId, source, date, observedFrom] = e.split(",")
-            return { leadId, stageId: Number(stageId), source: source as EventSource, date, observedFrom: observedFrom ?? null }
-          }),
+        : list
+            .split(";")
+            .map((e) => e.split(","))
+            .sort((a, b) => Number(a[0]) - Number(b[0]))
+            .map(([, stageId, source, date, observedFrom]) => ({
+              leadId,
+              stageId: Number(stageId),
+              source: source as EventSource,
+              date,
+              observedFrom: observedFrom ?? null,
+            })),
     ),
     income: income.map((i) => ({
       id: i.id,
