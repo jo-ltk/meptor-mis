@@ -35,6 +35,8 @@ describe("layers and clipping", () => {
   })
 
   it("Complete is reachable on a phone without scrolling the follow-ups sideways", () => {
-    expect(read("src/app/(app)/dashboard/follow-ups/page.tsx").match(/max-sm:sticky max-sm:right-0/g)).toHaveLength(2)
+    const page = read("src/app/(app)/dashboard/follow-ups/page.tsx")
+    expect(page).not.toContain("<Table")
+    expect(page).toContain('<div className="relative z-10 justify-self-end">{x.action}</div>')
   })
 })

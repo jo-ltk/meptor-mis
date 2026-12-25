@@ -73,7 +73,7 @@ import { completeBdFollowUpAction, completeLeadFollowUpAction } from "@/app/(app
 import { getLeadDetail, updateRecruitmentLead } from "@/app/(app)/dashboard/leads-actions"
 import { loadEngine } from "@/lib/reporting/load"
 import { weekly } from "@/lib/reporting/reports"
-import { saveVacancy, setVacancyStatus, vacanciesPageData } from "@/lib/recruitment/service"
+import { candidateChoices, saveVacancy, setVacancyStatus, vacanciesPageData } from "@/lib/recruitment/service"
 import { withUserContext } from "@/db/rls"
 import { createSubmissionSender } from "@/components/form/submission-sender"
 import { mergeVacancies, openFigures, unconfirmedChanges, withVacancyStatus } from "@/app/(app)/dashboard/vacancies/vacancy-live-state"
@@ -340,8 +340,8 @@ describe("R5-09 / R5-10 vacancies", () => {
         employerLeadId, title: "Theatre Nurse", positions: 1, location: "Test City, Kerala", status: "open", requirements: "", openedDate: today(), closedDate: "",
       }),
     )
-    const vacancy = (await inOrg((tx) => vacanciesPageData(tx, TEST_ORG_ID))).vacancies.find((v) => v.id === id)!
-    const reasons = (name: string) => vacancy.suggestions.find((x) => x.name === name)!.reasons.join(" ")
+    const { candidates } = await inOrg((tx) => candidateChoices(tx, TEST_ORG_ID, { employerLeadId, vacancyId: id, search: "" }))
+    const reasons = (name: string) => candidates.find((x) => x.name === name)!.reasons.join(" ")
     expect(reasons("Far Nurse")).not.toContain("Same location")
     expect(reasons("Near Nurse")).toContain("Same location")
   })

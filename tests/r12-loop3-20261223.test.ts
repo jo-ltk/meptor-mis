@@ -36,9 +36,9 @@ describe("N1/N2 CV sharing", () => {
     const service = read("src/lib/recruitment/service.ts")
     expect(service).toContain("submissionRecordId(organisationId, actor.id")
     expect(service).toContain("onConflictDoNothing({ target: s.candidateSubmissions.id })")
-    const panel = read("src/app/(app)/dashboard/recruitment-panel.tsx")
-    expect(panel).toContain("shareKeyRef")
-    expect(panel).toContain("submissionKey: shareKeyRef.current")
+    const shares = read("src/components/recruitment/use-shares.ts")
+    expect(shares).toContain("keys.current.get(target) ?? crypto.randomUUID()")
+    expect(shares).toContain("keys.current.set(target, submissionKey)")
     expect(read("src/app/(app)/dashboard/recruitment-actions.ts")).toContain("runCreateAction(submissionKey")
   })
   it("archived candidate/employer shares are excluded everywhere", () => {

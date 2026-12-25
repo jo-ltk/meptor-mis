@@ -242,8 +242,8 @@ describe("R4-04 Follow-ups shows Business Development tasks beside recruitment l
     const run = content.type as (p: unknown) => Promise<React.ReactElement>
     return renderToStaticMarkup(await run(content.props))
   }
-  const tile = (html: string, label: string) =>
-    new RegExp(`>${label}</span><span[^>]*>([^<]*)</span><span[^>]*>([^<]*)<`).exec(html)?.slice(1)
+  /** The number a tab or heading shows in brackets, the first time it is on the page. */
+  const count = (html: string, label: string) => Number(new RegExp(`>${label} \\((\\d+)\\)<`).exec(html)?.[1])
 
   beforeAll(async () => {
     const [stage] = await db
@@ -282,15 +282,18 @@ describe("R4-04 Follow-ups shows Business Development tasks beside recruitment l
     expect(html).toContain("BD Due Tomorrow")
     expect(html).toContain("BD Overdue")
     expect(html).not.toMatch(/BD Far Away|BD Archived/)
-    expect(html).toContain(">Recruitment leads</h3>")
-    expect(html).toContain(">Business Development</h3>")
-    expect(tile(html, "Next 7 days")).toEqual([String(1 + overview.week), `1 recruitment · ${overview.week} Business Development`])
-    expect(tile(html, "Overdue")).toEqual([String(overview.overdue), `0 recruitment · ${overview.overdue} Business Development`])
-    expect(tile(html, "Oldest overdue")?.[0]).toBe("4 days")
+    expect(count(html, "Next 7 days")).toBe(1 + overview.week)
+    expect(count(html, "Overdue")).toBe(overview.overdue)
+    expect(count(html, "All")).toBe(1 + overview.week + overview.overdue)
+    const week = await page({ show: "week" })
+    expect([count(week, "Recruitment leads"), count(week, "Business Development")]).toEqual([1, overview.week])
+    const overdue = await page({ show: "overdue" })
+    expect([count(overdue, "Recruitment leads"), count(overdue, "Business Development")]).toEqual([0, overview.overdue])
+    expect(html).toContain("4 days overdue")
     expect(overview.dueList!.rows.some((r) => r.company.name === "BD Due Tomorrow")).toBe(true)
   })
 
-  it("filters by tile, and shows leads alone when Business Development is switched off", async () => {
+  it("filters by tab, and shows leads alone when Business Development is switched off", async () => {
     const overdue = await page({ show: "overdue" })
     expect(overdue).toContain("BD Overdue")
     expect(overdue).not.toContain("BD Due Tomorrow")
@@ -299,7 +302,7 @@ describe("R4-04 Follow-ups shows Business Development tasks beside recruitment l
     modules.bd = true
     expect(leadsOnly).toContain("Lead Due Tomorrow")
     expect(leadsOnly).not.toMatch(/BD Due Tomorrow|Business Development/)
-    expect(tile(leadsOnly, "Next 7 days")).toEqual(["1", "including today"])
+    expect(count(leadsOnly, "Next 7 days")).toBe(1)
   })
 
   it("shows an employee only the enquiries assigned to them", async () => {

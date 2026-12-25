@@ -8,16 +8,14 @@ import { describe, expect, it } from "vitest"
 const read = (p: string) => readFileSync(p, "utf8")
 
 describe("R10 majors", () => {
-  it("vacancy payloads carry employerLeadId and the panel prefills employer from the vacancy", () => {
+  it("a CV shared for a vacancy always goes to that vacancy's own employer", () => {
     const service = read("src/lib/recruitment/service.ts")
     expect(service).toContain("employerLeadId: v.employerLeadId")
     expect(service).toContain("employerLeadId: x.vacancy.employerLeadId")
-    const panel = read("src/app/(app)/dashboard/recruitment-panel.tsx")
-    expect(panel).toContain("setEmployerId(x.employerLeadId)")
-    expect(panel).toContain("if (v) setEmployerId(v.employerLeadId)")
-    expect(panel).not.toContain('if (e.target.value) setEmployerId("")')
-    expect(panel).toContain("Choose a vacancy or an employer to record this CV share.")
-    expect(panel).toContain("scrollIntoView")
+    const jobs = read("src/components/recruitment/candidate-jobs.tsx")
+    expect(jobs).toContain("employerLeadId: v.employerLeadId, vacancyId: v.id")
+    expect(jobs).toContain("employerLeadId: x.employerLeadId,\n    vacancyId: x.vacancyId")
+    expect(read("src/components/recruitment/hiring-board.tsx")).toContain("employerLeadId: job.employerLeadId, vacancyId: job.id")
   })
 
   it("same-page saves refresh server components instead of leaving stale status", () => {

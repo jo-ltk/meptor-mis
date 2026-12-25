@@ -10,9 +10,8 @@ describe("B1 CV-share dialog shows new stage/date/history without reload", () =>
   it("share/update answers carry the lead summary and the panel patches the dialog cache", () => {
     expect(read("src/lib/recruitment/service.ts")).toContain("candidateLeadSummary")
     expect(read("src/app/(app)/dashboard/recruitment-actions.ts")).toContain("panel: await candidateRecruitment(tx, requireCurrentOrgId(), row.candidateLeadId)")
-    const panel = read("src/app/(app)/dashboard/recruitment-panel.tsx")
-    expect(panel).toContain("patchLeadDetail(queryClient, candidateId, r.data.panel.lead)")
-    expect(panel).toContain("patchLeadDetail(queryClient, candidateId, panel.lead)")
+    // One place saves both a new share and an update.
+    expect(read("src/components/recruitment/use-shares.ts")).toContain("patchLeadDetail(client, candidate.id, panel.lead)")
   })
   it("read-only summary always uses the latest copy, edit form keeps the held copy", () => {
     const table = read("src/app/(app)/dashboard/leads-table.tsx")
@@ -86,6 +85,6 @@ describe("B8 saves do not queue duplicate refreshes", () => {
     expect(read("src/lib/query/records-changed.ts")).toContain("RecordQueryName")
     expect(read("src/components/form/form-kit.tsx")).toContain('useRecordsChanged(["notifications"])')
     expect(read("src/components/form/form-kit.tsx")).toContain("if (message) router.refresh()")
-    expect(read("src/app/(app)/dashboard/recruitment-panel.tsx")).toContain('useRecordsChanged(["employer-recruitment", "notifications"])')
+    expect(read("src/components/recruitment/use-shares.ts")).toContain('useRecordsChanged(["employer-recruitment", "notifications"])')
   })
 })

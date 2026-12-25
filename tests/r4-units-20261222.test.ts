@@ -15,7 +15,8 @@ vi.mock("@/app/(app)/dashboard/leads-actions", () => ({
   getLeadDetail: vi.fn(),
   updateRecruitmentLead: vi.fn(),
 }))
-vi.mock("@/app/(app)/dashboard/recruitment-panel", () => ({ CandidateRecruitmentPanel: () => null, EmployerRecruitmentPanel: () => null }))
+vi.mock("@/components/recruitment/candidate-jobs", () => ({ CandidateJobs: () => null }))
+vi.mock("@/components/recruitment/employer-jobs", () => ({ EmployerJobs: () => null }))
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { AdSpendSection } from "@/app/(app)/dashboard/ad-spend-section"

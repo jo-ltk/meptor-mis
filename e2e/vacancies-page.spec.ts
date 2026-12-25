@@ -9,6 +9,7 @@ const EMPLOYER = `Lakeside Hospital ${run}`
 const NURSE = `Staff nurse ${run}`
 const DRIVER = `Driver ${run}`
 const ASHA = `Asha Menon ${run}`
+const BINU = `Binu Thomas ${run}`
 const shot = (page: Page, name: string) =>
   process.env.VACANCY_SHOTS ? page.screenshot({ path: `${process.env.VACANCY_SHOTS}/${name}.png` }) : undefined
 
@@ -18,6 +19,8 @@ async function pick(page: Page, label: string, index = 1) {
 }
 const row = (page: Page, title: string) =>
   page.getByRole("list", { name: "Vacancy list" }).getByRole("listitem").filter({ hasText: title })
+const card = (page: Page, name: string) => page.getByRole("dialog").getByRole("group", { name })
+const step = (page: Page, name: string) => page.getByRole("dialog").getByRole("list", { name, exact: true })
 async function openList(page: Page, query = "") {
   await page.goto(`/dashboard/vacancies${query}`)
   await waitForHydration(page, 'input[type="search"][aria-label="Search vacancies"]')
@@ -35,84 +38,115 @@ test("add the first vacancy and land on its next step", async ({ page }) => {
   await pick(page, "Lead source")
   await page.getByRole("button", { name: "Save employer" }).click()
   await page.waitForURL(/\/dashboard\/employers\?.*lead=/)
-  await page.goto("/dashboard/candidates/new")
-  await waitForHydration(page, 'input[name="name"]')
-  await page.getByLabel(/Candidate name/).fill(ASHA)
-  await page.locator('input[name="phone"]').fill(`96${run}3`)
-  await page.locator('input[name="jobRole"]').fill("Staff nurse")
-  await pick(page, "Lead source")
-  const stage = page.getByRole("combobox", { name: "Current stage" }).filter({ visible: true })
-  if ((await stage.count()) && !/enquiry/i.test(await stage.innerText())) await pick(page, "Current stage", 0)
-  await page.getByRole("button", { name: "Save candidate" }).click()
-  await page.waitForURL(/\/dashboard\/candidates\?.*lead=/)
+  for (const [name, phone] of [
+    [ASHA, `96${run}3`],
+    [BINU, `95${run}4`],
+  ]) {
+    await page.goto("/dashboard/candidates/new")
+    await waitForHydration(page, 'input[name="name"]')
+    await page.getByLabel(/Candidate name/).fill(name)
+    await page.locator('input[name="phone"]').fill(phone)
+    await page.locator('input[name="jobRole"]').fill("Staff nurse")
+    await pick(page, "Lead source")
+    const stage = page.getByRole("combobox", { name: "Current stage" }).filter({ visible: true })
+    if ((await stage.count()) && !/enquiry/i.test(await stage.innerText())) await pick(page, "Current stage", 0)
+    await page.getByRole("button", { name: "Save candidate" }).click()
+    await page.waitForURL(/\/dashboard\/candidates\?.*lead=/)
+  }
 
   // "+ New > Vacancy" goes to this address.
   await page.goto("/dashboard/vacancies?add=1")
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("heading", { name: "Add a vacancy" })).toBeVisible()
   await waitForHydration(page, 'input[aria-label="Vacancy title"]')
-  await dialog.getByLabel("Employer").selectOption({ label: `${EMPLOYER} (Kochi)` })
+  // The employer's message fills the form in.
+  await dialog
+    .getByLabel("Requirement details")
+    .fill(`Hi, this is ${EMPLOYER}. We need 2 staff nurses with 2 years ICU experience. Malayalam speaking.`)
+  await expect(dialog.getByRole("status")).toContainText("Filled in from the message")
+  await expect(dialog.getByRole("combobox", { name: "Employer" })).toContainText(EMPLOYER)
+  await expect(dialog.getByLabel("Positions")).toHaveValue("2")
+  await expect(dialog.getByLabel("Vacancy title")).toHaveValue(/staff nurse/i)
   await expect(dialog.getByLabel("Location")).toHaveValue("Kochi")
-  await dialog.getByLabel("Vacancy title").fill(NURSE)
-  await dialog.getByLabel("Requirement details").fill("BSc Nursing, 2 years ICU experience, Malayalam speaking")
   await shot(page, "01-add")
+  await dialog.getByLabel("Vacancy title").fill(NURSE)
   await dialog.getByRole("button", { name: "Add vacancy" }).click()
   await expect(dialog.getByRole("heading", { name: NURSE })).toBeVisible()
-  await expect(dialog.getByRole("region", { name: "Next step" })).toContainText("Share the first CV")
-  await expect(dialog.getByRole("region", { name: "Suitable candidates" })).toContainText(ASHA)
+  await expect(step(page, "Good matches")).toContainText(ASHA)
+  await expect(step(page, "Good matches")).toContainText(BINU)
   await shot(page, "02-new")
   await dialog.getByRole("button", { name: "Close", exact: true }).click()
   await expect(dialog).toBeHidden()
   await expect(page).not.toHaveURL(/add=/)
   await expect(row(page, NURSE)).toContainText("Needs candidates")
-  await expect(row(page, NURSE)).toContainText("0 of 1 filled")
+  await expect(row(page, NURSE)).toContainText("0 of 2 filled")
 })
 
-test("share a suggested CV, follow the candidate until they join, then close the vacancy", async ({ page }) => {
+test("share a match, follow the candidates until they join, then close the vacancy", async ({ page }) => {
   await openList(page)
   const dialog = page.getByRole("dialog")
+  const ask = page.getByRole("alertdialog")
   await row(page, NURSE).getByRole("button", { name: NURSE, exact: true }).click()
-  await dialog.getByRole("button", { name: `Share the CV of ${ASHA}` }).click()
-  await expect(dialog.getByRole("heading", { name: `Share the CV of ${ASHA}` })).toBeVisible()
-  await shot(page, "03-share-suggested")
-  await dialog.getByRole("button", { name: "Record CV shared" }).click()
-  await expect(dialog.getByRole("region", { name: "Next step" })).toContainText(`Ask for feedback on ${ASHA}`)
-  await expect(dialog.getByRole("region", { name: "Candidates", exact: true })).toContainText(ASHA)
-  await expect(dialog.getByRole("region", { name: "Suitable candidates" })).not.toContainText(ASHA)
 
-  await dialog.getByRole("button", { name: `Update ${ASHA}` }).click()
-  await dialog.getByRole("radio", { name: "Interviewed", exact: true }).check()
+  // One press shares the CV; a drag does the same.
+  await dialog.getByRole("button", { name: `Share the CV of ${ASHA}` }).click()
+  await expect(step(page, "CV shared")).toContainText(ASHA)
+  await expect(step(page, "Good matches")).not.toContainText(ASHA)
+  await card(page, BINU).dragTo(step(page, "CV shared"))
+  await expect(step(page, "CV shared")).toContainText(BINU)
+  await expect(page.getByText(`CV of ${BINU} shared`)).toBeVisible()
+  await shot(page, "03-shared")
+
+  await dialog.getByRole("button", { name: `Move ${ASHA} to Interview` }).click()
+  await expect(step(page, "Interview")).toContainText(ASHA)
+  await dialog.getByRole("button", { name: "Add interview date" }).click()
+  await expect(dialog.getByRole("heading", { name: ASHA })).toBeVisible()
   await dialog.getByRole("textbox", { name: /Note/ }).fill("Good interview")
-  await shot(page, "04-update")
-  await dialog.getByRole("button", { name: "Save update" }).click()
-  await expect(dialog.getByRole("region", { name: "Next step" })).toContainText(`Ask for a decision on ${ASHA}`)
-  await expect(dialog.getByRole("region", { name: "Candidates", exact: true })).toContainText("Good interview")
-  await shot(page, "05-profile")
+  await dialog.getByRole("radio", { name: "Interviewed", exact: true }).check()
+  await shot(page, "04-details")
+  await dialog.getByRole("button", { name: /^Save/ }).click()
+  await expect(step(page, "Interview")).toContainText("Good interview")
+
+  // The keyboard moves a card too.
+  await card(page, BINU).focus()
+  await page.keyboard.press("Space")
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("Space")
+  await expect(step(page, "Interview")).toContainText(BINU)
+  await expect(page.getByText(`${BINU} moved to Interview.`)).toBeVisible()
+  await shot(page, "05-board")
   await dialog.getByRole("button", { name: "Close", exact: true }).click()
   await expect(row(page, NURSE)).toContainText("Interviewing")
   await shot(page, "06-list")
 
-  // From the list: the next step opens the update of the one candidate it is about.
-  await row(page, NURSE)
-    .getByRole("button", { name: `Ask for a decision on ${ASHA}` })
-    .click()
-  await dialog.getByRole("radio", { name: "Joined", exact: true }).check()
-  await dialog.getByRole("button", { name: "Save update" }).click()
-  await expect(dialog.getByRole("region", { name: "Next step" })).toContainText("All positions filled")
-  await dialog.getByRole("button", { name: "Close it" }).click()
+  // From the list: the next step opens the board.
+  await row(page, NURSE).getByRole("button", { name: /Add the interview date/ }).click()
+  for (const name of [ASHA, BINU]) {
+    await dialog.getByRole("button", { name: `Move ${name} to Selected` }).click()
+    await expect(step(page, "Selected")).toContainText(name)
+    await dialog.getByRole("button", { name: `Move ${name} to Joined` }).click()
+    // A joining counts in the reports, so it is asked first.
+    await ask.getByRole("button", { name: "Yes, joined" }).click()
+    await expect(ask).toBeHidden()
+    await expect(step(page, "Joined")).toContainText(name)
+  }
+  await expect(dialog.getByRole("region", { name: "Next step" })).toContainText("All positions are filled")
+  await shot(page, "07-filled")
+  await dialog.getByRole("button", { name: "Close vacancy" }).click()
   await expect(dialog.getByRole("button", { name: `Reopen vacancy ${NURSE}` })).toBeVisible()
   await expect(dialog.getByText(/Cannot be deleted/)).toBeVisible()
   await dialog.getByRole("button", { name: "Close", exact: true }).click()
   await expect(row(page, NURSE)).toBeHidden()
-  await page.getByRole("link", { name: /^Closed/ }).click()
-  await expect(row(page, NURSE)).toContainText("1 of 1 filled")
+  await page.getByRole("tab", { name: /^Closed/ }).click()
+  await expect(row(page, NURSE)).toContainText("2 of 2 filled")
 })
 
 test("search, filter, edit, close and delete", async ({ page }) => {
   await openList(page)
   const dialog = page.getByRole("dialog")
   await page.getByRole("button", { name: "Add vacancy" }).first().click()
-  await dialog.getByLabel("Employer").selectOption({ label: `${EMPLOYER} (Kochi)` })
+  await dialog.getByRole("combobox", { name: "Employer" }).click()
+  await page.getByRole("option", { name: `${EMPLOYER} (Kochi)` }).click()
   await dialog.getByLabel("Vacancy title").fill("Drivr")
   await dialog.getByRole("button", { name: "Cancel" }).click()
   const ask = page.getByRole("alertdialog")
@@ -173,14 +207,13 @@ test("phone: nothing overflows, and the main actions work", async ({ page }) => 
   await shot(page, "20-phone-list")
   const dialog = page.getByRole("dialog")
   await row(page, NURSE).getByRole("button", { name: NURSE, exact: true }).click()
-  await dialog.getByRole("button", { name: `Reopen vacancy ${NURSE}` }).click()
-  await expect(dialog.getByRole("button", { name: "Share a CV" })).toBeVisible()
   await fits()
-  await shot(page, "21-phone-profile")
-  await dialog.getByRole("button", { name: `Update ${ASHA}` }).click()
-  await expect(dialog.getByText("What is the result?")).toBeVisible()
+  await shot(page, "21-phone-board")
+  await dialog.getByRole("button", { name: `More for ${ASHA}` }).click()
+  await page.getByRole("menuitem", { name: "Interview date, note, details" }).click()
+  await expect(dialog.getByRole("heading", { name: ASHA })).toBeVisible()
   await fits()
-  await shot(page, "22-phone-update")
+  await shot(page, "22-phone-details")
   await dialog.getByRole("button", { name: "Cancel" }).click()
   await dialog.getByRole("button", { name: "Close", exact: true }).click()
   await expect(dialog).toBeHidden()

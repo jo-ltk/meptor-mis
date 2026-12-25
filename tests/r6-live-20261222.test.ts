@@ -153,11 +153,13 @@ describe("R6-04 completing a follow-up", () => {
   const DAYS = 7
   /** The numbers the page itself shows. */
   const shown = async (): Promise<FollowUpCounts> => {
-    const t = text(await followUpsPage())
-    const split = [...t.matchAll(/(\d+) recruitment · (\d+) Business Development/g)].slice(0, 3)
-    const [overdue, due, week] = split.map((m) => ({ leads: Number(m[1]), bd: Number(m[2]) }))
-    const none = { leads: 0, bd: 0 }
-    return { overdue: overdue ?? none, today: due ?? none, week: week ?? none }
+    // A section with nothing in it says so and has no numbers.
+    const section = async (show: string) => {
+      const t = text(await followUpsPage({ show }))
+      const of = (label: string) => Number(new RegExp(`${label} \\((\\d+)\\)`).exec(t)?.[1] ?? 0)
+      return { leads: of("Recruitment leads"), bd: of("Business Development") }
+    }
+    return { overdue: await section("overdue"), today: await section("today"), week: await section("week") }
   }
 
   it("every count moves to exactly what the refreshed page then shows, for leads and Business Development, with and without a next date", async () => {
@@ -195,7 +197,7 @@ describe("R6-04 completing a follow-up", () => {
     }
   })
 
-  it("the tiles render from the live counts, and a confirmed completion is not subtracted twice", () => {
+  it("the tabs render from the live counts, and a confirmed completion is not subtracted twice", () => {
     const counts = { overdue: { leads: 2, bd: 1 }, today: { leads: 1, bd: 0 }, week: { leads: 4, bd: 0 } }
     const html = markup(FollowUpsLive, { counts, serverKeys: ["a"], today: today(), days: DAYS }, h(FollowUpCount, { key: 1, of: "overdue" }))
     expect(html).toBe("3")
@@ -230,7 +232,7 @@ describe("R6-09 editing a vacancy", () => {
         { vacancies: list },
         h(VacancyList, {
           key: 1,
-          rows: [{ ...old, employerArchived: false, candidates: [], suggestions: [] }],
+          rows: [{ ...old, employerArchived: false, candidates: [] }],
           focusRow: null,
           figures: {},
           view: "open",

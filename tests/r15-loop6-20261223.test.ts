@@ -33,6 +33,6 @@ describe("loop 6 minor fixes", () => {
     const actions = read("src/app/(app)/dashboard/leads-actions.ts")
     expect(actions).toContain('closePendingSubmissions(tx, orgId, p.id, p.leadType, "rejected")')
     expect(actions).toContain('"withdrawn")')
-    expect(read("src/app/(app)/dashboard/recruitment-panel.tsx")).toContain("Archived {x.candidateArchived")
+    expect(read("src/components/recruitment/share-item.tsx")).toContain("Archived {archived}")
   })
 })

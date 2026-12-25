@@ -86,12 +86,12 @@ describe("Follow-ups: who may open it, and the badge", () => {
     const content = (FollowUpsPage({ searchParams: Promise.resolve(params) }) as React.ReactElement<{ children: React.ReactElement }>).props.children
     return text(renderToStaticMarkup(await (content.type as (p: unknown) => Promise<React.ReactElement>)(content.props)))
   }
-  /** The page's own "Overdue" and "Due today" tiles, added up. */
+  /** The page's own "Overdue" and "Today" tabs, added up. */
   async function onPage() {
     const t = await page()
     if (t.includes("all caught up")) return 0
-    const tile = (label: string) => Number(new RegExp(`${label} (\\d+)`).exec(t)![1])
-    return tile("Overdue") + tile("Due today")
+    const tab = (label: string) => Number(new RegExp(`${label} \\((\\d+)\\)`).exec(t)![1])
+    return tab("Overdue") + tab("Today")
   }
   const badge = () => followUpBadgeCount(auth.user as never)
   const setting = async (key: string, value: unknown) => {

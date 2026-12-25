@@ -11,6 +11,7 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import {
+  candidateChoices,
   candidateRecruitment,
   createSubmission,
   employerRecruitment,
@@ -18,6 +19,8 @@ import {
   updateSubmission,
   vacanciesPageData,
 } from "@/lib/recruitment/service"
+import { DEFAULT_STAGES } from "@/lib/config/defaults"
+import { today } from "@/lib/dates"
 import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 let client: PGlite
@@ -126,7 +129,26 @@ describe("vacancies and CV submissions", () => {
     expect(employerView.submissions[0]).toMatchObject({ candidateName: "Anu Nurse", outcome: "joined" })
     const page = await vacanciesPageData(db, TEST_ORG_ID)
     expect(page.vacancies[0].submissions).toHaveLength(1)
-    expect(page.vacancies[0].suggestions).toHaveLength(0)
+    const choices = await candidateChoices(db, TEST_ORG_ID, { employerLeadId: employerId, vacancyId, search: "" })
+    expect(choices.candidates.map((c) => c.id)).not.toContain(candidateId)
+  })
+
+  it("a candidate joins on the day it is recorded, not on the day of the interview", async () => {
+    const stages = await db
+      .insert(s.stageDefinitions)
+      .values(
+        DEFAULT_STAGES.candidate
+          .filter((x) => x.category === "open" || x.key === "joined")
+          .map((x, i) => ({ organisationId: TEST_ORG_ID, leadType: "candidate", key: x.key, label: x.label, category: x.category, dateField: x.dateField, rank: i + 1 })),
+      )
+      .returning()
+    const id = await makeLead(TEST_ORG_ID, "candidate", "Joins Today", { stageId: stages.find((x) => x.rank === 1)!.id })
+    const share = await createSubmission(db, TEST_ORG_ID, actor, { candidateLeadId: id, vacancyId, sharedDate: "2026-12-03" })
+    const interview = { id: share.id, interviewStage: "interview_scheduled", interviewDate: "2026-12-08" }
+    await updateSubmission(db, TEST_ORG_ID, actor, { ...interview, outcome: "pending" })
+    await updateSubmission(db, TEST_ORG_ID, actor, { ...interview, outcome: "joined" })
+    const { lead } = await candidateRecruitment(db, TEST_ORG_ID, id)
+    expect(lead).toMatchObject({ stage: "Joined", milestoneDates: { cv_shared_date: "2026-12-03", interview_date: "2026-12-08", joining_date: today() } })
   })
 
   it("closing a vacancy stamps the closed date and removes it from suggestions", async () => {

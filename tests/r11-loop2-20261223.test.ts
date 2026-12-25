@@ -24,10 +24,8 @@ describe("B1 stale server action recovery", () => {
 })
 
 describe("B2/B4/B5 CV sharing", () => {
-  it("history card controls stack in narrow sheets instead of overlapping", () => {
-    const panel = read("src/app/(app)/dashboard/recruitment-panel.tsx")
-    expect(panel).toContain("min-[560px]:grid-cols-2")
-    expect(panel).not.toContain("sm:grid-cols-[1fr_1fr_auto_auto]")
+  it("a shared CV's controls wrap below its text in a narrow popup instead of overlapping", () => {
+    expect(read("src/components/recruitment/share-item.tsx")).toContain('<li className="flex flex-wrap items-center')
   })
   it("sharing/interview advances candidate stage forward only", () => {
     const service = read("src/lib/recruitment/service.ts")
