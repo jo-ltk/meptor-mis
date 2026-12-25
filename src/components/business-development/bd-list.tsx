@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { HoverLink } from "@/components/hover-link"
 import { SearchIcon } from "lucide-react"
 import { StatusBadge, type StatusTone } from "@/components/status-badge"
 import { EmptyState } from "@/components/empty-state"
@@ -110,12 +110,12 @@ export function BdList({
             <li key={r.id} className="relative px-4 py-4 transition-colors hover:bg-muted/40 sm:px-5">
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 md:grid-cols-[minmax(0,1fr)_10rem_9rem_10rem]">
                 <div className="min-w-0">
-                  <Link
+                  <HoverLink
                     href={r.href}
                     className="block truncate rounded-sm font-semibold text-foreground outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {r.title}
-                  </Link>
+                  </HoverLink>
                   {r.sub && <div className="mt-0.5 truncate text-body-sm">{r.sub}</div>}
                   <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-caption text-muted-foreground">
                     {r.facts?.filter(Boolean).map((f, i) => (

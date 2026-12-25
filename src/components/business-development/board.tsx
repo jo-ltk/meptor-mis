@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import Link from "next/link"
+import { HoverLink } from "@/components/hover-link"
 import { bindDrag, bindDragPreview, dragThreshold } from "@ui-sdk/core"
 import { BOARD_COLUMNS, cardStep, dropStep, type BoardKey, type Can, type Step } from "@/lib/business-development/next-step"
 import type { Board, BoardCard } from "@/lib/business-development/flow"
@@ -156,12 +156,12 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                         )}
                       >
                         <div className="min-w-0">
-                          <Link
+                          <HoverLink
                             href={`${c.record}/${card.id}`}
                             className="block truncate rounded-sm font-semibold outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             {card.company}
-                          </Link>
+                          </HoverLink>
                           <p className={cn("text-caption text-muted-foreground", key === "quote" ? "line-clamp-2" : "truncate")}>{card.title}</p>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -189,12 +189,12 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                 !canDrop && <p className="px-1.5 py-2 text-center text-body-sm lg:py-6 text-muted-foreground">{c.empty}</p>
               )}
               {total > cards.length && (
-                <Link
+                <HoverLink
                   href={c.all}
                   className="rounded-xl px-3 py-2 text-center text-body-sm font-medium text-primary outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   See all {formatInt(total)}
-                </Link>
+                </HoverLink>
               )}
             </section>
           )

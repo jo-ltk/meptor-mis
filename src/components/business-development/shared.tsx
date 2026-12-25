@@ -1,6 +1,7 @@
 import { formatDateTime } from "@/lib/dates"
 import { pagerLabel } from "@/lib/format"
 import Link from "next/link"
+import { HoverLink } from "@/components/hover-link"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { Button } from "@/components/ui/button"
@@ -109,9 +110,9 @@ export function BdCard({ title, action, children }: { title: string; action?: Re
 
 export function BdLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link className="inline-flex min-h-8 items-center text-primary underline-offset-4 hover:underline" href={href}>
+    <HoverLink className="inline-flex min-h-8 items-center text-primary underline-offset-4 hover:underline" href={href}>
       {children}
-    </Link>
+    </HoverLink>
   )
 }
 
