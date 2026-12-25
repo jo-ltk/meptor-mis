@@ -59,6 +59,7 @@ export function LicenceManager({
   organisation,
   members,
   enforced,
+  trial,
   supportEmail,
   events,
 }: {
@@ -67,6 +68,8 @@ export function LicenceManager({
   /** Active (can sign in) members, deactivated members and pending invitations; previews excluded, each person once. */
   members: { active: number; deactivated: number; invited: number }
   enforced: boolean
+  /** A trial workspace: what its banner says too. */
+  trial: string | null
   supportEmail: string | null
   events: EventView[]
 }) {
@@ -134,7 +137,7 @@ export function LicenceManager({
           </div>
           <CardDescription>
             {licence
-              ? STATUS_HELP[licence.status]
+              ? (trial ?? STATUS_HELP[licence.status])
               : unrestricted
                 ? "This installation does not require a licence key, so your organisation has every feature and no user limit. If you have been issued a licence key you can still enter it below."
                 : "Enter the licence key issued for this organisation to activate it."}
@@ -154,7 +157,7 @@ export function LicenceManager({
               <Item label="Licensed to" value={licence.customerName} />
               <Item label="Licence reference" value={licence.ref} mono />
               <Item label="Activated" value={fmt(licence.activatedAt) ?? "Not yet"} />
-              <Item label="Valid until" value={fmt(licence.expiresAt) ?? "No expiry (one-time licence)"} />
+              <Item label={trial ? "Trial ends" : "Valid until"} value={fmt(licence.expiresAt) ?? "No expiry (one-time licence)"} />
               <Item
                 label="Users"
                 value={

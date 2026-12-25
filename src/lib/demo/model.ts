@@ -42,6 +42,14 @@ export function isDemoLicence(l: { ref: string }): boolean {
   return l.ref.startsWith(DEMO_REF_PREFIX)
 }
 
+/** What a trial workspace is told about its licence: the same words in the banner and on the Licence page. */
+export const trialMessage = ({ writable, ends }: { writable: boolean; ends: string | null }) =>
+  !writable
+    ? "Your trial has ended, so this workspace is read-only."
+    : ends
+      ? `This workspace is on a trial. It ends on ${ends}.`
+      : "This workspace is on a trial."
+
 export function newDemoRef(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
   const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
   const chars = Array.from(random(8), (b) => alphabet[b % alphabet.length])

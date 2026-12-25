@@ -50,9 +50,9 @@ export function TrialBanner({
   return (
     <div
       role="status"
-      className="relative mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-primary/10 px-10 py-2 text-center text-caption text-foreground md:mx-5"
+      className="relative mx-4 mt-2 flex items-center justify-center gap-x-2 rounded-lg bg-primary/10 px-9 py-1 text-center sm:mt-4 sm:gap-x-3 sm:px-10 sm:py-2 text-caption text-foreground md:mx-5"
     >
-      <Badge variant="outline" className="gap-1 bg-card font-semibold">
+      <Badge variant="outline" className="shrink-0 gap-1 bg-card font-semibold">
         <FlaskConicalIcon />
         TEST DEMO
       </Badge>
@@ -61,7 +61,7 @@ export function TrialBanner({
         type="button"
         onClick={dismiss}
         aria-label="Dismiss test demo reminder"
-        className="absolute top-1.5 right-2 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute top-1/2 right-1 inline-flex size-7 -translate-y-1/2 sm:right-2 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <XIcon className="size-4" aria-hidden />
       </button>

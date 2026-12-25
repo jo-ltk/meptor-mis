@@ -27,6 +27,7 @@ import { disabledPartsFor, enabledModulesFor } from "@/lib/modules/access"
 import { demoSwitcherRole } from "@/lib/demo-roles"
 import { can } from "@/lib/permissions"
 import { getCurrentUser, type CurrentUser } from "@/lib/session"
+import { trialMessage } from "@/lib/demo/model"
 import { licenceAccessFor } from "@/lib/licence/enforcement"
 import { TrialBanner } from "@/components/trial-banner"
 import { BELL_COOKIE, bellCookieCount } from "@/lib/notifications/badge-cookie"
@@ -161,13 +162,14 @@ async function DemoBanner() {
   return (
     <div
       role="status"
-      className="mx-auto mt-4 flex w-[calc(100%-2rem)] max-w-[1440px] flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-2 text-center text-caption break-words text-warning md:mt-5 md:w-[calc(100%-2.5rem)]"
+      className="mx-auto mt-2 flex w-[calc(100%-2rem)] max-w-[1440px] flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-1 text-center sm:py-2 text-caption break-words text-warning md:mt-5 md:w-[calc(100%-2.5rem)]"
     >
       <Badge variant="warning" className="gap-1 bg-card font-semibold">
         <FlaskConicalIcon />
         DEMO DATA
       </Badge>
-      <span>
+      <span className="sm:hidden">Sample data, not real clients.</span>
+      <span className="max-sm:hidden">
         You are viewing the <strong>DEMO</strong> environment. All names, figures and dates are synthetic test data – not Meptor client
         data.
       </span>
@@ -185,14 +187,10 @@ async function DemoWorkspaceBanner() {
   const ends = a.expiresAt ? formatDate(a.expiresAt) : null
   const over = !a.writable
   const bannerKey = a.expiresAt ? a.expiresAt.toISOString() : "open"
-  const message = over
-    ? "Your trial has ended, so this workspace is read-only."
-    : ends
-      ? `This workspace is on a trial. It ends on ${ends}.`
-      : "This workspace is on a trial."
   return (
     <TrialBanner bannerKey={bannerKey} over={over} expiresAt={a.expiresAt?.toISOString()}>
-      {message} Contact us to activate your licence.
+      <span className="sm:hidden">{over ? "Trial ended: read-only." : ends ? `Trial ends ${ends}` : "On a trial"}</span>
+      <span className="max-sm:hidden">{trialMessage({ writable: a.writable, ends })} Contact us to activate your licence.</span>
     </TrialBanner>
   )
 }
