@@ -435,18 +435,18 @@
 /* Global navigation progress bar (components/navigation-progress.tsx) – indeterminate sweep. */
 @keyframes nav-progress-sweep {
   0% {
-    left: -35%;
+    transform: translateX(-105%);
   }
   100% {
-    left: 100%;
+    transform: translateX(300%);
   }
 }
-.nav-progress-bar {
+/* Only while it is shown: hidden, it kept the browser drawing on every page. */
+[data-visible] .nav-progress-bar {
   animation: nav-progress-sweep 1.1s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .nav-progress-bar {
-    left: 0;
+  [data-visible] .nav-progress-bar {
     width: 100%;
     animation: none !important;
   }
