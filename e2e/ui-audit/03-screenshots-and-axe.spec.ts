@@ -73,7 +73,7 @@ test.describe("5. Screenshots & Layout & 6. Axe Accessibility", () => {
     ]) {
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(popup.path, { waitUntil: "networkidle" })
-      const row = page.locator("tbody tr").first()
+      const row = page.getByRole("list", { name: / list$/ }).getByRole("listitem").first().getByRole("button").first()
       if ((await row.count()) > 0) {
         await row.click()
         await page.waitForTimeout(400)

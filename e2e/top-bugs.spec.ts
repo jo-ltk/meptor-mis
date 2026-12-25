@@ -40,8 +40,8 @@ async function addLead(page: Page, path: string, name: string, list: RegExp) {
   await openForm(page, path)
   await setField(page, "name", name)
   await choose(page, "Source")
-  // The employer form starts at the first stage, under More details.
-  if (!path.endsWith("type=employer")) await choose(page, "Stage")
+  // The employer and HR forms start at the first stage, under More details.
+  if (!path.includes("/leads/new")) await choose(page, "Stage")
   await page.getByRole("button", { name: /^Save/ }).filter({ visible: true }).first().click()
   await page.waitForURL(list)
   await expect(page.getByRole("dialog").filter({ hasText: name })).toBeVisible()
@@ -120,7 +120,6 @@ test("3. HR services: Cancel never saves, and is not offered for a record that w
   await openForm(page, "/dashboard/leads/new?type=hr_service")
   await setField(page, "name", cancelled)
   await choose(page, "Source")
-  await choose(page, "Stage")
   await page.getByRole("button", { name: "Cancel" }).click()
   await page.getByRole("button", { name: "Leave", exact: true }).click()
   await page.waitForURL(/\/hr-services/)
@@ -135,23 +134,22 @@ test("3. HR services: Cancel never saves, and is not offered for a record that w
   await openForm(page, "/dashboard/leads/new?type=hr_service")
   await setField(page, "name", saved)
   await choose(page, "Source")
-  await choose(page, "Stage")
   const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/leads/new"))
-  await page.getByRole("button", { name: "Save record" }).click()
+  await page.getByRole("button", { name: "Save enquiry" }).click()
   await (await answered).finished()
   await page.waitForTimeout(500)
   // One look, not a retry: the page change would hide the buttons and with them the fault.
   expect(new URL(page.url()).pathname).toBe("/dashboard/leads/new")
   expect(await page.getByRole("button", { name: "Cancel" }).filter({ visible: true }).isDisabled()).toBe(true)
-  expect(await page.getByRole("button", { name: /Save record|Opening/ }).filter({ visible: true }).isDisabled()).toBe(true)
+  expect(await page.getByRole("button", { name: /Save enquiry|Opening/ }).filter({ visible: true }).isDisabled()).toBe(true)
   await page.waitForURL(/\/hr-services\?/, { timeout: 60_000 })
   await page.unroute("**/dashboard/hr-services**")
 
-  // The next "Add HR service" starts empty instead of holding the record that was just saved.
+  // The next "Add enquiry" starts empty instead of holding the record that was just saved.
   await expect(page.getByRole("dialog").filter({ hasText: saved })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toHaveCount(0)
-  await page.getByRole("button", { name: "Add HR service" }).or(page.getByRole("link", { name: "Add HR service" })).filter({ visible: true }).first().click()
+  await page.getByRole("link", { name: "Add enquiry" }).filter({ visible: true }).first().click()
   await page.waitForURL(/\/leads\/new/)
   await expect(field(page, "name")).toHaveValue("")
 })

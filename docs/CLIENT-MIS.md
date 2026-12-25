@@ -36,8 +36,9 @@ only. Their code, routes (the proxy still refuses the BD ones in this profile) a
 
 ## Meta Ads and Google Ads (`/meta-ads`, `/google-ads`)
 
-One shared module (`ads-module.tsx` + `LeadModule platform=…`), tabs Candidate Leads / Employer Leads / HR Services
-(`LinkTabs`, a ui-sdk Tabs wrapper in `src/components/sdk/`). Separation is structural: `loadEngine({ platform })` hands the
+One shared page (`ads-module.tsx`): spend and return on top, then the same lists as the Candidate, Employer and HR Services
+pages (`leads/lead-desk.tsx` with `platform=…`) under `LinkTabs`. The charts are on `/statistics` (`LeadModule platform=…`).
+Spend is typed per month or read from the platform's own report (`src/lib/ads/report.ts`, no connection to the ads account). Separation is structural: `loadEngine({ platform })` hands the
 reporting engine only that platform's leads and stage history (no income), so counts, conversion rates, stages,
 follow-ups, charts and filters cannot include the other platform or Other. Exports take `&platform=`; imports opened from
 a module (`/imports?platform=meta|google`) refuse rows whose source belongs to another platform (`wrong_platform`).
@@ -46,7 +47,7 @@ Employer / HR lead pages and Weekly / Monthly MIS, and is part of neither Ads mo
 
 ## Notes / Remarks
 
-The workbook's "Other" column maps to the editable Notes field (`leads.notes`; labelled Remarks for HR services); the import
+The workbook's "Other" column maps to the editable Notes field (`leads.notes`); the import
 also accepts "Other" / "Other notes" as a header for it.
 
 ## What was added (migration `0016_client_mis`, additive)

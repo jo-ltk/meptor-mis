@@ -10,8 +10,8 @@ import { MonthInput } from "@/components/form/day-input"
 import { RecordDialog } from "@/components/records/record-dialog"
 import { buttonVariants } from "@/components/ui/button"
 import { controlClass } from "@/components/ui/control"
-import { deleteSpend, monthLabel, submitSpend, type SpendEntry } from "@/lib/ads/spend-changes"
-import { today } from "@/lib/dates"
+import { deleteSpend, submitSpend, type SpendEntry } from "@/lib/ads/spend-changes"
+import { formatMonth, today } from "@/lib/dates"
 import { answerOf } from "@/lib/use-action"
 import { deleteAdSpend, saveAdSpend } from "./ad-spend-actions"
 import { Buttons, Optional, Problem, useLeave } from "./leads/lead-dialogs"
@@ -60,14 +60,14 @@ export function AdSpendDialog({
       failed: setProblem,
       saved: (saved, values) => {
         onChanged(saved, values)
-        toast.success(`${label} spend for ${monthLabel(saved, "long")} saved.`)
+        toast.success(`${label} spend for ${formatMonth(saved)} saved.`)
       },
       close: onClose,
     })
   async function remove(row: SpendEntry) {
     const sure = await confirmDialog({
       title: "Delete this spend?",
-      description: `${label} spend for ${monthLabel(month, "long")} will be removed.`,
+      description: `${label} spend for ${formatMonth(month)} will be removed.`,
       confirmLabel: "Delete",
       destructive: true,
     })
@@ -89,7 +89,7 @@ export function AdSpendDialog({
     <RecordDialog
       open
       size="sm"
-      title={opened ? `Spend in ${monthLabel(opened, "long")}` : "Spend in another month"}
+      title={opened ? `Spend in ${formatMonth(opened)}` : "Spend in another month"}
       description={`${label}. Copy the amount from your ads account or invoice.`}
       onRequestClose={() => void leave()}
     >

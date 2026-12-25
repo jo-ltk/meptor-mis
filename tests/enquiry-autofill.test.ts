@@ -72,6 +72,13 @@ describe("reading a pasted enquiry without AI", () => {
     expect(findService("we want payroll and onboarding", SERVICES)).toBeNull()
     expect(findService("payroll management please", SERVICES)).toBe("Payroll Management")
   })
+
+  it("is not put off by a longer name somebody typed once", () => {
+    const used = [...SERVICES, "Payroll advisory"]
+    expect(findService("we need payroll for 60 staff", used)).toBe("Payroll Management")
+    expect(findService("we need payroll advisory", used)).toBe("Payroll advisory")
+    expect(findService("payroll", ["Payroll audit", "Payroll advisory"])).toBeNull()
+  })
 })
 
 describe("what the AI may add", () => {

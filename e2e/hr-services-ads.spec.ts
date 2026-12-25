@@ -9,7 +9,11 @@ const SUNRISE = `Sunrise Textiles ${run}`
 const HARBOUR = `Harbour Foods ${run}`
 const shot = (page: Page, name: string) =>
   process.env.HR_SHOTS ? page.screenshot({ path: `${process.env.HR_SHOTS}/${name}.png` }) : undefined
-const row = (page: Page, name: string) => page.getByRole("list", { name: /enquiry list$/i }).getByRole("listitem").filter({ hasText: name })
+const row = (page: Page, name: string) =>
+  page
+    .getByRole("list", { name: /enquiry list$/i })
+    .getByRole("listitem")
+    .filter({ hasText: name })
 const value = (page: Page, name: string) => page.locator(`[name="${name}"]`).filter({ visible: true })
 const toast = (page: Page, text: string | RegExp) => expect(page.getByText(text).first()).toBeVisible()
 const fits = async (page: Page) =>
@@ -27,6 +31,7 @@ test("paste an enquiry and save it, with the AI switched off", async ({ page }) 
   await page.route("**/api/hr-services/read-enquiry", (route) => route.fulfill({ status: 503, body: "" }))
   await page.goto("/dashboard/leads/new?type=hr_service")
   await waitForHydration(page, 'input[name="name"]')
+  await expect(page.getByLabel("Paste the enquiry")).toBeFocused()
   await shot(page, "01-add-empty")
   await page
     .getByLabel("Paste the enquiry")
@@ -100,8 +105,16 @@ test("the list searches, filters and leads to the statistics", async ({ page }) 
 })
 
 for (const [path, label, report] of [
-  ["meta-ads", "Meta Ads", "Reporting starts,Reporting ends,Campaign name,Amount spent (INR)\n2026-10-01,2026-10-31,Payroll,4000\n2026-11-01,2026-11-30,Payroll,5500.50\n"],
-  ["google-ads", "Google Ads", "Campaign report\nMonth,Campaign,Currency code,Cost\n2026-10-01,Payroll,INR,4000.00\n2026-11-01,Payroll,INR,5500.50\n"],
+  [
+    "meta-ads",
+    "Meta Ads",
+    "Reporting starts,Reporting ends,Campaign name,Amount spent (INR)\n2026-10-01,2026-10-31,Payroll,4000\n2026-11-01,2026-11-30,Payroll,5500.50\n",
+  ],
+  [
+    "google-ads",
+    "Google Ads",
+    "Campaign report\nMonth,Campaign,Currency code,Cost\n2026-10-01,Payroll,INR,4000.00\n2026-11-01,Payroll,INR,5500.50\n",
+  ],
 ] as const) {
   test(`${label}: type a month, drop a report, delete`, async ({ page }) => {
     await page.goto(`/dashboard/${path}`)
@@ -117,8 +130,14 @@ for (const [path, label, report] of [
     await dialog.getByLabel(/^Amount spent/).fill("12,500")
     await shot(page, `11-${path}-amount`)
     await page.keyboard.press("Enter")
-    await toast(page, `${label} spend for September 2026 saved.`)
+    await toast(page, `${label} spend for Sep 2026 saved.`)
     await expect(month("Sep")).toContainText("12,500")
+    // The same month again replaces it.
+    await month("Sep").click()
+    await expect(dialog.getByLabel(/^Amount spent/)).toHaveValue("12500")
+    await dialog.getByLabel(/^Amount spent/).fill("9000")
+    await dialog.getByRole("button", { name: "Save spend" }).click()
+    await expect(month("Sep")).toContainText("9,000")
 
     await page.locator('input[type="file"]').setInputFiles({ name: "report.csv", mimeType: "text/csv", buffer: Buffer.from(report) })
     await expect(dialog.getByRole("list", { name: "Months in the report" }).getByRole("listitem")).toHaveCount(2)

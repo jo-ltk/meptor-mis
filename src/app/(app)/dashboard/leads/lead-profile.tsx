@@ -218,12 +218,7 @@ export function LeadProfile<R extends LeadRow>({
                   </Button>
                 )}
                 {tools?.({ row, editable, setTab })}
-                <Button
-                  className={buttonVariants({ size: "sm" })}
-                  onClick={() => setWantsEdit("name")}
-                  disabled={!!wantsEdit}
-                  aria-busy={!!wantsEdit}
-                >
+                <Button className={SMALL} onClick={() => setWantsEdit("name")} disabled={!!wantsEdit} aria-busy={!!wantsEdit}>
                   <PencilIcon />
                   Edit
                 </Button>
@@ -281,13 +276,14 @@ export function LeadProfile<R extends LeadRow>({
               void queryClient.invalidateQueries({ queryKey: detailQuery.queryKey, refetchType: "none" })
               return { error: r.error, fields: r.fields }
             }
-            toast.success("Changes saved.", { id: "lead-saved" })
             recordsChanged()
             const fresh = await queryClient.fetchQuery({ ...detailQuery, staleTime: 0 }).catch(() => null)
             if (fresh) onSaved(rowOf(fresh))
             // Only now: the form still reports its typed values as unsaved while it is on screen.
             unsaved.current = false
             setEditing(null)
+            // Last: Escape pressed on seeing this must find the record, not the form on its way out.
+            toast.success("Changes saved.", { id: "lead-saved" })
           }}
         >
           <input type="hidden" name="id" value={editing.detail.lead.id} />

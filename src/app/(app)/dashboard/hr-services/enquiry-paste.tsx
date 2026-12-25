@@ -91,6 +91,7 @@ export function EnquiryPaste({ services }: { services: string[] }) {
       </label>
       <Textarea
         id={id}
+        autoFocus
         value={text}
         maxLength={ENQUIRY_MAX}
         rows={text ? 5 : 3}
