@@ -3,6 +3,7 @@
 /** One section on the "Look" step: how many go where, a peek at the first few, and everything else folded away. */
 import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
+import { confirmDialog } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -145,8 +146,23 @@ export function SectionCard({
     onCheckAgain()
   }
 
+  /** Counting the same money twice is asked about, not one press like an ordinary row. */
+  const pick = async (r: PreviewRow) => {
+    if (type === "income" && !picked.has(r.id)) {
+      const sure = await confirmDialog({
+        title: "Count this money twice?",
+        description: `${r.name ?? "This row"} has the same date, amount and payment as another row in this file. Add it only if it is a separate payment.`,
+        confirmLabel: "Yes, it is a separate payment",
+        cancelLabel: "Keep it skipped",
+      })
+      if (!sure) return
+    }
+    onChange({ picked: toggled(picked, r.id) })
+  }
+
   const matchRow = (r: PreviewRow) => {
     const added = picked.has(r.id)
+    const add = type === "income" ? "Add as a second payment" : "Add"
     return (
       <li key={r.id} className="flex items-center justify-between gap-3">
         <span className="min-w-0 break-words">
@@ -163,10 +179,10 @@ export function SectionCard({
           size="sm"
           className="min-h-11 shrink-0"
           aria-pressed={added}
-          aria-label={`${added ? "Leave out" : "Add"} ${r.name ?? "this row"}`}
-          onClick={() => onChange({ picked: toggled(picked, r.id) })}
+          aria-label={`${added ? "Leave out" : add}: ${r.name ?? "this row"}`}
+          onClick={() => void pick(r)}
         >
-          {added ? "Leave out" : "Add"}
+          {added ? "Leave out" : add}
         </Button>
       </li>
     )
@@ -263,7 +279,7 @@ export function SectionCard({
           <Fold title={`${type === "income" ? "Entered twice" : "Already in the MIS"} (${formatInt(alreadyHere)})`}>
             <p className="text-muted-foreground">
               {type === "income"
-                ? "Same date, amount and payment as another row in this file. We skip them. Add one only if it is a separate payment."
+                ? "Same date, amount and payment as another row in this file. We skip them, so nothing is counted twice."
                 : `Same phone or email, and the same ${type === "candidate" ? "position" : "request"}. We skip them.`}
             </p>
             <ul className="space-y-3">{here.map(matchRow)}</ul>
