@@ -313,7 +313,7 @@ export function ImportWizard({
           Skip this sheet
         </Button>
       )}
-      <Button variant="ghost" className="min-h-11" onClick={onCancel}>
+      <Button variant="outline" className="min-h-11" onClick={onCancel}>
         Cancel
       </Button>
     </div>
@@ -483,9 +483,9 @@ export function ImportWizard({
               />
             ),
           )}
-          {/* Room on the right for the assistant button that floats over the page. */}
-          <div className="sticky bottom-(--app-tabs-h) z-10 flex flex-col-reverse gap-2 border-t bg-background/95 py-3 pr-20 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-between">
-            <Button variant="ghost" className="min-h-12" onClick={onCancel}>
+          {/* After the rows, not floating over them: a sticky bar covered the last row of the preview. */}
+          <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-between">
+            <Button variant="outline" className="min-h-12" onClick={onCancel}>
               {add + update > 0 ? "Cancel" : "Choose another file"}
             </Button>
             {add + update > 0 && (
