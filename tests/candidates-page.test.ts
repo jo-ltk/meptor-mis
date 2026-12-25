@@ -31,7 +31,7 @@ vi.mock("server-only", () => ({}))
 import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
-import { changeCandidateStage, setCandidateFollowUp } from "@/app/(app)/dashboard/candidates/actions"
+import { changeLeadFollowUp, changeLeadStage } from "@/app/(app)/dashboard/leads/lead-changes-actions"
 import { addDays, today as todayFn } from "@/lib/dates"
 import { CANDIDATE_PAGE_SIZE, candidateList, candidateSuggestions } from "@/lib/recruitment/candidate-list"
 import { candidateQuery, UNASSIGNED } from "@/lib/recruitment/candidate-view"
@@ -70,6 +70,10 @@ const list = (extra: Partial<Parameters<typeof candidateList>[1]> = {}) =>
 const names = async (extra: Parameters<typeof list>[0] = {}) => (await list(extra)).rows.map((r) => r.name)
 const read = async (id: string) => (await db.select().from(s.leads).where(eq(s.leads.id, id)))[0]
 const version = (row: { updatedAt: Date }) => row.updatedAt.toISOString()
+type Changed = Omit<Parameters<typeof changeLeadStage>[0], "type">
+const changeCandidateStage = (x: Changed) => changeLeadStage({ type: "candidate", ...x })
+const setCandidateFollowUp = ({ date, ...x }: { id: string; version: string; date: string }) =>
+  changeLeadFollowUp({ type: "candidate", done: false, note: "", nextDate: date, ...x })
 const failure = async (p: Promise<{ ok: boolean; error?: string }>) => {
   const r = await p
   expect(r.ok).toBe(false)

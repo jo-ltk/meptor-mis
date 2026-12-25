@@ -57,7 +57,7 @@ describe("pagination labels after a filter change", () => {
 
   it("changing the period or the lead scope drops the old list's paging cursor", () => {
     expect(read("src/components/period-filter.tsx")).toContain("/cursor$/i.test(k)")
-    expect(read("src/app/(app)/dashboard/lead-module.tsx")).toContain('k !== "lcursor"')
+    expect(read("src/app/(app)/dashboard/leads/lead-list-shell.tsx")).toContain('for (const k of ["lead", "lcursor"]) q.delete(k)')
   })
 
   it("the shared table clamps its page during render, so the label never flashes past the filtered total", () => {
@@ -127,11 +127,11 @@ describe("vacancies employer filter scope", () => {
 })
 
 describe("slow candidates list", () => {
-  it("trend is one pass over enquiries, and only the shown page is mapped to table rows", () => {
+  it("trend is one pass over enquiries, and only the shown page is read", () => {
     const lead = read("src/app/(app)/dashboard/lead-module.tsx")
     expect(lead).toContain("trendCounts[mid][l.platform]++")
     expect(lead).not.toContain('m.enquiries(b.range, { type, platform: "google" })')
-    expect(lead).toContain("const rows: LeadRow[] = leadPage.rows.map")
+    expect(read("src/lib/recruitment/lead-list.ts")).toContain(".limit(LEAD_PAGE_SIZE + 1)")
   })
 
   it("in-memory paging decorates rows once instead of allocating keys per comparison", () => {

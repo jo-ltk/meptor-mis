@@ -45,7 +45,6 @@ import { auditActionLabel } from "@/lib/audit-format"
 import { addDays, today } from "@/lib/dates"
 import { suggestMapping } from "@/lib/imports/fields"
 import { commitBatch, stageImport } from "@/lib/imports/service"
-import { factAfterEdit, pendingEdits, type LeadFact } from "@/lib/lead-figures"
 import { createSubmission, deleteVacancy, saveVacancy, vacanciesPageData } from "@/lib/recruitment/service"
 import { loadEngine } from "@/lib/reporting/load"
 import { originText } from "@/lib/stage-history"
@@ -144,17 +143,12 @@ describe("F6 deleting a closed vacancy", () => {
   })
 })
 
-describe("F7 the stage and source charts follow an edit", () => {
-  it("open stage to open stage: marked as waiting until the refreshed figures hold it", async () => {
+describe("F7 the stage chart follows an edit", () => {
+  it("open stage to open stage", async () => {
     const id = await manual("candidate", "Chart Candidate")
     const load = async () => {
       const m = await loadEngine(db, { today: today(), money: false })
-      const l = m.leadsOf({ type: "candidate" }).find((x) => x.id === id)!
-      const fact: LeadFact = {
-        id, listed: true, inPeriod: true, platform: l.platform, won: false, lost: false, open: true, overdue: false,
-        charted: { enquiryDate: l.enquiryDate, stage: m.currentStage(l)?.label ?? null, source: l.sourceName ?? null },
-      }
-      return { fact, spread: Object.fromEntries(m.stageDistribution("candidate").map((d) => [d.stage.label, d.count])) }
+      return Object.fromEntries(m.stageDistribution("candidate").map((d) => [d.stage.label, d.count])) as Record<string, number>
     }
     const before = await load()
     const { lead, stages } = await detailOf(id)
@@ -163,17 +157,7 @@ describe("F7 the stage and source charts follow an edit", () => {
     const form = { id, leadType: "candidate", name: lead.name, enquiryDate: lead.enquiryDate, sourceId: String(lead.sourceId), stageId: String(next.id), version: lead.version }
     for (const [k, v] of Object.entries(form)) f.set(k, v)
     expect(await updateRecruitmentLead(f)).toEqual({ ok: true, data: true })
-    const after = factAfterEdit(
-      before.fact,
-      { enquiryDate: lead.enquiryDate, platform: null, category: "open", stageChangedOn: today(), followUp: null, charted: { stage: next.label } },
-      { from: addDays(today(), -30), to: today(), today: today(), platform: null },
-    )
-    const edit = [{ before: before.fact, after }]
-    expect(pendingEdits(edit, [before.fact])).toHaveLength(1)
-    const now = await load()
-    expect(now.fact).toEqual(after)
-    expect(pendingEdits(edit, [now.fact])).toHaveLength(0)
-    expect(now.spread[next.label]).toBe((before.spread[next.label] ?? 0) + 1)
+    expect((await load())[next.label]).toBe((before[next.label] ?? 0) + 1)
   })
 })
 

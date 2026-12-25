@@ -54,8 +54,8 @@ describe("perf / stale / search / 2FA fixes", () => {
   })
 
   it("lead detail failure shows retry instead of an endless skeleton, and prefetches on hover", () => {
-    const src = read("src/app/(app)/dashboard/leads-table.tsx")
-    expect(src).toContain("detailQuery.isError")
-    expect(src).toContain("prefetchQuery")
+    const src = read("src/app/(app)/dashboard/leads/lead-profile.tsx")
+    expect(src).toContain("query.isError")
+    expect(read("src/app/(app)/dashboard/leads/use-lead-list.ts")).toContain("prefetchQuery")
   })
 })

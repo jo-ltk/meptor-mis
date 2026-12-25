@@ -43,7 +43,6 @@ import { today } from "@/lib/dates"
 import { formatMoney } from "@/lib/format"
 import { searchRecords, type SearchScope } from "@/lib/global-search"
 import { cancelBatch } from "@/lib/imports/service"
-import { adjustFigures, type LeadFact } from "@/lib/lead-figures"
 import { paletteScore } from "@/lib/nav"
 import { applyTargetChanges, pendingTargetChanges } from "@/lib/target-changes"
 import { saveVacancy } from "@/lib/recruitment/service"
@@ -117,14 +116,7 @@ describe("T1 permanent delete of archived recruitment records", () => {
   })
 })
 
-describe("T2 figures after an archive or a target edit, before the page refreshes", () => {
-  const fact: LeadFact = { id: "a", listed: true, inPeriod: true, platform: "google", won: false, lost: false, open: true, overdue: true }
-  it("takes the archived record out of the headline figures", () => {
-    const base = { total: 3, google: 2, meta: 1, won: 1, lost: 0, open: 2, overdue: 1 }
-    expect(adjustFigures(base, [fact])).toEqual({ total: 2, google: 1, meta: 1, won: 1, lost: 0, open: 1, overdue: 0 })
-    expect(adjustFigures(base, [{ ...fact, inPeriod: false }]).total).toBe(3)
-  })
-
+describe("T2 figures after a target edit, before the page refreshes", () => {
   it("recomputes a target's achievement, and stops once the server agrees", () => {
     const before = { id: "t", periodType: "month", periodStart: "2026-12-01", incomeType: "employer", currency: "INR", amount: 1000 }
     const changes = new Map([["t", { ...before, amount: 500 }]])

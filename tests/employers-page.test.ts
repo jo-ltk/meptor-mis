@@ -33,7 +33,8 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { createRecruitmentLeadAction } from "@/app/(app)/dashboard/candidate-actions"
-import { changeEmployerStage, findCandidatesForEmployer, saveEmployerFollowUp } from "@/app/(app)/dashboard/employers/actions"
+import { changeLeadFollowUp, changeLeadStage } from "@/app/(app)/dashboard/leads/lead-changes-actions"
+import { findCandidatesForEmployer } from "@/app/(app)/dashboard/employers/actions"
 import { updateRecruitmentLead } from "@/app/(app)/dashboard/leads-actions"
 import { createSubmissionAction } from "@/app/(app)/dashboard/recruitment-actions"
 import { addDays, today as todayFn } from "@/lib/dates"
@@ -84,6 +85,8 @@ const list = (extra: Partial<Parameters<typeof employerList>[1]> = {}) =>
 const names = async (extra: Parameters<typeof list>[0] = {}) => (await list(extra)).rows.map((r) => r.name)
 const read = async (id: string) => (await db.select().from(s.leads).where(eq(s.leads.id, id)))[0]
 const version = (row: { updatedAt: Date }) => row.updatedAt.toISOString()
+const changeEmployerStage = (x: Omit<Parameters<typeof changeLeadStage>[0], "type">) => changeLeadStage({ type: "employer", ...x })
+const saveEmployerFollowUp = (x: Omit<Parameters<typeof changeLeadFollowUp>[0], "type">) => changeLeadFollowUp({ type: "employer", ...x })
 const failure = async (p: Promise<{ ok: boolean; error?: string }>) => {
   const r = await p
   expect(r.ok).toBe(false)

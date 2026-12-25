@@ -8,10 +8,9 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }))
 
-import { LeadKpis } from "@/app/(app)/dashboard/lead-figures"
+import { LeadKpis, type LeadFigureNumbers } from "@/app/(app)/dashboard/lead-figures"
 import { InvoiceStep, invoiceStepText, WorkStatusProvider } from "@/app/(app)/dashboard/work/[id]/live-status"
 import { NotificationBell } from "@/components/notifications/notification-bell"
-import { adjustFigures, applyLeadEdits, factAfterEdit, type LeadFact, type LeadFigureNumbers } from "@/lib/lead-figures"
 import { bellCookieCount, bellCookieValue } from "@/lib/notifications/badge-cookie"
 import { makeQueryClient } from "@/lib/query/api"
 import { ACTION_TIMEOUT_MESSAGE, answerOf } from "@/lib/use-action"
@@ -90,17 +89,5 @@ describe("R8-07 texts and counts", () => {
     text(renderToStaticMarkup(h(LeadKpis, { numbers: n, adsLabel: null, wonLabel: "Joined", periodName: "December", plural: "candidate leads" })))
   it("Total 5 and Open 4 are brought together on the page", () => {
     expect(show(numbers)).toContain("All candidate leads now: 5 = 4 open + 0 on hold + 1 joined + 0 lost")
-  })
-  it("the explanation follows an archive and a stage change at once", () => {
-    const fact: LeadFact = { id: "a", listed: true, inPeriod: true, platform: "google", won: false, lost: false, open: true, overdue: false, category: "open" }
-    expect(adjustFigures(numbers, [fact]).standing).toEqual({ open: 3, on_hold: 0, won: 1, lost: 0 })
-    const after = factAfterEdit(
-      fact,
-      { enquiryDate: "2026-12-10", platform: null, category: "on_hold", stageChangedOn: "2026-12-22", followUp: null },
-      { from: "2026-12-01", to: "2026-12-31", today: "2026-12-22", platform: null },
-    )
-    const now = applyLeadEdits(numbers, [{ before: fact, after }])
-    expect(now.standing).toEqual({ open: 3, on_hold: 1, won: 1, lost: 0 })
-    expect(now.open).toBe(3)
   })
 })

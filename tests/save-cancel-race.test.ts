@@ -16,7 +16,7 @@ describe("save-then-cancel race", () => {
     expect(kit).toContain("export function CancelButton")
     for (const f of [
       "src/app/(app)/dashboard/candidates/new/candidate-form.tsx",
-      "src/app/(app)/dashboard/leads/new/recruitment-lead-form.tsx",
+      "src/app/(app)/dashboard/leads/lead-form.tsx",
       "src/app/(app)/dashboard/payments/new/payment-form.tsx",
     ]) {
       const s = readFileSync(f, "utf8")

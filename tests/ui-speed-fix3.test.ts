@@ -43,8 +43,7 @@ describe("UI misc + speed fix round 3", () => {
     expect(input).toContain("value={value}")
     expect(input).toContain("setPushed(query)")
     // The lead list wraps it so rows on screen narrow at once while the server search runs.
-    expect(read("src/app/(app)/dashboard/lead-module.tsx")).toContain("<LeadSearchBox")
-    expect(read("src/app/(app)/dashboard/lead-search.tsx")).toContain("<LiveSearchInput")
+    expect(read("src/app/(app)/dashboard/leads/lead-list-shell.tsx")).toContain("onTyping={list.onTyping}")
     // Palette prefetches the first target once the query settles.
     expect(read("src/components/app-navbar.tsx")).toContain("router.prefetch(searchHref(firstTarget, q))")
     // Sidebar links: prefetch={false} + single intent prefetch. Warming all ~29 links on mount
@@ -62,10 +61,10 @@ describe("UI misc + speed fix round 3", () => {
     expect(src.indexOf("<PageHero")).toBeLessThan(src.indexOf("<Suspense"))
   })
 
-  it("meta ads: both report contexts start in parallel instead of two sequential engine loads", () => {
+  it("meta ads: the list does not wait for the figures", () => {
     const src = read("src/app/(app)/dashboard/ads-module.tsx")
-    expect(src).toContain("void reportContext(searchParams, { platform }).catch(() => {})")
-    expect(src).toContain("void reportContext(searchParams, { platform, leadTypes: [tab.type], money: false }).catch(() => {})")
+    expect(src.match(/<Suspense /g)).toHaveLength(2)
+    expect(src).not.toContain("reportContext(")
     const panel = read("src/app/(app)/dashboard/ad-spend-panel.tsx")
     // One transaction per request (both render passes share it); the data mode comes with the report context.
     expect(panel).toContain("organisationPageData(\"ad-spend\", ctx.user")
