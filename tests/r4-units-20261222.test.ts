@@ -198,7 +198,6 @@ describe("R4-09 candidate name", () => {
           today: "2026-12-22",
           overdueIncludesOnHold: false,
           suggestions: { jobRoles: [], owners: [] },
-          cvAutofill: { enabled: true },
           canEdit: false,
           canArchive: false,
           menu: null,
