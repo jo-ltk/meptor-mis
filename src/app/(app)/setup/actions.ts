@@ -1,14 +1,14 @@
 "use server"
 
 import crypto from "node:crypto"
-import { sql } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { getAuthDb } from "@/db"
 import { ensureDatabase } from "@/db/bootstrap"
 import { user } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { getAuth } from "@/lib/auth"
-import { createOrganisationForUser } from "@/lib/organisation-context"
+import { createOrganisationForUser, OrganisationConflictError } from "@/lib/organisation-context"
 
 const schema = z.object({
   token: z.string().min(1),
@@ -40,14 +40,21 @@ export async function createInitialAdmin(input: z.infer<typeof schema>): Promise
   const b = Buffer.from(expected)
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { ok: false, error: "The setup token is not correct." }
   if ((await userCount()) > 0) return { ok: false, error: "Setup has already been completed. Please sign in." }
+  let userId: string | null = null
   try {
     const res = await getAuth().api.createUser({
       body: { email: parsed.data.email.toLowerCase(), password: parsed.data.password, name: parsed.data.name, role: "admin" },
     })
+    userId = res.user.id
     // Every audit row is tenant-scoped (RLS: organisation_id = current org), so the first administrator needs an organisation
     // before the event can be recorded. Create it through the privileged SECURITY DEFINER boundary, then audit inside it.
     // Failures propagate: setup must not report success without its audit record.
-    const org = await createOrganisationForUser({ userId: res.user.id, name: "Primary organisation", slug: "primary" })
+    const create = (slug: string) => createOrganisationForUser({ userId: res.user.id, name: "Primary organisation", slug })
+    const org = await create("primary").catch((e: unknown) => {
+      // An earlier try that failed after this step has taken the address.
+      if (e instanceof OrganisationConflictError) return create(`primary-${crypto.randomBytes(3).toString("hex")}`)
+      throw e
+    })
     await audit({
       organisationId: org.organisationId,
       userId: res.user.id,
@@ -60,6 +67,12 @@ export async function createInitialAdmin(input: z.infer<typeof schema>): Promise
   } catch (e) {
     // Keep only the error type; adapter messages can include user data or query details.
     console.error("[setup] initial administrator creation failed:", e instanceof Error ? e.name : "UnknownError")
+    // Setup only runs while there are no users: a half-made account would block the next try.
+    if (userId)
+      await getAuthDb()
+        .delete(user)
+        .where(eq(user.id, userId))
+        .catch((err: unknown) => console.error("[setup] account not removed:", err instanceof Error ? err.name : "UnknownError"))
     return { ok: false, error: "The administrator could not be created. Please try again." }
   }
 }
