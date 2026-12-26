@@ -50,7 +50,7 @@ export async function createCompanyAction(form: FormData): Promise<BdFormResult>
 export async function updateCompanyAction(form: FormData): Promise<BdFormResult> {
   const companyId = value(form, "companyId"),
     path = `/dashboard/companies/${companyId}`
-  const result = await runAction(() => bd.updateCompany({ companyId, ...companyValues(form) }))
+  const result = await runAction(() => bd.updateCompany({ companyId, version: value(form, "version"), ...companyValues(form) }))
   if (!result.ok) return { error: result.error }
   revalidateFigures(path, "/dashboard/companies")
   return { redirectTo: `${path}?saved=${result.data.changed ? "updated" : "unchanged"}${result.data.possibleDuplicate ? `&duplicateOf=${result.data.possibleDuplicate}` : ""}` }

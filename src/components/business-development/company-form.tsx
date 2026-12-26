@@ -8,8 +8,9 @@ import { useSubmissionKey } from "@/components/form/submission-key"
 import { FormMore } from "@/components/records/form-more"
 import { readCompany } from "@/lib/drop-to-fill/readers"
 import { BD_PHONE_TYPING, bdPhoneProblem } from "@/lib/phone"
+import { VersionInput } from "./version-input"
 
-export type CompanyValues = { id: string } & Record<"name" | "industry" | "contact" | "phone" | "email" | "address" | "notes", string | null>
+export type CompanyValues = { id: string; updatedAt: Date } & Record<"name" | "industry" | "contact" | "phone" | "email" | "address" | "notes", string | null>
 
 /** A new company, or the details of one that exists. */
 export function CompanyForm({ company }: { company?: CompanyValues }) {
@@ -17,6 +18,7 @@ export function CompanyForm({ company }: { company?: CompanyValues }) {
   return (
     <ValidatedForm action={company ? updateCompanyAction : create} errorTitle="Company not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       {company && <input type="hidden" name="companyId" value={company.id} />}
+      {company && <VersionInput value={company.updatedAt} />}
       {!company && <FormDropToFill compact section="company" read={({ text }) => readCompany(text)} className="sm:col-span-2" />}
       <TextField name="name" label="Company name" required maxLength={180} defaultValue={company?.name ?? ""} autoFocus className="sm:col-span-2" />
       <TextField name="contact" label="Contact person" maxLength={180} defaultValue={company?.contact ?? ""} />

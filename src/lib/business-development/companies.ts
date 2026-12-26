@@ -21,6 +21,7 @@ import {
   like,
   diff,
   opt,
+  refuseStale,
   phoneMatch,
   companyCols,
   enquiryCols,
@@ -172,7 +173,11 @@ async function _createCompany(
   })
 }
 
-const companyUpdateInput = companyInput.extend({ companyId: z.uuid() })
+const companyUpdateInput = companyInput.extend({
+  companyId: z.uuid(),
+  /** The record's updatedAt when the form was opened. Without it nothing is checked. */
+  version: z.string().max(40).optional(),
+})
 
 async function _updateCompany(input: z.input<typeof companyUpdateInput>) {
   const me = await manage()
@@ -194,6 +199,7 @@ async function _updateCompany(input: z.input<typeof companyUpdateInput>) {
     const changes = diff(company as unknown as Record<string, unknown>, next)
     const set = Object.fromEntries(Object.keys(changes).map((k) => [k, next[k as keyof typeof next]]))
     if (!Object.keys(changes).length) return { company, changed: false, possibleDuplicate: null as string | null }
+    refuseStale(parsed.version, company.updatedAt)
     const email = next.email === undefined ? company.email : next.email
     const [dup] = await tx
       .select({ id: s.bdCompanies.id })

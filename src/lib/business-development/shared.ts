@@ -26,7 +26,7 @@ import { LICENCE_WRITE_PERMISSIONS } from "@/lib/licence/model"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetPage } from "@/lib/pagination"
 import { requestMemo } from "@/lib/request-memo"
-import { BusinessRuleError } from "./rules"
+import { BusinessRuleError, CHANGED_SINCE_OPENED } from "./rules"
 
 export const isoToday = () => today("Asia/Kolkata")
 
@@ -194,6 +194,14 @@ export function diff(before: Record<string, unknown>, after: Record<string, unkn
   for (const [k, v] of Object.entries(after))
     if (v !== undefined && (before[k] ?? null) !== (v ?? null)) out[k] = { from: before[k] ?? null, to: v ?? null }
   return out
+}
+
+/**
+ * Refuses an edit whose form was opened before the record last changed. Call it on the locked row, and only when the save would change
+ * something: the same save sent again finds its own values stored and is no conflict.
+ */
+export function refuseStale(version: string | undefined, updatedAt: Date) {
+  if (version && version !== updatedAt.toISOString()) throw new BusinessRuleError(CHANGED_SINCE_OPENED)
 }
 
 /** Partial update helper: an omitted field (undefined) means "leave unchanged"; an empty string clears it. */

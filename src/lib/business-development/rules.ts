@@ -1,6 +1,10 @@
 import { numberFormat } from "@/lib/intl"
 import { MONEY_MAX, moneyTooLarge } from "@/lib/money-input"
 
+/** An edit form was opened before somebody else saved the same record. */
+export const CHANGED_SINCE_OPENED =
+  "This record was changed by someone else. Reload the page to see the latest version, then make your change again."
+
 /** A validation/business-rule failure whose message is safe and meant for the user. */
 export class BusinessRuleError extends Error {
   constructor(message: string) {
