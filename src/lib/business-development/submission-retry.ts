@@ -3,18 +3,23 @@
  * (src/lib/save-timeout.ts); staff then press Save again on the SAME form and, before this guard, got a second record.
  *
  * Each form mount sends a random `submissionKey` and a `submissionAttempt` counter (see
- * src/components/form/submission-key.ts). Attempt 1 always creates. A later attempt from the same form first looks for
- * the record this user already created from identical input within RETRY_WINDOW_MINUTES and returns it instead of
- * inserting again. The create transactions lock the parent row (company / enquiry / work order) FOR UPDATE before
- * this lookup, so a retry that arrives while the first save is still running waits for it and then sees its row,
- * on any server instance. Fresh forms (attempt 1) never dedupe, so deliberately identical records stay possible.
+ * src/components/form/submission-key.ts). The first record of a key gets an id made from that key (submissionRecord), so
+ * a second request of the same form finds it whatever its number is: the two requests of a double click can arrive in
+ * either order. That request then gets the record this user already created from identical input within
+ * RETRY_WINDOW_MINUTES instead of inserting again; changed input is a new record. The create transactions lock the parent
+ * row (company / enquiry / work order) FOR UPDATE before this lookup, so a request that arrives while the first save is
+ * still running waits for it and then sees its row, on any server instance. Fresh forms have their own key and never
+ * dedupe, so deliberately identical records stay possible.
  *
  * Payments keep their stronger per-organisation idempotency-key column (bd_payments_org_idempotency_key_uq). The
- * submission key is recorded in the audit entry for traceability; storing it on the records needs a migration.
+ * submission key is recorded in the audit entry for traceability.
  */
 import "server-only"
 import { and, eq, gt, sql, type AnyColumn, type SQL } from "drizzle-orm"
-import { isRepeatedSave } from "@/lib/save-deadline"
+import type { PgTable } from "drizzle-orm/pg-core"
+import type { Tx } from "@/db"
+import { getCurrentOrgId } from "@/db/rls"
+import { submissionRecordId } from "@/lib/submission-id"
 import { notArchived } from "./shared"
 
 export const RETRY_WINDOW_MINUTES = 30
@@ -22,9 +27,18 @@ export const RETRY_WINDOW_MINUTES = 30
 export type SubmissionInput = { submissionKey?: string; submissionAttempt?: string | number }
 
 export function submissionInfo(input: SubmissionInput) {
-  const key = String(input.submissionKey ?? "").trim().slice(0, 100) || null
-  const attempt = Number(input.submissionAttempt)
-  return { key, retry: key !== null && ((Number.isInteger(attempt) && attempt > 1) || isRepeatedSave()) }
+  return { key: String(input.submissionKey ?? "").trim().slice(0, 100) || null }
+}
+
+/**
+ * Whether a request of this form already stored its record, and the id to store this one under. Call it after the parent row is locked.
+ * The id is undefined (the database picks one) without a key, and when the key's own id is taken: that is a record with changed details.
+ */
+export async function submissionRecord(tx: Tx, table: PgTable & { id: AnyColumn }, userId: string, key: string | null) {
+  const id = submissionRecordId(getCurrentOrgId()!, userId, key)
+  if (!id) return { id: undefined, stored: false }
+  const [row] = await tx.select({ id: table.id }).from(table).where(eq(table.id, id))
+  return row ? { id: undefined, stored: true } : { id, stored: false }
 }
 
 /** Null-safe equality (`a IS NOT DISTINCT FROM b`), so blank optional fields match each other. */

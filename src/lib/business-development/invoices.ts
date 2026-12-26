@@ -13,7 +13,7 @@ import { builtInInvoiceLogo } from "./brand-logo"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 import { together } from "@/db/together"
 import { BusinessRuleError, invoiceDisplayStatus, parseMinorAmount, validateInvoiceTotal } from "./rules"
-import { createdRecentlyBy, same, submissionInfo, type SubmissionInput } from "./submission-retry"
+import { createdRecentlyBy, same, submissionInfo, submissionRecord, type SubmissionInput } from "./submission-retry"
 import {
   isoToday,
   isoDate,
@@ -75,9 +75,10 @@ async function _createInvoice(
     if (!order || ["Cancelled", "Not Started"].includes(order.status)) throw new BusinessRuleError("Invoice requires started work.")
     await assertActive("workOrder", order.id)
     await assertActive("company", order.companyId)
-    if (submission.retry) {
-      // Same form pressed Save again (usually after the save timeout): return the invoice the first attempt saved. The
-      // work-order row lock above makes an overlapping retry wait for that save. Checked before the remaining-amount
+    const sent = await submissionRecord(tx, s.bdInvoices, me.id, submission.key)
+    if (sent.stored) {
+      // Same form sent again (a double click, or Save pressed after the save timeout): return the invoice the other request saved.
+      // The work-order row lock above makes an overlapping request wait for that save. Checked before the remaining-amount
       // rule, which would otherwise refuse the retry of a "blank amount = everything still due" invoice.
       const [saved] = await tx
         .select(invoiceCols)
@@ -109,6 +110,7 @@ async function _createInvoice(
     if (!invoiceNumber) throw new BusinessRuleError("Invoice number is required.")
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.invoiceDate)) throw new BusinessRuleError("Choose a valid invoice date.")
     const invoice = await insertBdRow(tx, s.bdInvoices, invoiceCols, {
+      id: sent.id,
       organisationId: getCurrentOrgId()!,
       invoiceNumber,
       companyId: order.companyId,

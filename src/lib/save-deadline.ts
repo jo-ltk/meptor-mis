@@ -16,7 +16,7 @@ import { SAVE_UNCONFIRMED_MESSAGE } from "@/lib/save-timeout"
 /** Below the 10 seconds staff are asked to wait at most, with room for the request itself. */
 export const SAVE_DEADLINE_MS = 8_000
 
-const store = new AsyncLocalStorage<{ endsAt: number; repeat?: boolean }>()
+const store = new AsyncLocalStorage<{ endsAt: number }>()
 
 export class SaveDeadlineError extends BusinessRuleError {
   constructor(message = SAVE_UNCONFIRMED_MESSAGE) {
@@ -43,11 +43,6 @@ export function assertSaveInTime() {
 /** How long to wait for a connection's first answer: shorter in a save, so that one lost connection still leaves time to save on the next. */
 export const answerLimit = () => (saveTimeLeft() === null ? FIRST_ANSWER_MS : 2_000)
 
-/** True while a save runs for the second time: it must first look for the record the first run may have stored. */
-export function isRepeatedSave(): boolean {
-  return store.getStore()?.repeat === true
-}
-
 /** Each of the two attempts of a repeatable save. Both together stay below the 10 seconds staff are asked to wait at most. */
 export const SAVE_ATTEMPT_MS = 4_500
 
@@ -62,16 +57,16 @@ export async function withRepeatableSave<T>(run: () => Promise<T>, { ms = SAVE_A
     // No answer in time, or a dead connection with no time left for the retry inside the first run.
     if (!(error instanceof SaveDeadlineError) && !(error instanceof ConnectionStalledError)) throw error
     console.warn("[db] a save got no answer in time; running it again on a new connection")
-    return withSaveDeadline(run, { ms, repeat: true })
+    return withSaveDeadline(run, { ms })
   }
 }
 
 export async function withSaveDeadline<T>(
   run: () => Promise<T>,
-  { ms = SAVE_DEADLINE_MS, message, repeat = false }: { ms?: number; message?: string; repeat?: boolean } = {},
+  { ms = SAVE_DEADLINE_MS, message }: { ms?: number; message?: string } = {},
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const work = store.run({ endsAt: Date.now() + ms, repeat }, run)
+  const work = store.run({ endsAt: Date.now() + ms }, run)
   work.catch(() => {}) // after the deadline nobody is listening any more
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {

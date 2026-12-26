@@ -117,6 +117,9 @@ describe("enquiries and follow-ups", () => {
     expect((await save("k1", 2)).id).toBe(first.id)
     expect((await enquiryDetail(enquiry.id))!.followUps).toHaveLength(1)
     expect((await save("k2", 1)).attemptNumber).toBe(2)
+    // The second request of a double click can also arrive first.
+    const early = await save("k3", 2)
+    expect((await save("k3", 1)).id).toBe(early.id)
   })
 })
 

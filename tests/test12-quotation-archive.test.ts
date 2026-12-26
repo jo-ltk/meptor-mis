@@ -86,6 +86,8 @@ describe("TEST12 quotation create: idempotent by submission key", () => {
   it("re-sending the same form returns the saved quotation, even at attempt 1 again", async () => {
     const { enquiry: e } = await enquiry()
     const first = await createQuotation({ ...quoteInput(e.id, "t12-key-1"), submissionAttempt: "1" })
+    // Managers cannot read audit rows, so the second save must not depend on them.
+    await db.delete(s.auditLogs)
     // Timeout verify-retry (attempt 2) and a remount that kept the key but reset the counter (attempt 1):
     const retry = await createQuotation({ ...quoteInput(e.id, "t12-key-1"), submissionAttempt: "2" })
     const remount = await createQuotation({ ...quoteInput(e.id, "t12-key-1"), submissionAttempt: "1" })

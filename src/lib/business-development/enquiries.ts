@@ -8,7 +8,7 @@ import * as s from "@/db/schema"
 import { can } from "@/lib/permissions"
 import { PermissionError } from "@/lib/session"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
-import { createdRecentlyBy, RETRY_WINDOW_MINUTES, same, submissionInfo, type SubmissionInput } from "./submission-retry"
+import { createdRecentlyBy, RETRY_WINDOW_MINUTES, same, submissionInfo, submissionRecord, type SubmissionInput } from "./submission-retry"
 import { BusinessRuleError, ENQUIRY_STATUSES, statusAfterFollowUp, validateFollowUp, type FollowUpOutcome } from "./rules"
 import {
   isoToday,
@@ -158,9 +158,10 @@ async function _createEnquiry(
       email = clean(input.email, 180)?.toLowerCase() ?? null,
       description = clean(input.description),
       notes = clean(input.notes)
-    if (submission.retry) {
-      // Same form pressed Save again (usually after the save timeout): return what the first attempt saved. The company
-      // row lock above makes a retry that overlaps a still-running first save wait for it, then see its row.
+    const sent = await submissionRecord(tx, s.bdEnquiries, me.id, submission.key)
+    if (sent.stored) {
+      // Same form sent again (a double click, or Save pressed after the save timeout): return what the other request saved. The
+      // company row lock above makes a request that overlaps a still-running save wait for it, then see its row.
       const [saved] = await tx
         .select(enquiryCols)
         .from(s.bdEnquiries)
@@ -188,6 +189,7 @@ async function _createEnquiry(
       if (!assignee || assignee.banned) throw new BusinessRuleError("Choose an Employee account for assignment.")
     }
     const row = await insertBdRow(tx, s.bdEnquiries, enquiryCols, {
+      id: sent.id,
       organisationId: getCurrentOrgId()!,
       companyId: company.id,
       enquiryDate: input.enquiryDate,
@@ -235,7 +237,8 @@ async function _addFollowUp(
     if (!enquiry) throw new BusinessRuleError("Enquiry not found.")
     await assertActive("enquiry", enquiry.id)
     if (me.role === "employee" && enquiry.assigneeId !== me.id) throw new PermissionError()
-    if (submission.retry) {
+    const sent = await submissionRecord(tx, s.bdFollowUps, me.id, submission.key)
+    if (sent.stored) {
       // Same form sent again after a slow save (see submission-retry.ts): return the attempt the first one recorded. The
       // enquiry row lock above makes an overlapping retry wait for it. Before the rules below: the first save may already
       // have completed the task or changed the status.
@@ -271,6 +274,7 @@ async function _addFollowUp(
     const [followUp] = await tx
       .insert(s.bdFollowUps)
       .values({
+        id: sent.id,
         organisationId: getCurrentOrgId()!,
         enquiryId: enquiry.id,
         attemptNumber: attempt.n,

@@ -123,7 +123,14 @@ const copy = (form: FormData) => {
   form.forEach((v, k) => f.append(k, v))
   return f
 }
-const resend = (f: FormData) => ({ again: () => f.set("submissionAttempt", "2") })
+const resend = (f: FormData) => ({
+  again: (attempt = 2) => f.set("submissionAttempt", String(attempt)),
+  /** The same details typed into a new form. */
+  fresh: () => {
+    for (const key of ["submissionKey", "idempotencyKey"]) f.set(key, crypto.randomUUID())
+    f.set("submissionAttempt", "1")
+  },
+})
 /** A form action's answer; a redirect means it was saved. */
 const answer = async (run: () => Promise<{ error?: string } | undefined | void>) => {
   try {
@@ -143,7 +150,7 @@ const enquiry = async (name: string) =>
   (await asAdmin(async () => createEnquiry({ companyId: await company(name), enquiryDate: today(), description: name }))).id
 const count = async (table: Parameters<Db["$count"]>[0], where: Parameters<Db["$count"]>[1]) => db.$count(table, where)
 
-type Case = { form: string; prepare: (tag: string) => Promise<{ again?: () => void; send: () => Promise<{ error?: string } | undefined | void>; stored: () => Promise<number> }> }
+type Case = { form: string; prepare: (tag: string) => Promise<{ again?: (attempt?: number) => void; fresh?: () => void; send: () => Promise<{ error?: string } | undefined | void>; stored: () => Promise<number> }> }
 const lead = (type: "candidate" | "employer" | "hr_service"): Case => ({
   form: type,
   prepare: async (tag) => {
@@ -168,6 +175,17 @@ const CASES: Case[] = [
     prepare: async (tag) => {
       const f = fd({ companyId: await company(tag), enquiryDate: today(), description: tag, priority: "normal" })
       return { ...resend(f), send: () => createEnquiryForCompanyAction(copy(f)), stored: () => count(s.bdEnquiries, eq(s.bdEnquiries.description, tag)) }
+    },
+  },
+  {
+    form: "enquiry of a new company",
+    prepare: async (tag) => {
+      const f = fd({ company: tag, enquiryDate: today(), description: tag, priority: "normal" })
+      return {
+        ...resend(f),
+        send: () => createEnquiryForCompanyAction(copy(f)),
+        stored: async () => Math.max(await count(s.bdEnquiries, eq(s.bdEnquiries.description, tag)), await count(s.bdCompanies, eq(s.bdCompanies.name, tag))),
+      }
     },
   },
   {
@@ -238,6 +256,15 @@ describe.each(CASES)("R6-01 create $form", ({ form, prepare }) => {
     expect(await Promise.all([first, answer(send)])).toEqual(["saved", "saved"])
     expect(await stored()).toBe(1)
   })
+  it("sent twice, and the second request gets there first: still one record", async () => {
+    const { send, stored, again } = await prepare(`swapped-${form}`)
+    // Two requests travel on their own: the one numbered 2 can reach the database before the one numbered 1.
+    again?.(2)
+    const second = answer(send)
+    again?.(1)
+    expect(await Promise.all([second, answer(send)])).toEqual(["saved", "saved"])
+    expect(await stored()).toBe(1)
+  })
   it("stored, but the answer got lost: says saved within 10 s, one record", async () => {
     const { send, stored } = await prepare(`lost-${form}`)
     slow.next = "reply"
@@ -246,6 +273,16 @@ describe.each(CASES)("R6-01 create $form", ({ form, prepare }) => {
     expect(Date.now() - started).toBeLessThan(10_000)
     expect(await stored()).toBe(1)
   }, 20_000)
+})
+
+describe("R6-01 two forms filled in with the same details", () => {
+  it.each(["enquiry", "quotation", "payment"])("%s: both are saved", async (form) => {
+    const { send, stored, fresh } = await CASES.find((c) => c.form === form)!.prepare(`two-${form}`)
+    const first = await answer(send)
+    fresh!()
+    expect([first, await answer(send)]).toEqual(["saved", "saved"])
+    expect(await stored()).toBe(2)
+  })
 })
 
 describe("R6-01 a save that missed its limit", () => {

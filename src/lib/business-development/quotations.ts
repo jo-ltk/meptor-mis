@@ -11,7 +11,8 @@ import { getSettings } from "@/lib/settings"
 import { builtInInvoiceLogo } from "./brand-logo"
 import { buildQuotationDocument } from "./quotation-document"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
-import { createdRecentlyBy, same, submissionInfo, type SubmissionInput } from "./submission-retry"
+import { submissionRecordId } from "@/lib/submission-id"
+import { createdRecentlyBy, same, submissionInfo, submissionRecord, type SubmissionInput } from "./submission-retry"
 import {
   BusinessRuleError,
   computeQuoteTotals,
@@ -155,8 +156,9 @@ async function _createQuotation(
     const serviceTypeId = input.serviceTypeId ? Number(input.serviceTypeId) : enquiry.serviceTypeId,
       description = clean(input.description),
       validUntil = input.validUntil || null
-    if (submission.key) {
-      // True idempotent create (TEST12): the form's submission key is recorded in the create audit row,
+    const sent = await submissionRecord(tx, s.bdQuotations, me.id, submission.key)
+    if (submission.key && sent.stored) {
+      // True idempotent create (TEST12): the quotation's id is made from the form's submission key,
       // so ANY re-send of this form — timeout verify-retry, Save pressed again, attempt counter reset by
       // a remount that kept the key — returns the quotation the first attempt saved instead of numbering
       // a second one. The enquiry row lock above makes an overlapping retry wait for that save to commit,
@@ -165,33 +167,9 @@ async function _createQuotation(
       const [saved] = await quotationBySubmissionKey(tx, enquiry.id, submission.key, me.id)
       if (saved) return saved
     }
-    if (submission.retry) {
-      // Fallback for a retry whose first attempt predates key recording: identical recent input by the
-      // same user returns the saved quotation instead of a duplicate.
-      const [saved] = await tx
-        .select(quotationCols)
-        .from(s.bdQuotations)
-        .where(
-          and(
-            eq(s.bdQuotations.enquiryId, enquiry.id),
-            eq(s.bdQuotations.quoteDate, input.quoteDate),
-            same(s.bdQuotations.validUntil, validUntil),
-            same(s.bdQuotations.serviceTypeId, serviceTypeId),
-            same(s.bdQuotations.description, description),
-            eq(s.bdQuotations.amountMinor, amountMinor),
-            eq(s.bdQuotations.subtotalMinor, totals.subtotalMinor),
-            eq(s.bdQuotations.discountMinor, totals.discountMinor),
-            eq(s.bdQuotations.taxMinor, totals.taxMinor),
-            eq(s.bdQuotations.currency, currency),
-            createdRecentlyBy(s.bdQuotations, me.id),
-          ),
-        )
-        .orderBy(desc(s.bdQuotations.createdAt))
-        .limit(1)
-      if (saved) return saved
-    }
     const quoteNumber = `QT-${input.quoteDate.slice(0, 4)}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
     const quote = await insertBdRow(tx, s.bdQuotations, quotationCols, {
+      id: sent.id,
       organisationId: getCurrentOrgId()!,
       quoteNumber,
       companyId: enquiry.companyId,
@@ -257,27 +235,21 @@ async function _createQuotation(
 }
 
 /**
- * The quotation this form already created, found by the submission key in its create audit row.
- * Scoped to the enquiry and the creator, inside the retry window. One statement; used by the
+ * The quotation this form already created, found by the id made from its submission key (not by the audit
+ * row: only administrators may read those, so a manager's second save never found the first). Scoped to the enquiry and the creator, inside the retry window. One statement; used by the
  * idempotent create above and by the client's verify-before-error poll after a save timeout.
  */
 function quotationBySubmissionKey(db: ReturnType<typeof getUserDb>, enquiryId: string, submissionKey: string, userId: string) {
   return db
     .select(quotationCols)
     .from(s.bdQuotations)
-    .innerJoin(
-      s.auditLogs,
+    .where(
       and(
-        eq(s.auditLogs.action, "bd.quotation.create"),
-        eq(s.auditLogs.entityId, sql`${s.bdQuotations.id}::text`),
-        eq(s.auditLogs.userId, userId),
-        sql`${s.auditLogs.details}->>'submissionKey' = ${submissionKey}`,
-        sql`${s.auditLogs.createdAt} > now() - interval '30 minutes'`,
+        eq(s.bdQuotations.id, submissionRecordId(getCurrentOrgId()!, userId, submissionKey)!),
+        eq(s.bdQuotations.enquiryId, enquiryId),
+        createdRecentlyBy(s.bdQuotations, userId),
       ),
     )
-    .where(and(eq(s.bdQuotations.enquiryId, enquiryId), createdRecentlyBy(s.bdQuotations, userId)))
-    .orderBy(desc(s.bdQuotations.createdAt))
-    .limit(1)
 }
 
 /**
