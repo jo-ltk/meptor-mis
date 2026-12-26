@@ -6,10 +6,13 @@ import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { routeError } from "@/lib/api"
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export async function DELETE(_req: NextRequest, context: { params: Promise<{ invitationId: string }> }) {
   try {
     const { user, membership } = await requireOrganisationPermission("org:invitations:manage")
     const { invitationId } = await context.params
+    if (!UUID.test(invitationId)) return NextResponse.json({ error: "Pending invitation not found." }, { status: 404 })
 
     const updated = await withOrganisationContext(user.id, membership.organisationId, async (tx) => {
       const [row] = await tx
