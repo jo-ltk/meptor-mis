@@ -41,9 +41,6 @@ export const PAID_PLATFORM_LABEL: Record<(typeof PAID_PLATFORMS)[number], string
 
 /** Vacancy (one employer requirement) status. Closed vacancies stay for history; matching only suggests open ones. */
 export const VACANCY_STATUSES = ["open", "closed"] as const
-export type VacancyStatus = (typeof VACANCY_STATUSES)[number]
-export const VACANCY_STATUS_LABEL: Record<VacancyStatus, string> = { open: "Open", closed: "Closed" }
-
 /** Where a shared CV has got to with one employer (candidate_submissions.interview_stage). */
 export const SUBMISSION_STAGES = ["cv_shared", "screening", "interview_scheduled", "interviewed", "final_round"] as const
 export type SubmissionStage = (typeof SUBMISSION_STAGES)[number]
@@ -107,10 +104,7 @@ export const INCOME_STATUS_LABEL: Record<IncomeStatus, string> = {
   cancelled: "Cancelled",
 }
 
-export const TARGET_PERIOD_TYPES = ["month", "quarter", "year"] as const
 export const TARGET_PERIOD_LABEL: Record<string, string> = { month: "Month", quarter: "Quarter", year: "Financial year" }
-export type TargetPeriodType = (typeof TARGET_PERIOD_TYPES)[number]
-
 export const EVENT_SOURCES = ["confirmed", "observed", "baseline", "inferred"] as const
 export type EventSource = (typeof EVENT_SOURCES)[number]
 export const EVENT_SOURCE_LABEL: Record<EventSource, string> = {

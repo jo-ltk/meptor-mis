@@ -26,9 +26,6 @@ export const INTENTS = ["find", "list", "pipeline", "income", "bd", "weekly", "m
 
 /** Business Development entity a "bd" plan must retrieve — never a recruitment lead/income row. */
 export const BD_KINDS = ["company", "enquiry", "quotation", "work_order", "invoice", "payment"] as const
-export type BdKind = (typeof BD_KINDS)[number]
-export type Intent = (typeof INTENTS)[number]
-
 export const PLAN_PERIODS = [
   "today",
   "yesterday",
@@ -41,8 +38,6 @@ export const PLAN_PERIODS = [
   "last_12_months",
   "all_time",
 ] as const
-export type PlanPeriod = (typeof PLAN_PERIODS)[number]
-
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 /** Optional field that tolerates null / unknown values from the model (they are simply dropped). */
 const opt = <T extends z.ZodType>(t: T) =>

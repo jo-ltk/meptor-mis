@@ -1,20 +1,12 @@
 /** Business Development: companies. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, count, desc, eq, gt, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, desc, eq, or, sql, type SQL } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { together } from "@/db/together"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { PermissionError } from "@/lib/session"
-import {
-  clampPageSize,
-  decodeCursor,
-  finishKeysetPage,
-  keysetPredicate,
-  parseDirCursor,
-  queryDescending,
-  splitCursorPage,
-} from "@/lib/pagination"
+import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 import { BusinessRuleError, COMPANY_NAME_RULE, companyNameKey, DuplicateCompanyError, normaliseContact } from "./rules"
 import {
   clean,
@@ -30,7 +22,6 @@ import {
   diff,
   opt,
   phoneMatch,
-  likePat,
   companyCols,
   enquiryCols,
   notArchived,
@@ -292,39 +283,6 @@ async function _companyPage(opts: { search?: string; page?: number; cursor?: str
   }
 }
 
-async function _listCompaniesCursor(search = "", cursorRaw?: string | null, pageSize = 50) {
-  const me = await requirePermission("bd:view")
-  const db = getUserDb()
-  const q = search.trim()
-  const filter = q
-    ? or(
-        sql`${s.bdCompanies.name} ilike ${likePat(q)}`,
-        sql`${s.bdCompanies.phone} ilike ${likePat(q)}`,
-        sql`${s.bdCompanies.email} ilike ${likePat(q)}`,
-      )
-    : undefined
-  const scope =
-    me.role === "employee"
-      ? sql`exists (select 1 from bd_enquiries e where e.company_id = "bd_companies"."id" and e.assignee_id = ${me.id}${notArchivedSql("e")})`
-      : undefined
-  const cur = decodeCursor(cursorRaw ?? null)
-  // orderBy asc name, asc id; keyset: (name,id) > (k,id)
-  const keyset = cur ? or(gt(s.bdCompanies.name, cur.k), and(eq(s.bdCompanies.name, cur.k), gt(s.bdCompanies.id, cur.id))) : undefined
-  const size = clampPageSize(pageSize, 50, 100)
-  const rows = await db
-    .select(companyCols)
-    .from(s.bdCompanies)
-    .where(and(filter, scope, keyset, notArchived(s.bdCompanies.archivedAt)))
-    .orderBy(asc(s.bdCompanies.name), asc(s.bdCompanies.id))
-    .limit(size + 1)
-  return splitCursorPage(
-    rows,
-    size,
-    (r) => r.name,
-    (r) => r.id,
-  )
-}
-
 /** Company detail page data in ONE bd() context (detail + lookups + assignees + history): the page
  *  used to open four top-level BD contexts, serialised on the single pooled socket. */
 async function _companyDetailPageData(companyId: string, historyCursor?: string) {
@@ -339,7 +297,6 @@ async function _companyDetailPageData(companyId: string, historyCursor?: string)
 }
 
 export const companyDetailPageData = bdRead("companyDetailPageData", _companyDetailPageData)
-export const listCompaniesCursor = bdRead("listCompaniesCursor", _listCompaniesCursor)
 export const listCompanies = bdRead("listCompanies", _listCompanies)
 export const companyDetail = bdRead("companyDetail", _companyDetail)
 export const createCompany = bd(_createCompany)

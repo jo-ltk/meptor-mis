@@ -325,8 +325,3 @@ export function auditNameFromDetails(details: unknown): string | null {
   }
   return null
 }
-
-/** Text used by the table search: label, raw code, record and details, so either wording finds the row. */
-export function auditSearchText(parts: (string | null | undefined)[]): string {
-  return parts.filter(Boolean).join(" ")
-}

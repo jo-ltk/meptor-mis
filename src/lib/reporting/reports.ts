@@ -7,7 +7,6 @@ import {
   daysBetween,
   fiscalYearStart,
   formatMonth,
-  inRange,
   formatDayTick,
   monthRange,
   monthsBetween,
@@ -126,8 +125,6 @@ export function funnel(m: MisEngine, r: Range, type: LeadType, opts: { platform?
     basis: m.dataBasis(r, type),
   }
 }
-export type Funnel = ReturnType<typeof funnel>
-
 // ───────────────────────────── dashboard
 export function bucketRanges(r: Range, weekStartDay: number): { label: string; range: Range }[] {
   const days = daysBetween(r.from, r.to) + 1
@@ -199,8 +196,6 @@ export const dashboardSummary = oncePerEngine(function dashboardSummary(m: MisEn
     hasData: m.leads.length > 0 || m.income.length > 0 || m.targets.length > 0,
   }
 })
-export type DashboardSummary = ReturnType<typeof dashboardSummary>
-
 /** The "Charts and analysis" widget: trends, funnels, source conversion and monthly income. */
 export const dashboardCharts = oncePerEngine(function dashboardCharts(m: MisEngine, r: Range) {
   const prev = previousRange(r)
@@ -850,10 +845,6 @@ export function incomeSummary(m: MisEngine, r: Range, types?: readonly IncomeTyp
       return row
     })
   return { byCurrency, monthly, weekly: weeklyRows, currencies }
-}
-
-export function isInPeriod(d: ISODate | null, r: Range) {
-  return inRange(d, r)
 }
 
 export type { RStage }

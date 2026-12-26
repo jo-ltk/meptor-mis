@@ -31,11 +31,6 @@ const updatePlanSchema = z.object({
   status: z.enum(["active", "inactive"]).optional(),
 })
 
-export interface PlanFeature {
-  enabled: boolean
-  limit?: number
-}
-
 export interface PlanFeatures {
   maxUsers?: number
   maxCandidates?: number

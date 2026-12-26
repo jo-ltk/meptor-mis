@@ -35,13 +35,6 @@ export function formatValue(v: number | null | undefined, fmt: "int" | "money" |
   return formatInt(v)
 }
 
-export function changeLabel(cur: number | null, prev: number | null) {
-  if (cur === null || prev === null) return null
-  if (prev === 0) return cur === 0 ? "No change" : "New this period"
-  const p = ((cur - prev) / prev) * 100
-  return `${p >= 0 ? "+" : ""}${p.toFixed(1)}% vs previous period`
-}
-
 /** Signed percentage with a true minus: +8.4% · −3.1% · 0.0%. */
 export function formatSignedPct(n: number | null | undefined) {
   if (n === null || n === undefined || Number.isNaN(n)) return "—"

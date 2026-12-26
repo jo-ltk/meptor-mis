@@ -30,8 +30,6 @@ export const vacancyInputSchema = z
     closedDate: optionalDate,
   })
   .refine((v) => !v.closedDate || v.closedDate >= v.openedDate, { message: "The closed date cannot be before the opened date." })
-export type VacancyInput = z.input<typeof vacancyInputSchema>
-
 export const submissionInputSchema = z
   .object({
     candidateLeadId: z.uuid("Choose the candidate."),
@@ -53,8 +51,6 @@ export const submissionInputSchema = z
   })
   .refine((v) => Boolean(v.employerLeadId || v.vacancyId), { message: "Choose the employer or the vacancy the CV was shared for." })
   .refine((v) => !v.interviewDate || v.interviewDate >= v.sharedDate, { message: "The interview date cannot be before the CV was shared." })
-export type SubmissionInput = z.input<typeof submissionInputSchema>
-
 export const submissionUpdateSchema = z.object({
   id: z.uuid(),
   interviewStage: z.enum(SUBMISSION_STAGES),
@@ -64,8 +60,6 @@ export const submissionUpdateSchema = z.object({
   /** The person said yes to joinedQuestion. */
   confirmed: z.boolean().default(false),
 })
-export type SubmissionUpdateInput = z.input<typeof submissionUpdateSchema>
-
 // ───────────────────────────────────────────── Suitable-vacancy matching
 
 export type MatchCandidate = {

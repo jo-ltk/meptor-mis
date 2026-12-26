@@ -1,21 +1,12 @@
 /** Business Development: work orders. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, count, desc, eq, ilike, lt, or, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, ilike, or, sql } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { together } from "@/db/together"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { PermissionError } from "@/lib/session"
-import {
-  clampPageSize,
-  decodeCursor,
-  finishKeysetPage,
-  keysetPredicate,
-  parseDirCursor,
-  queryDescending,
-  splitCursorPage,
-  stableKey,
-} from "@/lib/pagination"
+import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 import { BusinessRuleError } from "./rules"
 import {
   isoToday,
@@ -252,38 +243,6 @@ async function _workPage(opts: { search?: string; status?: string; page?: number
   }
 }
 
-async function _listWorkCursor(cursorRaw: string | null | undefined, pageSize = 50) {
-  const me = await requirePermission("bd:view")
-  const db = getUserDb()
-  const cur = decodeCursor(cursorRaw ?? null)
-  // orderBy desc createdAt, desc id; keyset: (createdAt,id) < (k,id)
-  const keyset = cur
-    ? or(lt(s.bdWorkOrders.createdAt, new Date(cur.k)), and(eq(s.bdWorkOrders.createdAt, new Date(cur.k)), lt(s.bdWorkOrders.id, cur.id)))
-    : undefined
-  const size = clampPageSize(pageSize, 50, 100)
-  const rows = await db
-    .select({ work: workOrderCols, company: companyCols })
-    .from(s.bdWorkOrders)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
-    .where(
-      and(
-        notArchived(s.bdWorkOrders.archivedAt),
-        notArchived(s.bdCompanies.archivedAt),
-        me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
-        keyset,
-      ),
-    )
-    .orderBy(desc(s.bdWorkOrders.createdAt), desc(s.bdWorkOrders.id))
-    .limit(size + 1)
-  return splitCursorPage(
-    rows,
-    size,
-    (r) => stableKey(r.work.createdAt),
-    (r) => r.work.id,
-  )
-}
-
-export const listWorkCursor = bdRead("listWorkCursor", _listWorkCursor)
 export const updateWorkStatus = bd(_updateWorkStatus)
 export const workDetail = bdRead("workDetail", _workDetail)
 export const listWork = bdRead("listWork", _listWork)

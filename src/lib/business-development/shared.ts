@@ -282,8 +282,6 @@ export const invoicedOnWork = (workId: SQLWrapper) =>
 /** A BD row as BD queries return it: every column except the archive trio (see above). */
 export type BdRow<T> = Omit<T, "archivedAt" | "archivedBy" | "archiveReason">
 export type CompanyRow = BdRow<typeof s.bdCompanies.$inferSelect>
-export type EnquiryRow = BdRow<typeof s.bdEnquiries.$inferSelect>
-export type QuotationRow = BdRow<typeof s.bdQuotations.$inferSelect>
 export type WorkOrderRow = BdRow<typeof s.bdWorkOrders.$inferSelect>
 export type InvoiceRow = BdRow<typeof s.bdInvoices.$inferSelect>
 export type PaymentRow = BdRow<typeof s.bdPayments.$inferSelect>
@@ -473,28 +471,6 @@ export async function assertActive(kind: BdArchiveKind, id: string) {
     throw new BusinessRuleError(
       `This ${BD_ARCHIVE_LABEL[kind]} is archived, so it cannot be changed. Ask an administrator if it must be restored.`,
     )
-}
-
-/**
- * assertActive for several records in ONE statement (UNION ALL) instead of one round trip each —
- * e.g. creating a quotation checked its enquiry and its company back to back on the single socket.
- */
-export async function assertActiveMany(records: [BdArchiveKind, string][]) {
-  if (!archiveSchemaReady() || !records.length) return
-  const parts = records.map(
-    ([kind, id]) => sql`SELECT ${kind}::text AS kind, archived_at FROM ${sql.identifier(BD_ARCHIVE_TABLE[kind])} WHERE id = ${id}`,
-  )
-  const rows = executeRows<{ kind: BdArchiveKind; archived_at: Date | string | null }>(
-    await getUserDb().execute(sql.join(parts, sql` UNION ALL `)),
-  )
-  for (const [kind] of records) {
-    const row = rows.find((r) => r.kind === kind)
-    const at = row?.archived_at ?? null
-    if (at)
-      throw new BusinessRuleError(
-        `This ${BD_ARCHIVE_LABEL[kind]} is archived, so it cannot be changed. Ask an administrator if it must be restored.`,
-      )
-  }
 }
 
 /**

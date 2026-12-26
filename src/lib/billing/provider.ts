@@ -20,10 +20,6 @@ export type CheckoutSessionStatus = "pending" | "completed" | "expired" | "cance
 
 export type SubscriptionStatus = "trialing" | "active" | "past_due" | "cancelled" | "expired" | "suspended"
 
-export type InvoiceStatus = "draft" | "open" | "paid" | "void" | "uncollectible"
-
-export type PaymentStatus = "pending" | "succeeded" | "failed" | "refunded"
-
 export interface CheckoutSessionInput {
   organisationId: string
   planId: string

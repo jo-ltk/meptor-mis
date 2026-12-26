@@ -85,9 +85,3 @@ export function buttonShade(colour: string): string {
   const visible = ensureContrast(colour, WHITE, 1.25)
   return contrast(visible, readableOn(visible)) >= 4.5 ? visible : ensureContrast(visible, WHITE, 4.5)
 }
-
-/** WCAG level of a text/background pair, for display in the editor. */
-export function contrastLevel(fg: string, bg: string): "AAA" | "AA" | "Low" {
-  const c = contrast(fg, bg)
-  return c >= 7 ? "AAA" : c >= 4.5 ? "AA" : "Low"
-}

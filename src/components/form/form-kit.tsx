@@ -1270,37 +1270,6 @@ export function DuplicateConfirmField({ children, className }: { children: React
   )
 }
 
-export function FormSection({
-  title,
-  description,
-  icon: Icon,
-  children,
-  className,
-}: {
-  title: string
-  description?: ReactNode
-  icon?: LucideIcon
-  children: ReactNode
-  className?: string
-}) {
-  return (
-    <section className={cn("rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-6", className)}>
-      <header className="mb-5 flex items-start gap-3">
-        {Icon && (
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Icon aria-hidden className="size-4.5" />
-          </span>
-        )}
-        <div className="grid gap-0.5">
-          <h2 className="text-base font-semibold text-foreground">{title}</h2>
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
-        </div>
-      </header>
-      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">{children}</div>
-    </section>
-  )
-}
-
 export function SubmitButton({
   children,
   pendingText = "Saving…",

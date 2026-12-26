@@ -191,8 +191,6 @@ export const PARTS: Record<PartId, PartDefinition> = {
   },
 }
 
-export const isPartId = (v: unknown): v is PartId => typeof v === "string" && (PART_IDS as readonly string[]).includes(v)
-
 /** Parts that belong to a module, in registry order. */
 export const partsOfModule = (id: string): PartDefinition[] => PART_IDS.map((p) => PARTS[p]).filter((p) => p.module === id)
 
@@ -216,8 +214,6 @@ export function partForHref(href: string): PartId | null {
 }
 
 export type ModuleDefinitions = Readonly<Record<string, ModuleDefinition>>
-
-export const isModuleId = (v: unknown): v is ModuleId => typeof v === "string" && (MODULE_IDS as readonly string[]).includes(v)
 
 const underPrefix = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + "/")
 

@@ -7,15 +7,7 @@ import { z } from "zod"
 import * as s from "@/db/schema"
 import { can } from "@/lib/permissions"
 import { PermissionError } from "@/lib/session"
-import {
-  clampPageSize,
-  decodeCursor,
-  finishKeysetPage,
-  keysetPredicate,
-  parseDirCursor,
-  queryDescending,
-  splitCursorPage,
-} from "@/lib/pagination"
+import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 import { createdRecentlyBy, RETRY_WINDOW_MINUTES, same, submissionInfo, type SubmissionInput } from "./submission-retry"
 import { BusinessRuleError, ENQUIRY_STATUSES, statusAfterFollowUp, validateFollowUp, type FollowUpOutcome } from "./rules"
 import {
@@ -35,7 +27,6 @@ import {
   diff,
   opt,
   addDays,
-  likePat,
   companyCols,
   enquiryCols,
   quotationCols,
@@ -577,45 +568,6 @@ async function _followUpsOverview(opts: {
   }
 }
 
-async function _listEnquiriesCursor(search = "", cursorRaw?: string | null, pageSize = 50) {
-  const me = await requirePermission("bd:view")
-  const db = getUserDb()
-  const q = search.trim()
-  const pattern = q ? likePat(q) : null
-  const cur = decodeCursor(cursorRaw ?? null)
-  // orderBy desc enquiryDate, desc id; keyset: (enquiryDate,id) < (k,id)
-  const keyset = cur
-    ? or(lt(s.bdEnquiries.enquiryDate, cur.k), and(eq(s.bdEnquiries.enquiryDate, cur.k), lt(s.bdEnquiries.id, cur.id)))
-    : undefined
-  const size = clampPageSize(pageSize, 50, 100)
-  const rows = await db
-    .select({ enquiry: enquiryCols, company: companyCols, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
-    .from(s.bdEnquiries)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
-    .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
-    .leftJoin(s.bdLeadSources, eq(s.bdLeadSources.id, s.bdEnquiries.leadSourceId))
-    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
-    .where(
-      and(
-        notArchived(s.bdEnquiries.archivedAt),
-        notArchived(s.bdCompanies.archivedAt),
-        me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
-        pattern
-          ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdEnquiries.description, pattern), ilike(s.bdEnquiries.status, pattern))
-          : undefined,
-        keyset,
-      ),
-    )
-    .orderBy(desc(s.bdEnquiries.enquiryDate), desc(s.bdEnquiries.id))
-    .limit(size + 1)
-  return splitCursorPage(
-    rows,
-    size,
-    (r) => r.enquiry.enquiryDate,
-    (r) => r.enquiry.id,
-  )
-}
-
 /**
  * Everything the enquiries list page renders, in ONE bd() context. The page used to call enquiryPage +
  * assignableEmployees + followUpQueue as three top-level BD operations: three organisation resolves,
@@ -655,7 +607,6 @@ async function _enquiryDetailPageData(enquiryId: string, historyCursor?: string)
 
 export const enquiriesPageData = bdRead("enquiriesPageData", _enquiriesPageData)
 export const enquiryDetailPageData = bdRead("enquiryDetailPageData", _enquiryDetailPageData)
-export const listEnquiriesCursor = bdRead("listEnquiriesCursor", _listEnquiriesCursor)
 export const listEnquiries = bdRead("listEnquiries", _listEnquiries)
 export const enquiryDetail = bdRead("enquiryDetail", _enquiryDetail)
 export const createEnquiry = bd(_createEnquiry)

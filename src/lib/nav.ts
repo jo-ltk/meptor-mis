@@ -517,15 +517,6 @@ export function locationForPath(pathname: string, params?: { type?: string | nul
   }
 }
 
-export function titleForPath(pathname: string): { group?: string; title: string } {
-  let best: { group: string; item: NavItem } | null = null
-  for (const g of NAV)
-    for (const i of g.items)
-      if (pathname === i.href || (i.href !== "/dashboard" && pathname.startsWith(i.href + "/")))
-        if (!best || i.href.length > best.item.href.length) best = { group: g.label, item: i }
-  return best ? { group: best.group, title: best.item.title } : { title: "Meptor MIS" }
-}
-
 const OVERVIEW_TABS = [
   { label: "Now", href: "/dashboard" },
   { label: "Week", href: "/dashboard/weekly" },

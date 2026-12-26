@@ -1,6 +1,6 @@
 /** Business Development: quotations. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, count, desc, eq, ilike, inArray, lt, ne, or, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { together } from "@/db/together"
 import { z } from "zod"
@@ -10,15 +10,7 @@ import { normaliseBranding, printBrand } from "@/lib/branding/model"
 import { getSettings } from "@/lib/settings"
 import { builtInInvoiceLogo } from "./brand-logo"
 import { buildQuotationDocument } from "./quotation-document"
-import {
-  clampPageSize,
-  decodeCursor,
-  finishKeysetPage,
-  keysetPredicate,
-  parseDirCursor,
-  queryDescending,
-  splitCursorPage,
-} from "@/lib/pagination"
+import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 import { createdRecentlyBy, same, submissionInfo, type SubmissionInput } from "./submission-retry"
 import {
   BusinessRuleError,
@@ -520,44 +512,6 @@ async function _quotePage(opts: { search?: string; status?: string; page?: numbe
   }
 }
 
-async function _listQuotesCursor(cursorRaw: string | null | undefined, pageSize = 50) {
-  const me = await requirePermission("bd:view")
-  const db = getUserDb()
-  const cur = decodeCursor(cursorRaw ?? null)
-  // orderBy desc quoteDate, desc id; keyset: (quoteDate,id) < (k,id)
-  const keyset = cur
-    ? or(lt(s.bdQuotations.quoteDate, cur.k), and(eq(s.bdQuotations.quoteDate, cur.k), lt(s.bdQuotations.id, cur.id)))
-    : undefined
-  const size = clampPageSize(pageSize, 50, 100)
-  const assigned =
-    me.role === "employee"
-      ? db
-          .select({ id: s.bdEnquiries.id })
-          .from(s.bdEnquiries)
-          .where(and(eq(s.bdEnquiries.assigneeId, me.id), notArchived(s.bdEnquiries.archivedAt)))
-      : null
-  const rows = await db
-    .select({ quote: quotationCols, company: companyCols })
-    .from(s.bdQuotations)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
-    .where(
-      and(
-        notArchived(s.bdQuotations.archivedAt),
-        notArchived(s.bdCompanies.archivedAt),
-        assigned ? inArray(s.bdQuotations.enquiryId, assigned) : undefined,
-        keyset,
-      ),
-    )
-    .orderBy(desc(s.bdQuotations.quoteDate), desc(s.bdQuotations.id))
-    .limit(size + 1)
-  return splitCursorPage(
-    rows,
-    size,
-    (r) => r.quote.quoteDate,
-    (r) => r.quote.id,
-  )
-}
-
 /** Fallback total for an empty cursor page (window count has no row to ride on); first pages never reach this. */
 /**
  * Lightweight status read for the mark-as-sent timeout verification: one indexed row, no detail joins.
@@ -577,7 +531,6 @@ async function _quotationStatus(quotationId: string) {
 
 export const quotationStatus = bd(_quotationStatus)
 export const quotationCreateStatus = bd(_quotationCreateStatus)
-export const listQuotesCursor = bdRead("listQuotesCursor", _listQuotesCursor)
 export const createQuotation = bd(_createQuotation)
 export const decideQuotation = bd(_decideQuotation)
 export const listQuotes = bdRead("listQuotes", _listQuotes)

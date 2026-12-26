@@ -33,14 +33,6 @@ export function funEnabled() {
   }
 }
 
-export function setFunEnabled(on: boolean) {
-  try {
-    window.localStorage.setItem(STORE_KEY, on ? "on" : "off")
-  } catch {
-    /* private mode: the choice simply is not remembered */
-  }
-}
-
 /** A burst at a point (defaults to the middle of the screen). `big` sprays further, for milestones. */
 export function celebrate(x?: number, y?: number, big = false) {
   if (!fire || !funEnabled()) return

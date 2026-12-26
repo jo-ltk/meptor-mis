@@ -537,10 +537,6 @@ export function countKnownHeaders(cells: unknown[]): number {
   return new Set(cells.map(normaliseKey).filter((c) => KNOWN_HEADERS.has(c))).size
 }
 
-export function fieldsOf(type: DataType) {
-  return FIELDS[type]
-}
-
 export const TEMPLATE_SHEETS: { type: DataType; sheet: string }[] = [
   { type: "candidate", sheet: "Candidate Leads" },
   { type: "employer", sheet: "Employer Leads" },

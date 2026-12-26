@@ -86,8 +86,6 @@ export function paidAds(m: MisEngine, r: Range, prev: Range = previousRange(r), 
     totalEnquiries: all,
   }
 }
-export type PaidAds = ReturnType<typeof paidAds>
-
 // ───────────────────────────── Employer leads
 export function employerPerformance(m: MisEngine, r: Range) {
   const leads = m.enquiries(r, { type: "employer" })
@@ -174,8 +172,6 @@ export function hrServiceStatus(m: MisEngine, r: Range, basis: RateBasis = "peri
     activeFollowUps: followable.size,
   }
 }
-export type HrServiceStatus = ReturnType<typeof hrServiceStatus>
-
 // ───────────────────────────── Targets: achievement, reasons and suggestions
 function targetEnd(t: RTarget): ISODate {
   const months = t.periodType === "year" ? 12 : t.periodType === "quarter" ? 3 : 1
@@ -210,8 +206,6 @@ export function targetProgress(m: MisEngine, r: Range) {
     })
     .sort((a, b) => (a.periodStart < b.periodStart ? 1 : a.periodStart > b.periodStart ? -1 : a.incomeType < b.incomeType ? -1 : 1))
 }
-export type TargetProgressRow = ReturnType<typeof targetProgress>[number]
-
 // ───────────────────────────── Consultants (real users): assigned income, hand-entered budget and feedback
 export type ConsultantBudgetInput = {
   consultantId: string
@@ -255,8 +249,6 @@ export function consultantSummary(m: MisEngine, budgets: ConsultantBudgetInput[]
   )
   return rows.sort((a, b) => a.consultant.localeCompare(b.consultant) || a.currency.localeCompare(b.currency))
 }
-export type ConsultantRow = ReturnType<typeof consultantSummary>[number]
-
 // ───────────────────────────── Period comparison (Weekly / Monthly MIS)
 export type ComparisonRow = {
   label: string
@@ -402,4 +394,3 @@ export function clientDashboard(m: MisEngine, r: Range) {
     incomeTypes: INCOME_TYPES,
   }
 }
-export type ClientDashboard = ReturnType<typeof clientDashboard>

@@ -23,12 +23,6 @@ async function getCurrentOrgId(): Promise<string | null> {
   return membership?.organisationId || null
 }
 
-export interface Entitlement {
-  feature: string
-  enabled: boolean
-  limitValue: number | null
-}
-
 export interface OrganisationEntitlements {
   maxUsers?: number
   maxCandidates?: number

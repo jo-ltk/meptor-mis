@@ -1621,17 +1621,3 @@ export async function cancelBatch(db: Db, batchId: string, userId: string) {
   if (!res.length) throw new ImportError("Only imports that are waiting for confirmation can be cancelled.")
   await audit({ userId, action: "import.cancel", entity: "import_batch", entityId: batchId }, db)
 }
-
-/** Latest committed import per data type (data freshness). */
-export async function lastImports(db: DbOrTx) {
-  const rows = await db
-    .select({
-      dataType: s.importBatches.dataType,
-      reportingDate: sql<string>`max(${s.importBatches.reportingDate})`,
-      committedAt: sql<Date>`max(${s.importBatches.committedAt})`,
-    })
-    .from(s.importBatches)
-    .where(and(eq(s.importBatches.status, "committed"), isNotNull(s.importBatches.committedAt)))
-    .groupBy(s.importBatches.dataType)
-  return rows
-}

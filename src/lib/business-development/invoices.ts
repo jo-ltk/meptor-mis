@@ -10,15 +10,7 @@ import { PermissionError } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { buildInvoiceDocument } from "./invoice-document"
 import { builtInInvoiceLogo } from "./brand-logo"
-import {
-  clampPageSize,
-  decodeCursor,
-  finishKeysetPage,
-  keysetPredicate,
-  parseDirCursor,
-  queryDescending,
-  splitCursorPage,
-} from "@/lib/pagination"
+import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 import { together } from "@/db/together"
 import { BusinessRuleError, invoiceDisplayStatus, parseMinorAmount, validateInvoiceTotal } from "./rules"
 import { createdRecentlyBy, same, submissionInfo, type SubmissionInput } from "./submission-retry"
@@ -536,41 +528,6 @@ async function _unpaidInvoicesByCompany(companyIds: string[]) {
   return result
 }
 
-async function _listInvoicesCursor(companyId: string | undefined, cursorRaw: string | null | undefined, pageSize = 50) {
-  const me = await requirePermission("bd:view")
-  const db = getUserDb()
-  const cur = decodeCursor(cursorRaw ?? null)
-  // orderBy desc invoiceDate, desc id; keyset: (invoiceDate,id) < (k,id)
-  const keyset = cur
-    ? or(lt(s.bdInvoices.invoiceDate, cur.k), and(eq(s.bdInvoices.invoiceDate, cur.k), lt(s.bdInvoices.id, cur.id)))
-    : undefined
-  const size = clampPageSize(pageSize, 50, 100)
-  const rows = await db
-    .select({ invoice: invoiceCols, company: companyCols, work: workOrderCols })
-    .from(s.bdInvoices)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
-    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
-    .where(
-      and(
-        notArchived(s.bdInvoices.archivedAt),
-        notArchived(s.bdCompanies.archivedAt),
-        notArchived(s.bdWorkOrders.archivedAt),
-        companyId ? eq(s.bdInvoices.companyId, companyId) : undefined,
-        me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
-        keyset,
-      ),
-    )
-    .orderBy(desc(s.bdInvoices.invoiceDate), desc(s.bdInvoices.id))
-    .limit(size + 1)
-  return splitCursorPage(
-    rows,
-    size,
-    (r) => r.invoice.invoiceDate,
-    (r) => r.invoice.id,
-  )
-}
-
-export const listInvoicesCursor = bdRead("listInvoicesCursor", _listInvoicesCursor)
 export const createInvoice = bd(_createInvoice)
 export const updateInvoice = bd(_updateInvoice)
 export const listInvoices = bdRead("listInvoices", _listInvoices)

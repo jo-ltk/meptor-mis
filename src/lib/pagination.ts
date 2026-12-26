@@ -7,8 +7,6 @@
 
 import { sql, type SQL } from "drizzle-orm"
 
-export type SortDirection = "asc" | "desc"
-
 export type CursorPage<T> = {
   rows: T[]
   /** Opaque cursor for the next page, or null when no more rows. */
