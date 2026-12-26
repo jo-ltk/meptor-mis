@@ -112,3 +112,20 @@ precise the stage figures are, plus a **data freshness** badge with the latest i
 pages put session/database access inside `<Suspense>`; the sidebar shell renders outside Suspense and only
 role-dependent parts stream in (avoids hydration mismatches on mobile); `middleware` is now `proxy.ts`;
 `instrumentation.ts` runs migrations/defaults at server start for PGlite.
+
+## 6. Two people changing the same record
+
+| Record | What happens |
+| --- | --- |
+| Candidate, employer and HR lead, company, enquiry, work order, invoice, income record, vacancy, CV share | The form sends the version it was opened with. When the record has changed since, the save is refused with a clear message and nothing is overwritten. |
+| Payments, putting money on an invoice, status steps, archive and restore | The rows are locked and checked again before they are changed. |
+| Settings, branding, modules, goals, consultant budgets, ad spend, dashboard layout | The last save wins. |
+
+A form that a page opens in a popup takes its values from that page, so it waits until the page shows the last save (`usePageDrawn` in
+`src/lib/page-drawn.ts`). Without that, a quick second edit started from the old values.
+
+## 7. Exports
+
+Files are written while they are being sent (`src/lib/xlsx-stream.ts`): long lists are read in steps, so the size of a list does not decide
+how much memory it takes, and other people are not kept waiting. A download link is not a page change: `src/lib/download.ts` shows its
+progress and its errors.
