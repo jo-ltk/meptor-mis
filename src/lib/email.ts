@@ -153,7 +153,22 @@ export function emailHealth(env: Env = process.env): { status: EmailHealth; prob
 }
 
 const RETRY_DELAYS_MS = [250, 750]
+/** The Resend SDK sends without a time limit, and people wait for these mails: one try, and all tries together. */
+const ATTEMPT_LIMIT_MS = 5_000
+const TOTAL_LIMIT_MS = 10_000
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function withinLimit<T>(send: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new EmailDeliveryError(null, "timeout", true)), ms)
+  })
+  try {
+    return await Promise.race([send, limit])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export async function sendEmail({
   to,
@@ -189,12 +204,20 @@ export async function sendEmail({
   // acknowledgement cannot deliver the same mail twice.
   const key = idempotencyKey ?? `mis/${crypto.randomUUID()}`
   let lastError: EmailDeliveryError | null = null
+  const deadline = Date.now() + TOTAL_LIMIT_MS
   for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
-    if (attempt > 0) await sleep(retryDelaysMs[attempt - 1])
+    if (attempt > 0) {
+      const delay = retryDelaysMs[attempt - 1]
+      if (Date.now() + delay >= deadline) break
+      await sleep(delay)
+    }
     try {
-      const { data, error } = await resend.emails.send(
-        { from: sender, to: [to], subject, html, text, ...(replyTo ? { replyTo } : {}) },
-        { idempotencyKey: key },
+      const { data, error } = await withinLimit(
+        resend.emails.send(
+          { from: sender, to: [to], subject, html, text, ...(replyTo ? { replyTo } : {}) },
+          { idempotencyKey: key },
+        ),
+        Math.max(1, Math.min(ATTEMPT_LIMIT_MS, deadline - Date.now())),
       )
       if (!error && data?.id) {
         recordOutcome(true, "ok")
@@ -205,10 +228,10 @@ export async function sendEmail({
       // 429/5xx (and a response with no status) may succeed on retry; 4xx validation/auth will not.
       const transient = statusCode === null || statusCode === 429 || statusCode >= 500
       lastError = new EmailDeliveryError(statusCode, providerName, transient)
-    } catch {
-      // Network/DNS/TLS failure reaching Resend: transient by nature. Never log the raw error —
+    } catch (e) {
+      // No answer in time, or a network/DNS/TLS failure reaching Resend: transient by nature. Never log the raw error —
       // it can embed request details; the class of failure is enough with the attempt count.
-      lastError = new EmailDeliveryError(null, "network_error", true)
+      lastError = e instanceof EmailDeliveryError ? e : new EmailDeliveryError(null, "network_error", true)
     }
     if (!lastError.transient) break
   }

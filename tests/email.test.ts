@@ -123,6 +123,22 @@ describe("Resend email helper", () => {
     expect(keys[0]).toBeTruthy()
   })
 
+  it("gives up within about 10 seconds when the provider never answers", async () => {
+    vi.useFakeTimers()
+    try {
+      providerSend.mockReturnValue(new Promise(() => {}))
+      const started = Date.now()
+      const sent = sendEmail({ to: "user@example.com", subject: "x", html: "x", text: "x" }).catch((e: unknown) => ({ e, after: Date.now() - started }))
+      await vi.advanceTimersByTimeAsync(20_000)
+      const r = (await sent) as { e: unknown; after: number }
+      expect(r.e).toMatchObject({ providerName: "timeout", transient: true })
+      expect(r.after).toBeLessThanOrEqual(10_000)
+      expect(providerSend).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("does not retry a 403 (unverified domain) and health then reports misconfigured", async () => {
     process.env.DEMO_REQUEST_TO_EMAIL = "inbox@example.com"
     providerSend.mockResolvedValue({ data: null, error: { statusCode: 403, name: "validation_error", message: "domain not verified" } })
