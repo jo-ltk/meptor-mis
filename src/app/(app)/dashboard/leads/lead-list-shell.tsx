@@ -271,6 +271,10 @@ export function LeadListShell<R extends LeadRow, S>({
   )
 }
 
+/** Twenty rows showed forty small arrows. With a mouse they come on the row in hand; on a touch screen they stay. */
+const QUIET =
+  "pointer-fine:[&_svg]:opacity-0 group-hover/row:[&_svg]:opacity-60 focus-visible:[&_svg]:opacity-60 data-open:[&_svg]:opacity-60"
+
 /** Phone number to call, or else the e-mail address to write to. */
 export function ReachLink({ row, className }: { row: { phone: string | null; email?: string | null }; className?: string }) {
   const [href, text, Icon] = row.phone
@@ -348,6 +352,7 @@ function AssigneeCell<R extends LeadRow, S extends { team: string[] }>({ list, r
       className={cn(
         ABOVE,
         THUMB,
+        QUIET,
         "h-9 w-auto max-w-full gap-1 rounded-full border-transparent bg-transparent px-2.5 text-sm shadow-none hover:bg-accent sm:h-8 @max-4xl:max-w-44 @4xl:-ms-2.5",
         !shown && "text-muted-foreground",
       )}
@@ -410,7 +415,7 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
     <li
       className={cn(
         grid,
-        "relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-4 py-4 text-sm transition-colors hover:bg-accent/40 sm:px-5 @4xl:py-3",
+        "group/row relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-4 py-4 text-sm transition-colors hover:bg-accent/40 sm:px-5 @4xl:py-3",
       )}
     >
       <div className="flex min-w-0 items-center gap-3 @max-4xl:pe-1">
@@ -442,6 +447,7 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
             className={cn(
               ABOVE,
               THUMB,
+              QUIET,
               "h-9 w-auto max-w-full gap-1 rounded-full border-transparent px-2.5 text-xs font-medium shadow-none sm:h-7 sm:text-xs",
               stagePill(row.stage, row.stageCategory),
             )}
