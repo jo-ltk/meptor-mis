@@ -139,6 +139,7 @@ export function FacetFilter({ title, options, selected, onChange, className }: F
     <Facet
       {...{ title, options, selected, onChange }}
       trigger={{
+        "aria-haspopup": "dialog",
         className: cn(buttonVariants({ variant: "outline" }), "max-w-full font-normal", className),
         children: (
           <>
