@@ -33,6 +33,7 @@ import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 import {
+  allocatePayment,
   archiveBdRecord,
   bdArchiveSchemaReady,
   deleteArchivedBdRecord,
@@ -321,6 +322,48 @@ describe("BD archive", () => {
     await expect(restoreBdRecord({ kind: "payment", id: reversal.id })).rejects.toThrow(/payment reversal/)
     const result = await restoreBdRecord({ kind: "payment", id: chain.payment.id })
     expect(result.restored.payments).toBe(2)
+  })
+
+  it("a restore is refused when the money was invoiced or used again in the meantime", async () => {
+    const chain = await makeChain("RestoreMoneyCo")
+    actAs("admin")
+    const archive = (kind: "invoice" | "payment", id: string) => archiveBdRecord({ kind, id, reason: "wrong record" })
+    const isArchived = async () => (await invoiceDetail(chain.invoice.id))!.archive.archivedAt !== null
+    await archive("invoice", chain.invoice.id)
+    const second = await createInvoice({ workOrderId: chain.order.id, invoiceNumber: "INV-RestoreMoneyCo-2", invoiceDate: "2026-12-07", amount: "10000" })
+    await expect(restoreBdRecord({ kind: "invoice", id: chain.invoice.id })).rejects.toThrow(/more than the agreed/)
+    expect(await isArchived()).toBe(true)
+
+    // The freed payment goes to other work of the same company: the first invoice cannot take it back.
+    await archive("invoice", second.id)
+    const other = await createEnquiry({ companyId: chain.company.id, enquiryDate: "2026-12-01", description: "More work" })
+    const quote = await createQuotation({
+      enquiryId: other.id,
+      quoteDate: "2026-12-02",
+      currency: "INR",
+      items: [{ description: "QA service", quantity: "1", unitPrice: "10000" }],
+    })
+    await decideQuotation({ quotationId: quote.id, status: "Sent" })
+    const { order } = await decideQuotation({ quotationId: quote.id, status: "Accepted" })
+    await updateWorkStatus({ workOrderId: order!.id, status: "In Progress" })
+    const elsewhere = await createInvoice({ workOrderId: order!.id, invoiceNumber: "INV-RestoreMoneyCo-3", invoiceDate: "2026-12-07", amount: "10000" })
+    await allocatePayment({ paymentId: chain.payment.id, allocations: [{ invoiceId: elsewhere.id, amount: "10000" }] })
+    await expect(restoreBdRecord({ kind: "invoice", id: chain.invoice.id })).rejects.toThrow(/already used on another invoice/)
+    expect(await isArchived()).toBe(true)
+
+    // An archived payment whose invoice was paid by another one.
+    await archive("payment", chain.payment.id)
+    await recordPayment({
+      companyId: chain.company.id,
+      paymentDate: "2026-12-08",
+      amount: "10000",
+      currency: "INR",
+      idempotencyKey: "pay-RestoreMoneyCo-2",
+      allocations: [{ invoiceId: elsewhere.id, amount: "10000" }],
+    })
+    await expect(restoreBdRecord({ kind: "payment", id: chain.payment.id })).rejects.toThrow(/paid more than its total/)
+    // With nothing in the way it comes back.
+    await expect(restoreBdRecord({ kind: "invoice", id: chain.invoice.id })).resolves.toMatchObject({ kind: "invoice" })
   })
 
   it("permanent delete: admin only, archived only, whole archived chain goes, audit snapshot stays", async () => {

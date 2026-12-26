@@ -2,6 +2,7 @@
 import { formatDate } from "@/lib/dates"
 import "server-only"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type AnyColumn } from "drizzle-orm"
+import type { Tx } from "@/db"
 import { getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
@@ -184,6 +185,88 @@ export type BdRestoreResult = BdArchiveResult & {
 }
 
 /**
+ * Archived invoices and payments do not count, so their money may have been invoiced or used again since. Refuses a restore that would
+ * leave work invoiced above its agreed amount, an invoice paid above its total, or a payment used for more than it is.
+ */
+async function assertRestoredMoneyFits(tx: Tx, restoredIds: string[]) {
+  if (!restoredIds.length) return
+  const restoredOrders = await tx
+    .select({ id: s.bdInvoices.workOrderId })
+    .from(s.bdInvoices)
+    .where(or(inArray(s.bdInvoices.id, restoredIds), inArray(s.bdInvoices.workOrderId, restoredIds)))
+  const orderIds = [...new Set(restoredOrders.map((r) => r.id))]
+  if (orderIds.length) {
+    const orders = await tx
+      .select({
+        id: s.bdWorkOrders.id,
+        number: s.bdWorkOrders.orderNumber,
+        agreedMinor: s.bdWorkOrders.agreedAmountMinor,
+        currency: s.bdWorkOrders.currency,
+      })
+      .from(s.bdWorkOrders)
+      .where(inArray(s.bdWorkOrders.id, orderIds))
+      .orderBy(asc(s.bdWorkOrders.id))
+      .for("update")
+    const totals = await tx
+      .select({ id: s.bdInvoices.workOrderId, minor: sql<number>`sum(${s.bdInvoices.amountMinor})`.mapWith(Number) })
+      .from(s.bdInvoices)
+      .where(and(inArray(s.bdInvoices.workOrderId, orderIds), isNull(s.bdInvoices.archivedAt)))
+      .groupBy(s.bdInvoices.workOrderId)
+    for (const order of orders)
+      if ((totals.find((t) => t.id === order.id)?.minor ?? 0) > order.agreedMinor)
+        throw new BusinessRuleError(
+          `Not restored: the invoices for work order ${order.number} would be more than the agreed ${formatMinorAmount(order.agreedMinor, order.currency)}. Archive or lower the other invoice first, then restore this again.`,
+        )
+  }
+
+  const links = await tx
+    .select({ paymentId: s.bdPaymentAllocations.paymentId, invoiceId: s.bdPaymentAllocations.invoiceId })
+    .from(s.bdPaymentAllocations)
+    .where(or(inArray(s.bdPaymentAllocations.paymentId, restoredIds), inArray(s.bdPaymentAllocations.invoiceId, restoredIds)))
+  if (!links.length) return
+  const paymentIds = [...new Set(links.map((l) => l.paymentId))]
+  const invoiceIds = [...new Set(links.map((l) => l.invoiceId))]
+  // Payments before invoices, the order in which a payment is put on an invoice.
+  const payments = await tx
+    .select({ id: s.bdPayments.id, amountMinor: s.bdPayments.amountMinor, currency: s.bdPayments.currency, date: s.bdPayments.paymentDate })
+    .from(s.bdPayments)
+    .where(inArray(s.bdPayments.id, paymentIds))
+    .orderBy(asc(s.bdPayments.id))
+    .for("update")
+  const invoices = await tx
+    .select({ id: s.bdInvoices.id, number: s.bdInvoices.invoiceNumber, amountMinor: s.bdInvoices.amountMinor })
+    .from(s.bdInvoices)
+    .where(inArray(s.bdInvoices.id, invoiceIds))
+    .orderBy(asc(s.bdInvoices.id))
+    .for("update")
+  const used = async (by: typeof s.bdPaymentAllocations.paymentId | typeof s.bdPaymentAllocations.invoiceId, ids: string[]) => {
+    const rows = await tx
+      .select({
+        id: by,
+        minor: sql<number>`sum(case when ${s.bdPaymentAllocations.reversesAllocationId} is null then ${s.bdPaymentAllocations.amountMinor} else -${s.bdPaymentAllocations.amountMinor} end)`.mapWith(Number),
+      })
+      .from(s.bdPaymentAllocations)
+      .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
+      .innerJoin(s.bdInvoices, eq(s.bdInvoices.id, s.bdPaymentAllocations.invoiceId))
+      .where(and(inArray(by, ids), isNull(s.bdPayments.archivedAt), isNull(s.bdInvoices.archivedAt)))
+      .groupBy(by)
+    return new Map(rows.map((r) => [r.id, r.minor]))
+  }
+  const usedOfPayment = await used(s.bdPaymentAllocations.paymentId, paymentIds)
+  for (const p of payments)
+    if ((usedOfPayment.get(p.id) ?? 0) > p.amountMinor)
+      throw new BusinessRuleError(
+        `Not restored: the payment of ${formatMinorAmount(p.amountMinor, p.currency)} from ${formatDate(p.date)} is already used on another invoice. Reverse that payment or archive the other invoice first, then restore this again.`,
+      )
+  const paidOnInvoice = await used(s.bdPaymentAllocations.invoiceId, invoiceIds)
+  for (const i of invoices)
+    if ((paidOnInvoice.get(i.id) ?? 0) > i.amountMinor)
+      throw new BusinessRuleError(
+        `Not restored: invoice ${i.number} would be paid more than its total, because another payment was put on it. Reverse or archive the other payment first, then restore this again.`,
+      )
+}
+
+/**
  * Restores an archived BD record (Admin only: records:archive, same as archiving).
  *
  * Restoring an ancestor EXPLICITLY (the company / enquiry / quotation / work order itself, or a payment
@@ -359,6 +442,8 @@ async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Pro
       counts.payments =
         (await restoreWhere(s.bdPayments, eq(s.bdPayments.id, rootId), false)) +
         (await restoreWhere(s.bdPayments, eq(s.bdPayments.reversesPaymentId, rootId), false))
+
+    await assertRestoredMoneyFits(tx, restoredIds)
 
     await audit(tx, me, `${rootKind}.restore`, `bd_${rootKind === "workOrder" ? "work_order" : rootKind}`, rootId, {
       cascade: counts,
