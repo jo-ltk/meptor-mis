@@ -62,7 +62,7 @@ export function CandidateJobs({
         </Button>
       </div>
     )
-  const { submissions, suggestions, openVacancies, employers } = query.data
+  const { submissions, suggestions, openVacancies, employers, more } = query.data
   const all = submissions.map((x) => ({ ...x, candidateName: name }))
   const over = (x: (typeof all)[number]) => candidateStep(x) === "out" || x.candidateArchived || x.employerArchived
   const details = all.find((x) => x.id === detailsId)
@@ -181,6 +181,11 @@ export function CandidateJobs({
         {results.length > SHOWN && (
           <p className="text-caption text-muted-foreground">
             {results.length - SHOWN} more. {words ? "Type more letters to narrow it down." : "Search to find a particular one."}
+          </p>
+        )}
+        {words && more && (
+          <p className="text-caption text-muted-foreground">
+            Not every job and employer is searched here. If one is missing, open it on the Employers page and share the CV there.
           </p>
         )}
       </section>

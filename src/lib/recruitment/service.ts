@@ -19,6 +19,7 @@ import { normaliseKey } from "@/lib/domain"
 import { EntryFieldError } from "@/lib/entry-validation"
 import { submissionRecordId } from "@/lib/submission-id"
 import {
+  matchTokens,
   skillsTextFromExtra,
   submissionInputSchema,
   submissionUpdateSchema,
@@ -399,7 +400,7 @@ const submissionRow = {
  */
 async function submissionsFor(db: DbOrTx, organisationId: string, where: ReturnType<typeof eq>, includeArchived = false) {
   return db
-    .select(submissionRow)
+    .select({ ...submissionRow, employerName: employerLead.name })
     .from(s.candidateSubmissions)
     .innerJoin(candidateLead, eq(candidateLead.id, s.candidateSubmissions.candidateLeadId))
     .innerJoin(employerLead, eq(employerLead.id, s.candidateSubmissions.employerLeadId))
@@ -622,7 +623,6 @@ const matchCandidate = (l: {
   skillsText: skillsTextFromExtra(l.extra),
 })
 
-/** Everything the candidate detail sheet shows: CV history, employer/vacancy choices, suitable vacancies. */
 /**
  * The candidate's own stage, milestone dates and stage history as they stand now. The share/update
  * actions return this with the panel so the open record dialog can show the new stage/date/history
@@ -664,18 +664,27 @@ async function candidateLeadSummary(db: DbOrTx, candidateLeadId: string) {
   }
 }
 
+/**
+ * Everything the candidate detail sheet shows: CV history, employer/vacancy choices, suitable vacancies.
+ * The Jobs tab gets the newest 500 open vacancies and the first 500 employers by name; `more` tells it when there are others.
+ */
+export const PANEL_CHOICES = 500
+
 export async function candidateRecruitment(db: DbOrTx, organisationId: string, candidateLeadId: string) {
   const candidate = await requireLead(db, organisationId, candidateLeadId, "candidate")
   const schemaStatus = await vacanciesStatus(db)
+  // One more than PANEL_CHOICES is read, so that the panel can say when there are others.
+  const employers = await db
+    .select({ id: s.leads.id, name: s.leads.name, contactPerson: s.leads.contactPerson, location: s.leads.location })
+    .from(s.leads)
+    .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
+    .orderBy(asc(s.leads.name), asc(s.leads.id))
+    .limit(PANEL_CHOICES + 1)
   if (schemaStatus !== "ready") {
-    const employers = await db
-      .select({ id: s.leads.id, name: s.leads.name, contactPerson: s.leads.contactPerson, location: s.leads.location })
-      .from(s.leads)
-      .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
-      .orderBy(asc(s.leads.name))
     return {
       submissions: [],
-      employers,
+      employers: employers.slice(0, PANEL_CHOICES),
+      more: employers.length > PANEL_CHOICES,
       openVacancies: [],
       suggestions: [],
       schemaMissing: true,
@@ -685,32 +694,42 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
   }
   // Sequential on the one tx connection (see candidateLeadSummary).
   const submissions = await submissionsFor(db, organisationId, eq(s.candidateSubmissions.candidateLeadId, candidateLeadId), true)
-  const employers = await db
-    .select({ id: s.leads.id, name: s.leads.name, contactPerson: s.leads.contactPerson, location: s.leads.location })
-    .from(s.leads)
-    .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
-    .orderBy(asc(s.leads.name))
-  const vacancies = await listVacancies(db, organisationId)
-  const employerName = new Map(employers.map((e) => [e.id, e.name]))
+  const vacancies = await db
+    .select({
+      id: s.vacancies.id,
+      title: s.vacancies.title,
+      employerLeadId: s.vacancies.employerLeadId,
+      employerName: s.leads.name,
+      location: s.vacancies.location,
+      positions: s.vacancies.positions,
+      status: s.vacancies.status,
+      requirements: s.vacancies.requirements,
+    })
+    .from(s.vacancies)
+    .innerJoin(s.leads, eq(s.leads.id, s.vacancies.employerLeadId))
+    // An archived employer's vacancy is never open (effectiveStatus).
+    .where(and(eq(s.vacancies.organisationId, organisationId), eq(s.vacancies.status, "open"), isNull(s.leads.archivedAt)))
+    .orderBy(desc(s.vacancies.openedDate), asc(s.vacancies.title), asc(s.vacancies.id))
+    .limit(PANEL_CHOICES + 1)
+  const openVacancies = vacancies.slice(0, PANEL_CHOICES)
   const alreadySubmitted = new Set(submissions.map((x) => x.vacancyId).filter((x): x is string => Boolean(x)))
   return {
     submissions: submissions.map((x) => ({
       ...x,
-      employerName: employerName.get(x.employerLeadId) ?? "Employer",
+      employerName: x.employerArchived ? "Employer" : x.employerName,
       updatedAt: x.updatedAt.toISOString(),
     })),
-    employers,
-    openVacancies: vacancies
-      .filter((v) => v.status === "open")
-      .map((v) => ({
-        id: v.id,
-        title: v.title,
-        employerLeadId: v.employerLeadId,
-        employerName: v.employerName,
-        location: v.location,
-        positions: v.positions,
-      })),
-    suggestions: suggestedVacancies(matchCandidate(candidate), vacancies, alreadySubmitted).map((x) => ({
+    employers: employers.slice(0, PANEL_CHOICES),
+    more: employers.length > PANEL_CHOICES || vacancies.length > PANEL_CHOICES,
+    openVacancies: openVacancies.map((v) => ({
+      id: v.id,
+      title: v.title,
+      employerLeadId: v.employerLeadId,
+      employerName: v.employerName,
+      location: v.location,
+      positions: v.positions,
+    })),
+    suggestions: suggestedVacancies(matchCandidate(candidate), openVacancies, alreadySubmitted).map((x) => ({
       vacancyId: x.vacancy.id,
       title: x.vacancy.title,
       employerLeadId: x.vacancy.employerLeadId,
@@ -759,6 +778,14 @@ export async function employerRecruitment(db: DbOrTx, organisationId: string, em
 }
 
 const CHOICES = 20
+/** Best matches are picked from at most 500 candidates: those whose position has a word of the job title first, then the newest. */
+export const MATCHED_CANDIDATES = 500
+/** The extra columns skillsTextFromExtra reads, without the rest of an imported row. */
+const skillColumns = sql`(
+  SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+  FROM jsonb_each(CASE WHEN jsonb_typeof(${s.leads.extra}) = 'object' THEN ${s.leads.extra} ELSE '{}'::jsonb END) e
+  WHERE e.key ~* 'skill|qualif|experience|expertise|certificat|trade'
+)`.mapWith(s.leads.extra)
 
 /**
  * Candidates who can be connected to an employer. Without a search: the best matches for the vacancy, or the newest candidates
@@ -799,6 +826,15 @@ export async function candidateChoices(
   const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`
   const digits = q.replace(/\D/g, "").slice(-10)
   const suggest = !q && !!vacancy
+  const titleWords = suggest ? [...matchTokens(vacancy.title)] : []
+  const roleFirst = titleWords.length
+    ? [
+        sql`CASE WHEN ${sql.join(
+          titleWords.map((w) => sql`position(${w} IN lower(${s.leads.jobRole})) > 0`),
+          sql` OR `,
+        )} THEN 0 ELSE 1 END`,
+      ]
+    : []
   const query = db
     .select({
       id: s.leads.id,
@@ -807,7 +843,7 @@ export async function candidateChoices(
       location: s.leads.location,
       stage: s.stageDefinitions.label,
       stageCategory: s.stageDefinitions.category,
-      extra: s.leads.extra,
+      extra: skillColumns,
     })
     .from(s.leads)
     .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
@@ -825,8 +861,9 @@ export async function candidateChoices(
           : inArray(s.stageDefinitions.category, ["open", "on_hold"]),
       ),
     )
-    .orderBy(desc(s.leads.enquiryDate), desc(s.leads.id))
-  const rows = suggest ? await query : await query.limit(CHOICES)
+    .orderBy(...roleFirst, desc(s.leads.enquiryDate), desc(s.leads.id))
+    .limit(suggest ? MATCHED_CANDIDATES : CHOICES)
+  const rows = await query
   const byId = new Map(rows.map((r) => [r.id, r]))
   const choice = (r: (typeof rows)[number], reasons: string[]) => ({
     id: r.id,
