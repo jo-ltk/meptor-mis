@@ -69,3 +69,14 @@ describe("BD money summary for MIS", () => {
     ])
   })
 })
+
+describe("enquiries counted by the database", () => {
+  it("give the same figures as one row per enquiry", () => {
+    const f = { from: "2026-01-01", to: "2026-12-31", source: "all", stage: "all" }
+    const lead = (stageLabel: string, stageCategory: string, platform = "google"): AnalyticsLead => ({ leadType: "candidate", platform, sourceName: null, stageLabel, stageCategory, enquiryDate: "2026-05-01" })
+    const each = [lead("Joined", "won"), lead("Joined", "won"), lead("New", "open"), lead("Lost", "lost", "meta")]
+    const counted = [{ ...lead("Joined", "won"), n: 2 }, { ...lead("New", "open"), n: 1 }, lead("Lost", "lost", "meta")]
+    expect(summariseAnalytics(counted, f)).toEqual(summariseAnalytics(each, f))
+    expect(summariseAnalytics(counted, f)).toMatchObject({ total: 4, won: 2, lost: 1, open: 1, conversionPct: 50 })
+  })
+})

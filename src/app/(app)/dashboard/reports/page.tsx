@@ -9,7 +9,7 @@ import { Disclosure } from "@/components/sdk/disclosure"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, between, count, eq, isNull, sql } from "drizzle-orm"
 import * as s from "@/db/schema"
 import { BdMISBlock } from "@/components/business-development/mis-block"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -46,13 +46,21 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     clientProfile() === "recruitment" || !can(user.role, "bd:view")
       ? Promise.resolve(false)
       : isModuleEnabledFor(user, "business-development")
-  const { settings, analyticsLeads, stageLabels } = await organisationPageData("reports", user, [], async (tx) => {
+  const fromParam = first(sp.from),
+    toParam = first(sp.to)
+  const { settings, today, from, to, analyticsLeads, stageLabels } = await organisationPageData("reports", user, [fromParam ?? "", toParam ?? ""], async (tx) => {
     // settings.dataMode replaces the separate getDataMode query on the same row; stages are independent.
     const [settings, stages] = await inTurn(
       () => getSettings(tx),
       () => tx.select({ label: s.stageDefinitions.label }).from(s.stageDefinitions).where(eq(s.stageDefinitions.isActive, true)),
     )
     const demo = settings.dataMode === "demo"
+    const today = todayFn(settings.timeZone)
+    // Business performance analytics filters: date range + lead source + current stage.
+    let from = isISODate(fromParam) ? fromParam : `${today.slice(0, 7)}-01`
+    let to = isISODate(toParam) ? toParam : today
+    if (from > to) [from, to] = [to, from]
+    // Counted by the database: every enquiry of the organisation used to be sent here to be counted.
     const analyticsLeads = await tx
       .select({
         leadType: s.leads.leadType,
@@ -60,23 +68,18 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         sourceName: s.leadSources.name,
         stageLabel: s.stageDefinitions.label,
         stageCategory: s.stageDefinitions.category,
-        enquiryDate: s.leads.enquiryDate,
+        enquiryDate: sql<string>`min(${s.leads.enquiryDate})::text`,
+        n: count(),
       })
       .from(s.leads)
       .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
       .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
-      .where(and(eq(s.leads.isDemo, demo), isNull(s.leads.archivedAt)))
-    return { settings, analyticsLeads, stageLabels: [...new Set(stages.map((x) => x.label))].sort() }
+      .where(and(eq(s.leads.isDemo, demo), isNull(s.leads.archivedAt), between(s.leads.enquiryDate, from, to)))
+      .groupBy(s.leads.leadType, s.leads.platform, s.leadSources.name, s.stageDefinitions.label, s.stageDefinitions.category)
+    return { settings, today, from, to, analyticsLeads, stageLabels: [...new Set(stages.map((x) => x.label))].sort() }
   })
-  const today = todayFn(settings.timeZone)
   const w = resolveWeek(undefined, today, settings.weekStartDay)
   const m = resolveMonth(undefined, today)
-  // Business performance analytics filters: date range + lead source + current stage.
-  const fromParam = first(sp.from),
-    toParam = first(sp.to)
-  let from = isISODate(fromParam) ? fromParam : `${today.slice(0, 7)}-01`
-  let to = isISODate(toParam) ? toParam : today
-  if (from > to) [from, to] = [to, from]
   const source = (PLATFORMS as readonly string[]).includes(first(sp.source) ?? "") ? first(sp.source)! : "all"
   const stage = stageLabels.includes(first(sp.stage) ?? "") ? first(sp.stage)! : "all"
   const analytics = summariseAnalytics(analyticsLeads, { from, to, source, stage })
