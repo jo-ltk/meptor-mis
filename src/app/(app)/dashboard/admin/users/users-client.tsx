@@ -39,6 +39,7 @@ import { useReportTeamCounts } from "./team-counts"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { SelectField, SubmitButton, TextField, ValidatedForm, useFormValue, validators } from "@/components/form/form-kit"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
+import { answerOf } from "@/lib/use-action"
 
 function randomPassword() {
   const a = new Uint8Array(12)
@@ -459,8 +460,8 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     opts: { viaRoute?: boolean; onSuccess?: () => void } = {},
   ) {
     setBusy(true)
-    const r = await p
-    setBusy(false)
+    // A lost answer or a failed action must not leave the dialog locked. Above the 20 s limit of call().
+    const r = await answerOf(() => p, 25_000).finally(() => setBusy(false))
     if (!r.ok) return toast.error(r.error)
     toast.success(success)
     opts.onSuccess?.()
