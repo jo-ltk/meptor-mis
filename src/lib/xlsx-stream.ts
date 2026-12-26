@@ -22,9 +22,7 @@ const CUT_MARK = "… (cut)"
 const STYLE = { header: 1, title: 2, note: 3, firstNumFmt: 4 }
 
 // Characters no XML file may contain, and the three that need an escape.
-// eslint-disable-next-line no-control-regex
 const ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g
-// eslint-disable-next-line no-control-regex
 const SPECIAL = /[&<>\u0000-\u001F\uFFFE\uFFFF]/
 function xml(text: string): string {
   if (!SPECIAL.test(text)) return text

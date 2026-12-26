@@ -141,12 +141,12 @@ class SupabaseStorage implements Storage {
     what: string,
     path: string,
     { ms, again = true, missing, ...init }: RequestInit & { ms: number; again?: boolean; missing?: () => T },
-    use: (res: Response) => Promise<T>,
+    answer: (res: Response) => Promise<T>,
   ): Promise<T> {
     let why: string | number
     try {
       const res = await fetch(`${this.url}/storage/v1/object/${path}`, { ...init, signal: AbortSignal.timeout(ms) })
-      if (res.ok) return await use(res)
+      if (res.ok) return await answer(res)
       why = res.status
     } catch (e) {
       why = e instanceof Error ? e.name : "UnknownError"
@@ -154,7 +154,7 @@ class SupabaseStorage implements Storage {
     // The service answers 400 or 404 for a file that is not there.
     if (missing && (why === 404 || why === 400)) return missing()
     console.error(`[storage] ${what} failed`, why)
-    if (again && why !== "TimeoutError" && (typeof why === "string" || why >= 500)) return this.call(what, path, { ...init, ms, missing, again: false }, use)
+    if (again && why !== "TimeoutError" && (typeof why === "string" || why >= 500)) return this.call(what, path, { ...init, ms, missing, again: false }, answer)
     throw new StorageUnavailableError()
   }
 
