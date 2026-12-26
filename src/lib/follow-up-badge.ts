@@ -2,7 +2,7 @@ import "server-only"
 import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
-import { bdWaiting, pendingFollowUpCount } from "@/lib/business-development/service"
+import { bdWaiting } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { today } from "@/lib/dates"
 import { followableCategories, LEAD_TYPES } from "@/lib/domain"
@@ -60,9 +60,10 @@ async function readNavBadges(user: CurrentUser): Promise<NavBadges> {
       }
       const withBd =
         can(user.role, "bd:view") && clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
-      const tasks = withBd ? await pendingFollowUpCount(day) : 0
+      const bd = withBd ? await bdWaiting(day) : null
+      const tasks = bd ? bd.tasksDue + bd.tasksOverdue : 0
       const { invoicesDue, invoicesOverdue } =
-        withBd && can(user.role, "bd:finance") && (await isPartEnabledFor(user, "bd-invoices")) ? await bdWaiting() : { invoicesDue: 0, invoicesOverdue: 0 }
+        bd && (await isPartEnabledFor(user, "bd-invoices")) ? bd : { invoicesDue: 0, invoicesOverdue: 0 }
       const calls = leads + tasks
       return {
         "/dashboard/follow-ups": {
@@ -76,9 +77,4 @@ async function readNavBadges(user: CurrentUser): Promise<NavBadges> {
   } catch {
     return {}
   }
-}
-
-/** Only the Follow-ups number of `navBadges`. */
-export async function followUpBadgeCount(user: CurrentUser): Promise<number> {
-  return (await navBadges(user))["/dashboard/follow-ups"]?.count ?? 0
 }

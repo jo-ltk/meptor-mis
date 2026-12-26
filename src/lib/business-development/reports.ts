@@ -601,22 +601,24 @@ async function _bdOutstanding(dates: (string | null)[]): Promise<BdOwed[]> {
   return points.map((_, i) => rows.map((x) => ({ currency: String(x.currency), minor: Number(x[`o${i}`]) })))
 }
 
-/** Business Development work waiting today: calls due and overdue (an employee's own only), and overdue invoices for finance roles. */
 /** Money on an invoice: allocations minus reversed allocations. */
 const allocatedToInvoice = () =>
   sql`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = "bd_invoices"."id"${notArchivedSql("p")}), 0)`
 
-async function _bdWaiting() {
+/**
+ * Business Development work waiting today: calls due and overdue (an employee's own only), and overdue invoices for finance roles.
+ * `callsDay`: the organisation's own day, for the menu badge.
+ */
+async function _bdWaiting(callsDay = isoToday()) {
   const me = await requirePermission("bd:view")
   const db = getUserDb(),
     todayDate = isoToday()
   const mine = me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined
-  // Due + overdue in one statement with FILTER counts (was two count queries on the single socket;
-  // this feed loads with the notification bell, so it taxes every page, not just BD ones).
-  const [taskCounts] = await db
+  // One statement: it runs with the menu badges and the notification bell, so on every page.
+  const calls = db
     .select({
-      due: sql<number>`count(*) filter (where ${s.bdFollowUpTasks.scheduledDate} = ${todayDate})::int`,
-      overdue: sql<number>`count(*) filter (where ${s.bdFollowUpTasks.scheduledDate} < ${todayDate})::int`,
+      tasksDue: sql<number>`count(*) filter (where ${s.bdFollowUpTasks.scheduledDate} = ${callsDay})::int`.as("tasks_due"),
+      tasksOverdue: sql<number>`count(*) filter (where ${s.bdFollowUpTasks.scheduledDate} < ${callsDay})::int`.as("tasks_overdue"),
     })
     .from(s.bdFollowUpTasks)
     .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
@@ -625,17 +627,18 @@ async function _bdWaiting() {
         notArchived(s.bdEnquiries.archivedAt),
         liveCompany(s.bdEnquiries.companyId),
         eq(s.bdFollowUpTasks.status, "Pending"),
-        lte(s.bdFollowUpTasks.scheduledDate, todayDate),
+        lte(s.bdFollowUpTasks.scheduledDate, callsDay),
         mine,
       ),
     )
-  const tasks = { tasksDue: Number(taskCounts?.due ?? 0), tasksOverdue: Number(taskCounts?.overdue ?? 0) }
-  if (!can(me.role, "bd:finance")) return { ...tasks, invoicesOverdue: 0, invoicesDue: 0 }
+    .as("calls")
+  if (!can(me.role, "bd:finance")) return { ...(await db.select().from(calls))[0], invoicesOverdue: 0, invoicesDue: 0 }
   // Overdue = past its due date with something still unpaid (allocations minus reversed allocations).
-  const [late] = await db
+  // `invoicesDue`: to collect now, that is late, due today, or without a date to wait for.
+  const late = db
     .select({
-      overdue: sql<number>`count(*) filter (where ${s.bdInvoices.dueDate} < ${todayDate})::int`,
-      due: sql<number>`count(*)::int`,
+      invoicesOverdue: sql<number>`count(*) filter (where ${s.bdInvoices.dueDate} < ${todayDate})::int`.as("invoices_overdue"),
+      invoicesDue: sql<number>`count(*)::int`.as("invoices_due"),
     })
     .from(s.bdInvoices)
     .where(
@@ -645,8 +648,12 @@ async function _bdWaiting() {
         sql`${s.bdInvoices.amountMinor} > ${allocatedToInvoice()}`,
       ),
     )
-  // `invoicesDue`: to collect now, that is late, due today, or without a date to wait for.
-  return { ...tasks, invoicesOverdue: Number(late?.overdue ?? 0), invoicesDue: Number(late?.due ?? 0) }
+    .as("late")
+  const [row] = await db
+    .select({ tasksDue: calls.tasksDue, tasksOverdue: calls.tasksOverdue, invoicesOverdue: late.invoicesOverdue, invoicesDue: late.invoicesDue })
+    .from(calls)
+    .crossJoin(late)
+  return row
 }
 
 /**
@@ -656,8 +663,8 @@ async function _bdWaiting() {
 async function _bdOpenWork() {
   const me = await requirePermission("bd:view")
   const db = getUserDb()
-  const [enquiries] = await db
-    .select({ n: count() })
+  const toQuote = db
+    .select({ enquiries: count().as("enquiries") })
     .from(s.bdEnquiries)
     .where(
       and(
@@ -668,9 +675,10 @@ async function _bdOpenWork() {
         me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
       ),
     )
-  if (!can(me.role, "bd:finance")) return { enquiries: enquiries.n, invoices: 0 }
-  const [unpaid] = await db
-    .select({ n: count() })
+    .as("to_quote")
+  if (!can(me.role, "bd:finance")) return { ...(await db.select().from(toQuote))[0], invoices: 0 }
+  const unpaid = db
+    .select({ invoices: count().as("invoices") })
     .from(s.bdInvoices)
     .where(
       and(
@@ -679,8 +687,21 @@ async function _bdOpenWork() {
         sql`${s.bdInvoices.amountMinor} > ${allocatedToInvoice()}`,
       ),
     )
-  return { enquiries: enquiries.n, invoices: unpaid.n }
+    .as("unpaid")
+  const [row] = await db.select({ enquiries: toQuote.enquiries, invoices: unpaid.invoices }).from(toQuote).crossJoin(unpaid)
+  return row
 }
+
+/**
+ * What the first screen of the Dashboard, Weekly and Monthly MIS asks of Business Development, in one transaction. Each part used to open
+ * its own, and they queue for the same single connection. `received` and `owed` have one entry per range and date asked for.
+ */
+async function _bdOverview(ranges: Range[], dates: (string | null)[]) {
+  const received = await _bdPaymentsReceived(ranges)
+  const owed = await _bdOutstanding(dates)
+  return { received, owed, waiting: await _bdWaiting(), open: await _bdOpenWork() }
+}
+export type BdOverview = Awaited<ReturnType<typeof _bdOverview>>
 
 /**
  * The Business Development part of the notification bell: quotation decisions and payments from the last `days` days,
@@ -762,4 +783,11 @@ export const bdOutstanding = bdRead("bdOutstanding", _bdOutstanding)
 export const bdPaymentsReceived = bdRead("bdPaymentsReceived", _bdPaymentsReceived)
 export const bdWaiting = bdRead("bdWaiting", _bdWaiting)
 export const bdOpenWork = bdRead("bdOpenWork", _bdOpenWork)
+const readOverview = bdRead("bdOverview", _bdOverview)
+/** null: could not be read. The page then says so instead of showing part of the money as all of it. */
+export const bdOverview = (ranges: Range[], dates: (string | null)[]): Promise<BdOverview | null> =>
+  readOverview(ranges, dates).catch((e: unknown) => {
+    console.error("[dashboard] business development:", e instanceof Error ? e.message : e)
+    return null
+  })
 export const notificationFeed = bd(_notificationFeed)

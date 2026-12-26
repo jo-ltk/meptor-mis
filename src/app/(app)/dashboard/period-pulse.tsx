@@ -1,7 +1,7 @@
 import { dataAge } from "@/components/data-freshness"
 import { Pulse } from "@/components/dashboard/pulse"
 import { LEAD_PATH } from "@/lib/assistant/links"
-import { bdOpenWork, bdOutstanding, bdWaiting } from "@/lib/business-development/service"
+import { bdOverview, type BdOverview } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { goalOf, nextActions } from "@/lib/dashboard/pulse"
 import { formatDate, formatRangeShort, type Range } from "@/lib/dates"
@@ -14,26 +14,24 @@ import { can } from "@/lib/permissions"
 import { moneyByCurrency, unpaidByCurrency, type BdIncome, type PlatformSummary } from "@/lib/reporting/reports"
 
 type Ctx = Awaited<ReturnType<typeof reportContext>>
+/** undefined: Business Development is off or not this user's. null: it could not be read. */
+type Overview = Promise<BdOverview | null | undefined>
+
+async function ownOverview({ user }: Ctx) {
+  const on = clientProfile() !== "recruitment" && can(user.role, "bd:view") && (await isModuleEnabledFor(user, "business-development"))
+  return on ? bdOverview([], [null]) : undefined
+}
 
 /** What is waiting today: the same list on the Dashboard, Weekly MIS and Monthly MIS, whatever period they show. */
-async function waiting(ctx: Ctx, unmapped: number | null) {
+async function waiting(ctx: Ctx, unmapped: number | null, overview: Overview) {
   const { engine: m, today, user } = ctx
-  const [bdModule, callsPart] = await Promise.all([
+  const [bdModule, callsPart, all] = await Promise.all([
     isModuleEnabledFor(user, "business-development"),
     isPartEnabledFor(user, "bd-follow-ups"),
+    overview,
   ])
   const callsPage = bdModule && callsPart && can(user.role, "bd:view")
-  let missing = false
-  const bd =
-    bdModule && clientProfile() !== "recruitment" && can(user.role, "bd:view")
-      ? await bdWaiting()
-          .then(async (due) => ({ ...due, open: await bdOpenWork() }))
-          .catch((e: unknown) => {
-          console.error("[dashboard] work waiting:", e instanceof Error ? e.message : e)
-          missing = true
-          return null
-        })
-      : null
+  const bd = all && { ...all.waiting, open: all.open }
   const late = m.followUpsOverdueNow()
   const due = m.followUpsDue({ from: today, to: today })
   /** Without the Follow-ups page: the lead list that holds most of these calls. */
@@ -58,7 +56,7 @@ async function waiting(ctx: Ctx, unmapped: number | null) {
     oldData: stale && ctx.canImport ? formatDate(latest) : null,
     unmapped: can(user.role, "settings:manage") ? unmapped : null,
   })
-  return { list, missing }
+  return { list, missing: all === null }
 }
 
 /** The first screen of a report page for the period it shows. */
@@ -69,6 +67,7 @@ export function PeriodPulse({
   summary,
   noun,
   bd,
+  overview = ownOverview(ctx),
   unmapped = null,
 }: {
   ctx: Ctx
@@ -77,21 +76,15 @@ export function PeriodPulse({
   summary: PlatformSummary
   noun: React.ComponentProps<typeof Pulse>["noun"]
   bd?: Promise<BdIncome>
+  /** When the page reads more of it for itself. Its first date must be null: what is unpaid now. */
+  overview?: Overview
   /** Share of enquiries from unmapped sources, when it is high enough to act on. */
   unmapped?: number | null
 }) {
   const money = moneyByCurrency(ctx.engine, range)
   // `bd` is only passed when this user may see Business Development money.
   const unpaid = async () => {
-    const owed = bd
-      ? await bdOutstanding([null]).then(
-          ([now]) => now,
-          (e: unknown) => {
-            console.error("[dashboard] unpaid money:", e instanceof Error ? e.message : e)
-            return null
-          },
-        )
-      : undefined
+    const owed = bd ? ((await overview)?.owed[0] ?? null) : undefined
     return { rows: unpaidByCurrency(ctx.engine, ctx.today, owed), withBd: !!owed, missing: owed === null }
   }
   return (
@@ -106,7 +99,7 @@ export function PeriodPulse({
       summary={summary}
       noun={noun}
       goalHref={can(ctx.user.role, "targets:manage") ? "/dashboard/income" : undefined}
-      actions={waiting(ctx, unmapped)}
+      actions={waiting(ctx, unmapped, overview)}
     />
   )
 }

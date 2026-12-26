@@ -20,7 +20,7 @@ import { BdMISBlock } from "@/components/business-development/mis-block"
 import { PlatformHeadline } from "@/components/sdk/platform"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { organisationPageData } from "@/lib/organisation-context"
-import { bdOutstanding, bdPaymentsReceived, bdReport } from "@/lib/business-development/service"
+import { bdOverview, bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { fiscalYearLabel, formatMonth, formatRangeShort, monthRange } from "@/lib/dates"
@@ -58,17 +58,21 @@ async function Content({ searchParams }: Props) {
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads, income and consultants.
   const client = clientProfile() === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
-  const [bd, bdIncome, bdOwed, budgets] = await Promise.all([
+  const [bd, overview, budgets] = await Promise.all([
     client ? Promise.resolve(null) : bdModulePromise.then((on) => (on ? bdReport(currentMonth.from, currentMonth.to) : null)),
     client
       ? Promise.resolve(null)
-      : bdModulePromise.then((on) => (on ? bdPaymentsReceived(monthlyRanges(sel.month, ctx.settings.fyStartMonth)) : null)),
-    client ? Promise.resolve(null) : bdModulePromise.then((on) => (on ? bdOutstanding(monthlyOwedDates(sel.month)) : null)),
+      : bdModulePromise.then(async (on) => {
+          if (!on) return null
+          const all = await bdOverview(monthlyRanges(sel.month, ctx.settings.fyStartMonth), [null, ...monthlyOwedDates(sel.month)])
+          if (!all) throw new Error("Business Development money could not be read.") // never pass off part of the money as all of it
+          return all
+        }),
     client
       ? organisationPageData("consultant-budgets", ctx.user, [], () => loadConsultantBudgets())
       : Promise.resolve([] as Awaited<ReturnType<typeof loadConsultantBudgets>>),
   ])
-  const rep = monthly(ctx.engine, sel.month, bdIncome, bdOwed)
+  const rep = monthly(ctx.engine, sel.month, overview?.received, overview?.owed.slice(1))
   const summary = platformSummary(ctx.engine, rep.month, rep.previous)
   const hasBd =
     !!bd &&
@@ -113,7 +117,8 @@ async function Content({ searchParams }: Props) {
                 range={currentMonth}
                 summary={summary}
                 noun="month"
-                bd={bdIncome ? Promise.resolve(bdIncome[0]) : undefined}
+                bd={overview ? Promise.resolve(overview.received[0]) : undefined}
+                overview={overview ? Promise.resolve(overview) : undefined}
               />
               <Disclosure title="Leads by source" summary={`Google, Meta and other sources, compared with ${prevName}`}>
                 <MethodologyDialog

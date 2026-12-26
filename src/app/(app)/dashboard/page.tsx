@@ -27,7 +27,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { formatLongDate, formatRangeShort } from "@/lib/dates"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import { clientProfile } from "@/lib/client-profile"
-import { bdOutstanding, bdPaymentsReceived } from "@/lib/business-development/service"
+import { bdOverview, type BdOverview } from "@/lib/business-development/service"
 import { enabledModulesFor } from "@/lib/modules/access"
 import { onboardingStateFor } from "@/lib/onboarding/access"
 import { redirect } from "next/navigation"
@@ -114,34 +114,22 @@ async function AnalysisSection({
   ctx,
   summary,
   periodName,
-  withBd,
+  overview,
 }: {
   ctx: Awaited<ReturnType<typeof reportContext>>
   summary: ReturnType<typeof dashboardSummary>
   periodName: string
-  /** Business Development is on and this user may see it: its payments are part of the Income tab. */
-  withBd: boolean
+  /** Set when Business Development is on and this user may see it: its payments are part of the Income tab. */
+  overview?: Promise<BdOverview | null>
 }) {
   await new Promise<void>((resolve) => setImmediate(resolve))
   const charts = dashboardCharts(ctx.engine, ctx.range)
   // null: could not be read. The tab then says it shows recruitment and HR services only, instead of passing that off as all income.
-  const received = withBd
-    ? await bdPaymentsReceived([ctx.range, ...incomeTrendMonths(ctx.range)]).catch((e: unknown) => {
-        console.error("[dashboard] income charts:", e instanceof Error ? e.message : e)
-        return null
-      })
-    : undefined
+  const all = await overview
+  const received = all && all.received
   const bd =
     received && dashboardIncomeWithBd(ctx.engine, ctx.range, charts.incomeTrend, { period: received[0], months: received.slice(1) })
-  const owed = received
-    ? await bdOutstanding([ctx.range.to]).then(
-        ([x]) => x,
-        (e: unknown) => {
-          console.error("[dashboard] outstanding:", e instanceof Error ? e.message : e)
-          return null
-        },
-      )
-    : null
+  const owed = all?.owed[1]
   const unpaid = owed && { rows: unpaidByCurrency(ctx.engine, ctx.engine.refDate(ctx.range), owed), when: unpaidWhen(ctx.engine, ctx.range) }
   return <DashboardCharts d={{ ...summary, ...charts }} bd={bd} unpaid={unpaid} periodName={periodName} />
 }
@@ -179,6 +167,7 @@ async function Dashboard({ searchParams }: Props) {
   const recruitmentOn = enabled.includes("recruitment")
   const hrOn = enabled.includes("hr-services")
   const bdOn = can(ctx.user.role, "bd:view") && enabled.includes("business-development")
+  const overview = bdOn ? bdOverview([ctx.range, ...incomeTrendMonths(ctx.range)], [null, ctx.range.to]) : undefined
 
   // Money is shown per currency – never combined. The base currency leads; others go to the footer.
   const base = d.money.find((m) => m.currency === d.baseCurrency) ?? d.money[0]
@@ -205,14 +194,8 @@ async function Dashboard({ searchParams }: Props) {
         toDate={ctx.preset === "fytd" || ctx.preset === "last_12_months"}
         summary={platformSummary(ctx.engine, ctx.range)}
         noun="period"
-        bd={
-          bdOn
-            ? bdPaymentsReceived([ctx.range]).then(
-                ([paid]) => paid,
-                () => null,
-              )
-            : undefined
-        }
+        bd={overview?.then((x) => x?.received[0] ?? null)}
+        overview={overview}
       />
     ),
     enquiries: (
@@ -426,7 +409,7 @@ async function Dashboard({ searchParams }: Props) {
             </div>
           }
         >
-          <AnalysisSection ctx={ctx} summary={d} periodName={periodName} withBd={bdOn} />
+          <AnalysisSection ctx={ctx} summary={d} periodName={periodName} overview={overview} />
         </Suspense>
       </Disclosure>
     ) : null,
