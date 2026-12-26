@@ -31,6 +31,8 @@ type Holder = {
   /** Stop using this client: work on it may finish, but once it shows no progress for `graceSeconds` its socket is closed. */
   discard?: (graceSeconds?: number) => void
   ready: Promise<void>
+  /** Wall-clock time of the last answer inside a transaction. */
+  movedAt?: () => number
   /** Wall-clock time of the last statement sent, and how long an unused socket may be trusted. */
   lastUsed: number
   staleAfterMs: number
@@ -243,6 +245,7 @@ function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"):
     discard,
     ready: Promise.resolve(),
     lastUsed: wallClock(),
+    movedAt: () => progressAt,
     staleAfterMs: (options.idle_timeout + 1) * 1000,
   }
   h.db = drizzle({
@@ -305,11 +308,12 @@ export class ConnectionStalledError extends Error {
   }
 }
 
-/** The first answer of a connection takes milliseconds. Longer means a dead socket, or a queue behind work that holds the only one. */
+/** The first answer of a connection takes milliseconds. This long without one, and without other work moving on it, means a dead socket. */
 export const FIRST_ANSWER_MS = 4_000
 
 /**
- * Waits for `answer` at most `ms`. Without one, the instance gets a new client (work running on the old one may still finish) and the
+ * Waits for `answer` at most `ms`, or for as long as the page queues behind work that is getting answers on the same connection: replacing
+ * that one failed pages that only had to wait their turn. A save does not queue that long (see answerLimit). Without an answer, the instance gets a new client (work running on the old one may still finish) and the
  * caller gets a retryable error. PGlite and work inside an open transaction are never cut off.
  */
 export async function firstAnswer<T>(kind: "app" | "auth", start: () => Promise<T>, ms = FIRST_ANSWER_MS): Promise<T> {
@@ -324,14 +328,17 @@ export async function firstAnswer<T>(kind: "app" | "auth", start: () => Promise<
   if (!used?.discard) return work
   let timer: ReturnType<typeof setTimeout> | undefined
   const stalled = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
+    const giveUp = () => {
+      const quiet = wallClock() - (used.movedAt?.() ?? 0)
+      if (ms >= FIRST_ANSWER_MS && quiet < ms) return void (timer = setTimeout(giveUp, ms - quiet))
       if (g[key] === used) {
         g[key] = undefined
         used.discard?.(REPLACED_GRACE_SECONDS)
       }
       console.warn(`[db] no answer on the ${kind} connection within ${ms}ms; replaced`)
       reject(new ConnectionStalledError())
-    }, ms)
+    }
+    timer = setTimeout(giveUp, ms)
   })
   work.catch(() => {})
   try {

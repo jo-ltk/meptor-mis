@@ -319,6 +319,29 @@ describe("R6-03 a database connection that died while the server slept", () => {
       expect(getDb()).not.toBe(dead.db)
     })
   })
+  it("lets a page wait behind work that is moving, and gives up once that stops; a save does not wait", async () => {
+    vi.useFakeTimers()
+    try {
+      const start = Date.now()
+      const busy = holderOf({ movedAt: () => Math.min(Date.now(), start + 9_000) })
+      await withHolder(busy, async () => {
+        const page = expect(firstAnswer("app", never)).rejects.toBeInstanceOf(ConnectionStalledError)
+        await vi.advanceTimersByTimeAsync(12_900)
+        expect(busy.discard).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(200)
+        await page
+        expect(busy.discard).toHaveBeenCalledTimes(1)
+      })
+      const saving = holderOf({ movedAt: () => Date.now() })
+      await withHolder(saving, async () => {
+        const save = expect(firstAnswer("app", never, 2_000)).rejects.toBeInstanceOf(ConnectionStalledError)
+        await vi.advanceTimersByTimeAsync(2_000)
+        await save
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it("runs the query it watches once", async () => {
     let runs = 0
     // Like a Drizzle query: every time somebody waits for it, it runs.
