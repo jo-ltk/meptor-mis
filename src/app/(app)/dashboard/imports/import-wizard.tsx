@@ -21,6 +21,7 @@ import { isLeadType, type DataType } from "@/lib/domain"
 import { formatInt } from "@/lib/format"
 import { isInstructionsSheet, PRIMARY_FIELD, suggestMapping } from "@/lib/imports/fields"
 import { showTip } from "@/lib/next-step-tip"
+import { timeoutSignal } from "@/lib/request-timeout"
 import { SaveTimeoutError, withSaveTimeout } from "@/lib/save-timeout"
 import {
   analyzeUpload,
@@ -45,6 +46,11 @@ const inTime = <T,>(work: Promise<T>): Promise<T> =>
   withSaveTimeout(work, 60_000).catch((e) => {
     throw e instanceof SaveTimeoutError ? new Error("The server did not answer in time. Nothing was saved. Please try again.") : e
   })
+/** A large sheet takes long to add; past this the answer is lost and the server is asked what happened. */
+const SAVE_LIMIT_MS = 5 * 60_000
+/** A large file on a slow connection is still moving, so this is far above the other limits. */
+const UPLOAD_LIMIT_MS = 10 * 60_000
+const UPLOAD_FAILED = "The file could not be uploaded. Please try again."
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback)
 
 /** The AI's reading of one sheet; the sheet as it was when it cannot help. Only fills what the headings left open. */
@@ -56,6 +62,7 @@ async function askAi(s: Section): Promise<Section> {
     const cell = (v: unknown) => (typeof v === "string" ? v.slice(0, 500) : typeof v === "number" || typeof v === "boolean" ? v : null)
     const res = await fetch("/api/imports/match-columns", {
       method: "POST",
+      signal: timeoutSignal(35_000).signal,
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         dataType: s.type,
@@ -141,7 +148,7 @@ export function ImportWizard({
       // A big file: the first page is mixed, so load the start of every group the screen can open.
       if (review.batch.total > rows.length)
         for (const status of ["new", "possible_duplicate", "invalid", "update"]) {
-          const extra = await getPreviewRows({ batchId, status, offset: 0 })
+          const extra = await inTime(getPreviewRows({ batchId, status, offset: 0 }))
           if (!extra.ok) continue
           const have = new Set(rows.map((r) => r.id))
           rows = [...rows, ...extra.data.filter((r) => !have.has(r.id))]
@@ -169,9 +176,11 @@ export function ImportWizard({
     try {
       const req = await inTime(requestUpload({ filename: f.name, size: f.size, contentType: f.type }))
       if (!req.ok) throw new Error(req.error)
-      // No 60-second limit here: a large file on a slow connection is still moving.
-      const put = await fetch(req.data.upload.url, { method: req.data.upload.method, headers: req.data.upload.headers, body: f })
-      if (!put.ok) throw new Error((await put.json().catch(() => null))?.error ?? "The file could not be uploaded. Please try again.")
+      const { url, method, headers } = req.data.upload
+      const put = await fetch(url, { method, headers, body: f, signal: timeoutSignal(UPLOAD_LIMIT_MS).signal }).catch(() => {
+        throw new Error(UPLOAD_FAILED)
+      })
+      if (!put.ok) throw new Error((await put.json().catch(() => null))?.error ?? UPLOAD_FAILED)
       const up = { key: req.data.key, token: req.data.token, expiresAt: req.data.expiresAt, filename: f.name }
       const res = await inTime(analyzeUpload(up))
       if (!res.ok) throw new Error(res.error)
@@ -233,20 +242,23 @@ export function ImportWizard({
     const batchId = s.batchId!
     let res: Awaited<ReturnType<typeof commitImport>>
     try {
-      res = await commitImport({
-        batchId,
-        includeRowIds: [...s.picked],
-        applyUpdates: s.applyUpdates,
-        acknowledgeDuplicateFile: true,
-      })
+      res = await withSaveTimeout(
+        commitImport({
+          batchId,
+          includeRowIds: [...s.picked],
+          applyUpdates: s.applyUpdates,
+          acknowledgeDuplicateFile: true,
+        }),
+        SAVE_LIMIT_MS,
+      )
       while (res.ok && !res.data.complete) {
         const done = res.data.inserted + res.data.updated + res.data.unchanged + res.data.skipped + res.data.rejected
         setBusy(`Adding… ${formatInt(done)} of ${formatInt(s.review!.batch.total)}`)
-        res = await resumeImport(batchId)
+        res = await withSaveTimeout(resumeImport(batchId), SAVE_LIMIT_MS)
       }
     } catch {
       // The answer was lost, which says nothing about the save: ask the server what happened.
-      const now = await getBatchReview(batchId).catch(() => null)
+      const now = await withSaveTimeout(getBatchReview(batchId), 15_000).catch(() => null)
       if (now?.ok && now.data.batch.status === "committed") {
         const { new: inserted, update: updated, unchanged, invalid: rejected, total } = now.data.batch
         return {
