@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
+import { timeoutSignal } from "@/lib/request-timeout"
 import { useAction } from "@/lib/use-action"
 import type { FormEvent, ReactNode } from "react"
 import { useRouter } from "next/navigation"
@@ -211,6 +212,7 @@ function WorkspaceStep({ onCreated }: { onCreated: () => void }) {
     if (name.trim().length < 2) return setError("Enter your company or workspace name.")
     setBusy(true)
     setError("")
+    const limit = timeoutSignal(30_000)
     try {
       // The web address is made from the name and never shown, so if another company already has it, retry with a short unique ending.
       const base = toSlug(name) || "workspace"
@@ -220,6 +222,7 @@ function WorkspaceStep({ onCreated }: { onCreated: () => void }) {
         const slug = attempt === 0 ? base : `${base.slice(0, 50)}-${Math.random().toString(36).slice(2, 6)}`
         res = await fetch("/api/organisations", {
           method: "POST",
+          signal: limit.signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name: name.trim(), slug }),
         })
@@ -233,8 +236,15 @@ function WorkspaceStep({ onCreated }: { onCreated: () => void }) {
       }
       onCreated()
     } catch {
-      setError("We could not reach the server. Check your connection and try again.")
+      // A second try after a late success would make a second workspace, so ask for a look first.
+      setError(
+        limit.timedOut()
+          ? "The server did not answer in time. Reload the page to see whether your workspace was created, then try again if it was not."
+          : "We could not reach the server. Check your connection and try again.",
+      )
       setBusy(false)
+    } finally {
+      limit.done()
     }
   }
 

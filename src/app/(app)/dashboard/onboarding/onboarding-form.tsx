@@ -6,6 +6,7 @@ import { Building2 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { BrandedLoader } from "@/components/branding/branded-loader"
 import { SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
+import { timeoutSignal } from "@/lib/request-timeout"
 
 function toSlug(value: string): string {
   return value
@@ -40,9 +41,11 @@ export function OnboardingForm() {
               const orgName = String(form.get("name") ?? "").trim()
               const slug = String(form.get("slug") ?? "").trim()
               setName(orgName)
+              const limit = timeoutSignal(30_000)
               try {
                 const res = await fetch("/api/organisations", {
                   method: "POST",
+                  signal: limit.signal,
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ name: orgName, slug }),
                 })
@@ -52,7 +55,11 @@ export function OnboardingForm() {
                 router.replace("/dashboard/onboarding")
                 router.refresh()
               } catch {
+                if (limit.timedOut())
+                  return { error: "The server did not answer in time. Reload the page to see whether your workspace was created, then try again if it was not." }
                 return { error: "Network error while creating organisation." }
+              } finally {
+                limit.done()
               }
             }}
             errorTitle="Organisation not created"
