@@ -5,6 +5,7 @@ import { DateField, SelectField, SubmitButton, TextareaField, TextField, useForm
 import { WORK_STATUSES } from "@/lib/business-development/rules"
 import { today } from "@/lib/dates"
 import { addWorkNoteAction, updateWorkAction, updateWorkOrderAction } from "../../business-development/actions"
+import { VersionInput } from "@/components/business-development/version-input"
 
 type Employee = { id: string; name: string }
 
@@ -39,12 +40,13 @@ export function WorkOrderEditForm({
   work,
   employees,
 }: {
-  work: { id: string; assigneeId: string | null; startDate: string | null; expectedEndDate: string | null; description: string | null }
+  work: { id: string; updatedAt: Date; assigneeId: string | null; startDate: string | null; expectedEndDate: string | null; description: string | null }
   employees: Employee[]
 }) {
   return (
     <ValidatedForm action={updateWorkOrderAction} errorTitle="Work order not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       <input type="hidden" name="workOrderId" value={work.id} />
+      <VersionInput value={work.updatedAt} />
       <SelectField
         name="assigneeId"
         label="Assign to employee"

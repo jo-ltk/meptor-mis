@@ -21,6 +21,7 @@ import {
   historyPage,
   diff,
   opt,
+  refuseStale,
   companyCols,
   workOrderCols,
   invoiceCols,
@@ -118,6 +119,8 @@ async function _listWork() {
 
 const workUpdateInput = z.object({
   workOrderId: z.uuid(),
+  /** The record's updatedAt when the form was opened. Without it nothing is checked. */
+  version: z.string().max(40).optional(),
   assigneeId: z.string().max(64).optional(),
   startDate: z.union([z.literal(""), isoDate]).optional(),
   expectedEndDate: z.union([z.literal(""), isoDate]).optional(),
@@ -152,6 +155,7 @@ async function _updateWorkOrder(input: z.input<typeof workUpdateInput>) {
     }
     const changes = diff(order as unknown as Record<string, unknown>, next)
     if (!Object.keys(changes).length) return { changed: false }
+    refuseStale(p.version, order.updatedAt)
     const set = Object.fromEntries(Object.keys(changes).map((k) => [k, next[k as keyof typeof next]]))
     await tx
       .update(s.bdWorkOrders)

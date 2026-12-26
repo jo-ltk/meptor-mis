@@ -221,6 +221,7 @@ export async function updateWorkOrderAction(form: FormData): Promise<BdFormResul
   const result = await runAction(() =>
     bd.updateWorkOrder({
       workOrderId: id,
+      version: value(form, "version"),
       assigneeId: value(form, "assigneeId"),
       startDate: value(form, "startDate"),
       expectedEndDate: value(form, "expectedEndDate"),
