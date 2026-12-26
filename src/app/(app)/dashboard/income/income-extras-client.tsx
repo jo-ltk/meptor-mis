@@ -333,7 +333,7 @@ export function ConsultantsCard({
         </CardDescription>
         {canManage && (
           <CardAction>
-            <Button size="sm" onClick={() => setOpen(true)}>
+            <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
               <PlusIcon />
               Add budget / feedback
             </Button>

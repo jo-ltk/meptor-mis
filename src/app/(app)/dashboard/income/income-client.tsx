@@ -392,7 +392,7 @@ export function IncomeTable({
           </>
         )}
         {canManage && (
-          <Button variant="outline" size="lg" className="ms-auto" onClick={() => setCreating(true)}>
+          <Button variant="ghost" size="lg" className="ms-auto" onClick={() => setCreating(true)}>
             <PlusIcon />
             Add income record
           </Button>
@@ -675,7 +675,7 @@ export function TargetsCard({
         <CardDescription>The money you want to get in a month, quarter or year.</CardDescription>
         {canManage && (
           <CardAction>
-            <Button size="sm" onClick={() => setOpen(true)}>
+            <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
               <PlusIcon />
               Set goal
             </Button>
