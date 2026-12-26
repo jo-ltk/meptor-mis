@@ -519,6 +519,8 @@
   );
   color: #0c2328;
   background: linear-gradient(var(--sky-top) 20%, var(--sky-low));
+}
+.sidebar-scene:where([data-live]) {
   transition:
     --light 1.6s ease-out,
     --glow 1.6s ease-out,

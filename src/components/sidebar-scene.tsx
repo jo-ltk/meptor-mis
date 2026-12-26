@@ -138,6 +138,13 @@ export function SidebarScene({
   // IST (UTC+5:30), like every other date and time in the app.
   const today = nowMinute === null ? SUN.sunrise : (nowMinute + 330) % 1440
 
+  // On a new page the sky is the one of this hour at once; only later changes fade in.
+  const sky = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const id = setTimeout(() => sky.current?.setAttribute("data-live", ""), 300)
+    return () => clearTimeout(id)
+  }, [])
+
   const [trip, setTrip] = useState<Trip | null>(null)
   const grip = useRef<Grip | null>(null)
   const [held, setHeld] = useState(false)
@@ -152,7 +159,7 @@ export function SidebarScene({
   const rain = Math.max(0, (cloud - 0.7) / 0.3)
   const { light, glow, height } = daylight(minute, SUN)
   const hello = today < 300 ? "Good night" : today < 720 ? "Good morning" : today < 1020 ? "Good afternoon" : "Good evening"
-  const sky = {
+  const look = {
     "--light": light,
     "--glow": glow,
     "--cloud": cloud,
@@ -209,7 +216,8 @@ export function SidebarScene({
         aria-label="Today"
         data-light={light > 0.5 ? "day" : "night"}
         data-held={held || undefined}
-        style={sky as CSSProperties}
+        ref={sky}
+        style={look as CSSProperties}
         className="sidebar-scene relative mx-2 hidden h-[calc(100%-0.5rem)] overflow-hidden rounded-2xl select-none group-data-[collapsible=icon]:hidden! max-lg:block [@container(min-height:9rem)]:block"
       >
         <div aria-hidden className="absolute inset-0">
