@@ -15,6 +15,8 @@ import { REQUEST_ID_HEADER } from "@/lib/request-id"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
 import { ensureUserOrganisation, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { withTransientDbRetry } from "@/lib/db-retry"
+import { orgRenderContext } from "@/lib/org-render-context"
+import { requestScope } from "@/lib/request-memo"
 import { answerLimit } from "@/lib/save-deadline"
 import { appRoleForOrgRole, isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
 import { TWO_FACTOR_ENROLMENT_PATH, TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/two-factor-enrolment"
@@ -171,6 +173,8 @@ async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<Cu
     }
     if (membership) {
       activeOrganisationId = membership.organisationId
+      // Every check and every page needs these: read once here, before a page opens its own transaction. Whoever needs them next tries again.
+      if (await requestScope()) await orgRenderContext(u.id, activeOrganisationId).catch(() => null)
       if (isOrgRole(membership.role)) {
         role = appRoleForOrgRole(membership.role)
         orgRole = membership.role

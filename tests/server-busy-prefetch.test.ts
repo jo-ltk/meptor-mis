@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { ORG_RENDER_CACHE_TTL_MS } from "@/lib/org-render-context"
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8")
 
@@ -28,17 +27,13 @@ describe("server-busy: sidebar prefetch burst", () => {
   })
 })
 
-describe("server-busy: short render caches, no stale permission", () => {
-  it("org bundle cross-request cache is short and GET-render-only", () => {
-    expect(ORG_RENDER_CACHE_TTL_MS).toBeGreaterThan(0)
-    expect(ORG_RENDER_CACHE_TTL_MS).toBeLessThanOrEqual(2_000)
+describe("server-busy: one lookup per request, no stale permission", () => {
+  it("licence, modules and settings are never kept between requests (test12-speed checks how it behaves)", () => {
     const org = read("src/lib/org-render-context.ts")
-    // Mutations/actions (no proxy render scope) always read afresh.
-    expect(org).toContain("if (await requestScope()) return cachedBundle(userId, organisationId)")
-    expect(org).toContain("return withUserContext(userId, organisationId")
-    // Inside a transaction only a settled value is served, never another tx's in-flight read.
-    expect(org).toContain("const settled = settledBundle(userId, organisationId)")
-    expect(org).toContain("ORG_RENDER_CACHE_MAX")
+    // Per transaction or per request (request-memo.ts) only: no store of its own.
+    expect(org).not.toMatch(/new Map\b|unstable_cache|"use cache"/)
+    // Inside a transaction only a value that is already there is used, never another transaction's read in flight.
+    expect(org).toContain("await requestMemoKnown<OrgRenderContext>(...memo)")
   })
 
   it("session lookup coalesces in-flight renders only; repair runs only without membership", () => {

@@ -15,6 +15,8 @@ import { headers } from "next/headers"
 import { REQUEST_ID_HEADER } from "./request-id"
 
 const entries = new Map<string, Promise<unknown>>()
+/** The entries that have their answer. */
+const known = new WeakMap<Promise<unknown>, unknown>()
 const TTL_MS = 10_000
 
 /** The memo scope of the current request, or null when memoising is not allowed (no request, a server action, no proxy id). */
@@ -44,10 +46,20 @@ export async function requestMemo<T>(
     p = fn()
     entries.set(key, p)
     // A failed lookup is not remembered: the next caller in the request tries again.
-    p.catch(() => entries.delete(key))
+    p.then(
+      (value) => known.set(p!, value),
+      () => entries.delete(key),
+    )
     setTimeout(() => entries.delete(key), ttlMs).unref?.()
   }
   return p
+}
+
+/** The value, only if this request already has it. Never waits, so it is safe inside a transaction (waiting there can freeze: org-render-context.ts). */
+export async function requestMemoKnown<T>(name: string, parts: readonly string[]): Promise<T | undefined> {
+  const scope = await requestScope()
+  const entry = scope ? entries.get(`${name}\n${parts.join("\n")}\n${scope}`) : undefined
+  return entry && (known.get(entry) as T | undefined)
 }
 
 /** Records a value already known for this request (for example the same membership reached under another key). No-op without a scope. */
@@ -57,7 +69,9 @@ export async function requestMemoSeed<T>(name: string, parts: readonly string[],
   const key = `${name}\n${parts.join("\n")}\n${scope}`
   // A repaired/known value must replace a cached negative (null membership) from earlier in the request.
   entries.delete(key)
-  entries.set(key, Promise.resolve(value))
+  const entry = Promise.resolve(value)
+  known.set(entry, value)
+  entries.set(key, entry)
   setTimeout(() => entries.delete(key), TTL_MS).unref?.()
 }
 

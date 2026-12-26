@@ -1,39 +1,13 @@
 /**
- * The per-request organisation facts every dashboard page needs — settings, module switches, licence,
- * onboarding state, branding, data mode, the organisation switcher list and the user's dashboard
- * arrangement — in ONE statement inside ONE verified transaction.
+ * The organisation facts every dashboard page needs (settings, module switches, licence, onboarding, branding, data mode, the organisation
+ * switcher and the user's dashboard arrangement) in ONE statement, read once per request (request-memo.ts): getCurrentUser reads it as soon
+ * as the organisation is known, before any page data. Statements queue for the single connection of the instance, so separate reads add up.
  *
- * Why: production pool max is 1 per instance (session pooler; transaction pooler is unsafe for this
- * runtime, see src/db/index.ts), so statements serialise on one socket and Promise.all cannot hide
- * them. Each of these facts used to open its own RLS transaction (BEGIN, set_config, query, COMMIT =
- * 4 sequential round trips): modules, licence, onboarding, branding, demo banner and the organisation
- * list alone cost ~24 statements before the page's own data, on every navigation and every sidebar
- * prefetch render. They all read the same organisation's settings/licence/membership rows, so they are
- * now one json-aggregated statement, shared across the render passes of one read-only request
- * (request-memo.ts), plus the bounded cross-request render cache below.
+ * Never kept for the next request: a changed licence, module switch or role counts from the next click. Server actions and routes that
+ * change data have no request scope and always read afresh.
  *
- * Deadlock rule: a caller already inside a verified transaction runs the statement on THAT transaction
- * (cached per transaction) and never awaits a bundle promise another caller started on a different
- * transaction — that other transaction may be queued behind this one for the single pooled socket, so
- * awaiting it from inside would stall until the idle-in-transaction timeout. The duplicate statement
- * in that race is the cheaper outcome.
- *
- * Cross-request cache (server-busy fix): concurrent/rapid read-only renders for the same user+org
- * (hover-prefetch then click, layout+page passes of back-to-back navigations, the notification poll
- * landing mid-navigation) share ONE bundle read for ORG_RENDER_CACHE_TTL_MS instead of each opening
- * its own RLS transaction on the single pooled socket. Safety bounds, deliberately narrow:
- * - Only when requestScope() is non-null, i.e. the proxy marked this a GET that is not a server
- *   action. Server actions and mutating routes have no scope and ALWAYS read afresh, so the licence
- *   write gate, module checks on writes and every mutation see current data (no stale permission
- *   on anything that changes data). Role/membership themselves are never cached here — session.ts
- *   re-resolves them per request; this bundle only carries settings/module/licence/branding facts.
- * - The one bounded staleness is a read-only GET render for at most the TTL after an admin switches
- *   a module/licence/branding: it may render with the just-changed fact for ≤2 s. Tenant isolation
- *   is unaffected (RLS + fresh membership/role still gate every row).
- * - Inside a verified transaction only an already-SETTLED cached value is served (never await
- *   another transaction's in-flight read — deadlock rule above); otherwise the statement runs on
- *   the caller's transaction exactly as before.
- * - Keyed by validated userId+organisationId, bounded size, failures never cached.
+ * Deadlock rule: inside a transaction this uses a bundle that is already there, or reads on THAT transaction. It never waits for a bundle
+ * another caller is reading: that read may be queued behind this transaction for the same connection.
  */
 import "server-only"
 import { sql } from "drizzle-orm"
@@ -45,7 +19,7 @@ import { normaliseDashboard, type DashboardConfig } from "@/lib/dashboard/regist
 import { toRecord, type LicenceRecord } from "@/lib/licence/service"
 import { normaliseModules, type ModulesConfig } from "@/lib/modules/config"
 import { normaliseOnboarding, type OnboardingState } from "@/lib/onboarding/model"
-import { requestMemo, requestMemoSeed, requestScope } from "@/lib/request-memo"
+import { requestMemo, requestMemoKnown, requestMemoSeed } from "@/lib/request-memo"
 import { settingsFromRows } from "@/lib/settings"
 
 export type OrgListEntry = { organisationId: string; slug: string; name: string; role: string; isDefault: boolean }
@@ -140,110 +114,31 @@ async function readBundle(tx: Tx, userId: string, organisationId: string): Promi
 /** One bundle per open transaction, so module + licence + onboarding checks inside one action share the statement. */
 const perTransaction = new WeakMap<object, Promise<OrgRenderContext>>()
 
-/** How long a read-only render may reuse another render's bundle (see header). Exported for tests. */
-export const ORG_RENDER_CACHE_TTL_MS = 2_000
-const ORG_RENDER_CACHE_MAX = 128
-
-type CacheEntry = { promise: Promise<OrgRenderContext>; value: OrgRenderContext | null; expiresAt: number }
-const renderCache = new Map<string, CacheEntry>()
-
-/** Test/ops hook: drop every cross-request bundle (per-request memo and per-transaction reads are unaffected). */
-export function clearOrgRenderContextCache(): void {
-  renderCache.clear()
-}
-
-function cacheKey(userId: string, organisationId: string) {
-  return `${userId}\n${organisationId}`
-}
-
-/** Settled, unexpired bundle for this user+org, or null. Never returns an in-flight promise. */
-function settledBundle(userId: string, organisationId: string): OrgRenderContext | null {
-  const key = cacheKey(userId, organisationId)
-  const entry = renderCache.get(key)
-  if (!entry) return null
-  if (entry.expiresAt <= Date.now()) {
-    renderCache.delete(key)
-    return null
-  }
-  return entry.value
-}
-
-/**
- * Single-flight bundle read for read-only renders: the first caller opens the RLS transaction,
- * concurrent and ≤TTL callers for the same user+org share its promise/result.
- */
-function cachedBundle(userId: string, organisationId: string): Promise<OrgRenderContext> {
-  const key = cacheKey(userId, organisationId)
-  const now = Date.now()
-  const existing = renderCache.get(key)
-  if (existing && existing.expiresAt > now) return existing.promise
-  if (existing) renderCache.delete(key)
-  const entry: CacheEntry = {
-    // Placeholder replaced below before the entry can be observed by another caller.
-    promise: Promise.resolve(null as unknown as OrgRenderContext),
-    value: null,
-    expiresAt: now + ORG_RENDER_CACHE_TTL_MS,
-  }
-  entry.promise = withUserContext(userId, organisationId, (tx) => readBundle(tx, userId, organisationId)).then(
-    (value) => {
-      entry.value = value
-      // TTL runs from completion, so a slow read does not hand out an already-expired value.
-      entry.expiresAt = Date.now() + ORG_RENDER_CACHE_TTL_MS
-      return value
-    },
-    (error: unknown) => {
-      if (renderCache.get(key) === entry) renderCache.delete(key)
-      throw error
-    },
-  )
-  renderCache.set(key, entry)
-  // Bound memory on a long-lived warm instance: evict oldest first (Map keeps insertion order).
-  while (renderCache.size > ORG_RENDER_CACHE_MAX) {
-    const oldest = renderCache.keys().next().value
-    if (oldest === undefined) break
-    renderCache.delete(oldest)
-  }
-  return entry.promise
-}
-
 /**
  * The bundle for a verified membership. `organisationId` must already be validated (resolveActiveOrganisation
  * or the current transaction's organisation) — this never trusts a client-supplied id on its own: the read
  * runs under the signed identity token and row-level security either way.
  */
 export async function orgRenderContext(userId: string, organisationId: string): Promise<OrgRenderContext> {
-  if (hasVerifiedContext()) {
-    // Inside a transaction (page data load, server action): run on it, never await another transaction's
-    // bundle (see the deadlock rule above). A mismatched organisation keeps withUserContext's conflict error.
-    const currentOrg = getCurrentOrgId()
-    if (currentOrg !== null && currentOrg !== organisationId)
-      throw new Error("Database organisation context conflict.")
-    const tx = getUserDb()
-    const existing = perTransaction.get(tx)
-    if (existing) return existing
-    // Read-only render only: an already-settled bundle from a render moments ago saves the duplicate
-    // statement on this transaction. Mutations (no request scope) and in-flight reads never take this path.
-    if (await requestScope()) {
-      const raced = perTransaction.get(tx)
-      if (raced) return raced
-      const settled = settledBundle(userId, organisationId)
-      if (settled) {
-        const p = Promise.resolve(settled)
-        perTransaction.set(tx, p)
-        void requestMemoSeed("org-render-context", [userId, organisationId], p).catch(() => {})
-        return p
-      }
-    }
-    const p = readBundle(tx, userId, organisationId)
-    perTransaction.set(tx, p)
-    p.catch(() => perTransaction.delete(tx))
-    // Later layout callers in this read-only request reuse it instead of opening their own transaction.
-    void requestMemoSeed("org-render-context", [userId, organisationId], p).catch(() => {})
-    return p
+  const memo = ["org-render-context", [userId, organisationId]] as const
+  if (!hasVerifiedContext())
+    return requestMemo(...memo, () => withUserContext(userId, organisationId, (tx) => readBundle(tx, userId, organisationId)))
+  // A mismatched organisation keeps withUserContext's conflict error.
+  const currentOrg = getCurrentOrgId()
+  if (currentOrg !== null && currentOrg !== organisationId) throw new Error("Database organisation context conflict.")
+  const tx = getUserDb()
+  if (!perTransaction.has(tx)) {
+    const known = await requestMemoKnown<OrgRenderContext>(...memo)
+    if (known) return known
   }
-  return requestMemo("org-render-context", [userId, organisationId], async () => {
-    // Cross-request sharing only for proxy-marked read-only GET renders; actions/mutations read afresh.
-    if (await requestScope()) return cachedBundle(userId, organisationId)
-    return withUserContext(userId, organisationId, (tx) => readBundle(tx, userId, organisationId))
-  })
+  let p = perTransaction.get(tx)
+  if (!p) {
+    p = readBundle(tx, userId, organisationId)
+    perTransaction.set(tx, p)
+    p.then(
+      (bundle) => requestMemoSeed(...memo, bundle),
+      () => perTransaction.delete(tx),
+    )
+  }
+  return p
 }

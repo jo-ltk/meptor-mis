@@ -65,7 +65,6 @@ import { DEFAULT_STAGES } from "@/lib/config/defaults"
 import { addDays, today } from "@/lib/dates"
 import type { LeadType } from "@/lib/domain"
 import { navBadges } from "@/lib/follow-up-badge"
-import { clearOrgRenderContextCache } from "@/lib/org-render-context"
 import { clientBlocks } from "@/lib/reporting/client"
 import { MisEngine, type REvent, type RLead, type RStage } from "@/lib/reporting/engine"
 import { monthly, platformSummary, previousRange, weekly } from "@/lib/reporting/reports"
@@ -99,7 +98,6 @@ describe("Follow-ups: who may open it, and the badge", () => {
       .insert(s.settings)
       .values({ organisationId: org, key, value: value as never })
       .onConflictDoUpdate({ target: [s.settings.organisationId, s.settings.key], set: { value: value as never } })
-    clearOrgRenderContextCache()
   }
 
   beforeAll(async () => {

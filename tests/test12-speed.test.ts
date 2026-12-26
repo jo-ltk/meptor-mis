@@ -10,10 +10,13 @@
  */
 import { readFileSync } from "node:fs"
 import { PGlite } from "@electric-sql/pglite"
+import { eq } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/pglite"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
-const { authState } = vi.hoisted(() => ({
+const { request, authState } = vi.hoisted(() => ({
+  /** The page request being served; no id (the default) is a save or a script. */
+  request: { headers: new Headers() },
   authState: { currentUser: { id: "speed-admin", name: "Admin", email: "speed-admin@example.com", role: "admin" } },
 }))
 vi.mock("@/lib/session", async () => {
@@ -32,6 +35,7 @@ vi.mock("@/lib/session", async () => {
     },
   }
 })
+vi.mock("next/headers", () => ({ headers: async () => request.headers }))
 vi.mock("server-only", () => ({}))
 
 import { setDbForTests, type Db } from "@/db"
@@ -44,7 +48,8 @@ import { readModules } from "@/lib/modules/service"
 import { readOnboarding } from "@/lib/onboarding/service"
 import { readLicence } from "@/lib/licence/service"
 import { getBranding } from "@/lib/branding/service"
-import { getSettings } from "@/lib/settings"
+import { getSettings, setSetting } from "@/lib/settings"
+import { REQUEST_ID_HEADER } from "@/lib/request-id"
 import { listUserOrganisations } from "@/lib/organisation-context"
 import { readUserDashboard } from "@/lib/dashboard/service"
 import { loadEngine } from "@/lib/reporting/load"
@@ -120,6 +125,47 @@ describe("TEST12 speed: one render bundle statement replaces the per-lookup tran
     })
     expect(bundle.organisations).toEqual(await listUserOrganisations("speed-admin"))
     expect(bundle.organisations.map((o) => o.organisationId)).toContain(ORG_B)
+  })
+
+  it("is read once per page request, also inside a transaction, and never kept for the next request", async () => {
+    const licence = async () => (await orgRenderContext("speed-admin", TEST_ORG_ID)).licence?.status
+    const inTransaction = () => withUserContext("speed-admin", TEST_ORG_ID, licence)
+    const reads = () => queries.filter((q) => q.includes("organisation_licences") && q.includes("json_agg")).length
+    const setStatus = (status: "active" | "suspended") => db.update(s.organisationLicences).set({ status }).where(eq(s.organisationLicences.organisationId, TEST_ORG_ID))
+    try {
+      request.headers = new Headers({ [REQUEST_ID_HEADER]: "page-1", cookie: "a" })
+      queries.length = 0
+      expect([await licence(), await inTransaction(), await inTransaction(), await licence()]).toEqual(["active", "active", "active", "active"])
+      expect(reads()).toBe(1)
+
+      await setStatus("suspended")
+      request.headers = new Headers({ [REQUEST_ID_HEADER]: "page-2", cookie: "a" })
+      expect(await licence()).toBe("suspended")
+      // Read inside a transaction first: the rest of the request has it too.
+      request.headers = new Headers({ [REQUEST_ID_HEADER]: "page-3", cookie: "a" })
+      queries.length = 0
+      expect([await inTransaction(), await licence()]).toEqual(["suspended", "suspended"])
+      expect(reads()).toBe(1)
+      // A save reads for itself, always.
+      request.headers = new Headers({ [REQUEST_ID_HEADER]: "page-3", cookie: "a", "next-action": "x" })
+      await setStatus("active")
+      expect(await licence()).toBe("active")
+    } finally {
+      request.headers = new Headers()
+      await setStatus("active")
+    }
+  })
+
+  it("a saved setting is read back at once, in the same transaction and after it", async () => {
+    const before = await withUserContext("speed-admin", TEST_ORG_ID, () => getSettings())
+    await withUserContext("speed-admin", TEST_ORG_ID, async (tx) => {
+      await setSetting("maxUploadMb", before.maxUploadMb + 7, "speed-admin", tx)
+      expect((await getSettings()).maxUploadMb).toBe(before.maxUploadMb + 7)
+    })
+    expect((await withUserContext("speed-admin", TEST_ORG_ID, () => getSettings())).maxUploadMb).toBe(before.maxUploadMb + 7)
+    // The other organisation keeps its own.
+    expect((await withUserContext("speed-admin", ORG_B, () => getSettings())).maxUploadMb).toBe(before.maxUploadMb)
+    await withUserContext("speed-admin", TEST_ORG_ID, (tx) => setSetting("maxUploadMb", before.maxUploadMb, "speed-admin", tx))
   })
 
   it("layout/page lookups ride the bundle instead of opening their own transactions", () => {
