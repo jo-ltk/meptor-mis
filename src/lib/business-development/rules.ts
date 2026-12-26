@@ -1,6 +1,10 @@
 import { numberFormat } from "@/lib/intl"
 import { MONEY_MAX, moneyTooLarge } from "@/lib/money-input"
 
+/** What an invoice said when its edit form was opened: invoices have no "last changed" time. */
+export const invoiceVersion = (i: { invoiceNumber: string; invoiceDate: string; dueDate: string | null; amountMinor: number }) =>
+  JSON.stringify([i.invoiceNumber, i.invoiceDate, i.dueDate, i.amountMinor])
+
 /** An edit form was opened before somebody else saved the same record. */
 export const CHANGED_SINCE_OPENED =
   "This record was changed by someone else. Reload the page to see the latest version, then make your change again."

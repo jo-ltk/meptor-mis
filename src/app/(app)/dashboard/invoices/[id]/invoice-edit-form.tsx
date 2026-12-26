@@ -1,8 +1,9 @@
 "use client"
 
 import { DateField, SubmitButton, TextField, ValidatedForm, MONEY_TYPING, moneyNumber } from "@/components/form/form-kit"
-import { invoiceAmountProblem } from "@/lib/business-development/rules"
+import { invoiceAmountProblem, invoiceVersion } from "@/lib/business-development/rules"
 import { updateInvoiceAction } from "../../business-development/actions"
+import { VersionInput } from "@/components/business-development/version-input"
 
 
 export function InvoiceEditForm({
@@ -18,6 +19,7 @@ export function InvoiceEditForm({
   return (
     <ValidatedForm action={updateInvoiceAction} errorTitle="Invoice not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       <input type="hidden" name="invoiceId" value={invoice.id} />
+      <VersionInput value={invoiceVersion({ ...invoice, amountMinor: Math.round(invoice.amount * 100) })} />
       <TextField name="invoiceNumber" label="Invoice number" required maxLength={80} defaultValue={invoice.invoiceNumber} />
       <TextField
         name="amount"

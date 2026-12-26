@@ -267,6 +267,7 @@ export async function updateInvoiceAction(form: FormData): Promise<BdFormResult>
   const result = await runAction(() =>
     bd.updateInvoice({
       invoiceId: id,
+      version: value(form, "version"),
       invoiceNumber: value(form, "invoiceNumber"),
       invoiceDate: value(form, "invoiceDate"),
       dueDate: value(form, "dueDate"),

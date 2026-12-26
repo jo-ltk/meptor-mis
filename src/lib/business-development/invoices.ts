@@ -12,7 +12,7 @@ import { buildInvoiceDocument } from "./invoice-document"
 import { builtInInvoiceLogo } from "./brand-logo"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 import { together } from "@/db/together"
-import { BusinessRuleError, invoiceDisplayStatus, parseMinorAmount, validateInvoiceTotal } from "./rules"
+import { BusinessRuleError, CHANGED_SINCE_OPENED, invoiceDisplayStatus, invoiceVersion, parseMinorAmount, validateInvoiceTotal } from "./rules"
 import { createdRecentlyBy, same, submissionInfo, submissionRecord, type SubmissionInput } from "./submission-retry"
 import {
   isoToday,
@@ -51,6 +51,8 @@ const invoiceInput = z.object({
 
 const invoiceEditInput = z.object({
   invoiceId: z.uuid(),
+  /** invoiceVersion() of the invoice when the form was opened. Without it nothing is checked. */
+  version: z.string().max(300).optional(),
   invoiceNumber: z.string().trim().min(1).max(80),
   invoiceDate: isoDate,
   dueDate: z.union([z.literal(""), isoDate]).optional(),
@@ -138,7 +140,7 @@ async function _createInvoice(
  * applied the invoice is final again (corrections go through payment reversals). Serialised with payment allocation:
  * both lock the invoice row. The database enforces the same rule (migration 0015: RLS check + guard trigger).
  */
-async function _updateInvoice(input: { invoiceId: string; invoiceNumber: string; invoiceDate: string; dueDate?: string; amount: string }) {
+async function _updateInvoice(input: z.input<typeof invoiceEditInput>) {
   const me = await finance()
   input = invoiceEditInput.parse(input)
   const db = getUserDb()
@@ -165,6 +167,7 @@ async function _updateInvoice(input: { invoiceId: string; invoiceNumber: string;
     const changes: Record<string, { from: unknown; to: unknown }> = {}
     for (const k of Object.keys(next) as (keyof typeof next)[]) if (invoice[k] !== next[k]) changes[k] = { from: invoice[k], to: next[k] }
     if (!Object.keys(changes).length) return { invoice, changed: false }
+    if (input.version && input.version !== invoiceVersion(invoice)) throw new BusinessRuleError(CHANGED_SINCE_OPENED)
     const [updated] = await tx.update(s.bdInvoices).set(next).where(eq(s.bdInvoices.id, invoice.id)).returning(invoiceCols)
     await audit(tx, me, "invoice.update", "bd_invoice", invoice.id, { invoiceNumber: updated.invoiceNumber, changes })
     return { invoice: updated, changed: true }
