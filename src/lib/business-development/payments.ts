@@ -32,6 +32,7 @@ import {
   likePat,
 } from "./shared"
 import { inTurn } from "@/lib/in-turn"
+import { submissionRecordId } from "@/lib/submission-id"
 
 const paymentInput = z.object({
   companyId: z.uuid(),
@@ -282,6 +283,8 @@ async function _unallocatedPayments(opts: { companyId?: string; cursor?: string 
 
 const allocateInput = z.object({
   paymentId: z.uuid(),
+  /** One per opened form: the same form sent twice is stored once. */
+  submissionKey: z.string().max(90).optional(),
   allocations: z
     .array(z.object({ invoiceId: z.uuid(), amount: z.string().min(1).max(32) }))
     .min(1)
@@ -292,11 +295,25 @@ const allocateInput = z.object({
 async function _allocatePayment(input: z.input<typeof allocateInput>) {
   const me = await finance()
   const p = allocateInput.parse(input)
-  const allocations = p.allocations.map((a) => ({ invoiceId: a.invoiceId, amountMinor: parseMinorAmount(a.amount) }))
+  const allocations = p.allocations.map((a, i) => ({
+    id: p.submissionKey ? submissionRecordId(getCurrentOrgId()!, me.id, `${p.submissionKey}:${i}`) : null,
+    invoiceId: a.invoiceId,
+    amountMinor: parseMinorAmount(a.amount),
+  }))
   const db = getUserDb()
   return db.transaction(async (tx) => {
     const [payment] = await tx.select(paymentCols).from(s.bdPayments).where(eq(s.bdPayments.id, p.paymentId)).for("update")
     if (!payment || payment.reversesPaymentId) throw new BusinessRuleError("Payment not found.")
+    // Save pressed again after the answer was lost: the payment row lock above makes this wait for the first save and then see its rows.
+    const ids = allocations.flatMap((a) => a.id ?? [])
+    const stored = ids.length ? await tx.select().from(s.bdPaymentAllocations).where(inArray(s.bdPaymentAllocations.id, ids)) : []
+    if (stored.length) {
+      const same = allocations.every((a) =>
+        stored.some((x) => x.id === a.id && x.paymentId === payment.id && x.invoiceId === a.invoiceId && x.amountMinor === a.amountMinor),
+      )
+      if (same) return true
+      throw new BusinessRuleError("Your first save already put this payment on an invoice. Reload the page to see what is left.")
+    }
     await assertActive("payment", payment.id)
     const [reversed] = await tx.select({ id: s.bdPayments.id }).from(s.bdPayments).where(eq(s.bdPayments.reversesPaymentId, payment.id))
     if (reversed) throw new BusinessRuleError("A reversed payment cannot be allocated.")
@@ -311,6 +328,7 @@ async function _allocatePayment(input: z.input<typeof allocateInput>) {
       )
       validateAllocation(allocation.amountMinor, payment.amountMinor - paymentNet, invoice.amountMinor - invoiceNet)
       await tx.insert(s.bdPaymentAllocations).values({
+        ...(allocation.id ? { id: allocation.id } : {}),
         organisationId: getCurrentOrgId()!,
         paymentId: payment.id,
         invoiceId: invoice.id,
@@ -319,7 +337,9 @@ async function _allocatePayment(input: z.input<typeof allocateInput>) {
         createdBy: me.id,
       })
     }
-    await audit(tx, me, "payment.allocate", "bd_payment", payment.id, { allocations: allocations.map((a) => ({ ...a })) })
+    await audit(tx, me, "payment.allocate", "bd_payment", payment.id, {
+      allocations: allocations.map((a) => ({ invoiceId: a.invoiceId, amountMinor: a.amountMinor })),
+    })
     return true
   })
 }

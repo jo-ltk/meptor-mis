@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { PopupButton } from "@/components/business-development/popup"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { MONEY_TYPING, moneyNumber, SelectField, SubmitButton, TextField, ValidatedForm, type Option } from "@/components/form/form-kit"
+import { useSubmissionKey } from "@/components/form/submission-key"
 import { allocatePaymentAction, reversePaymentAction } from "../business-development/actions"
 
 type Props = {
@@ -19,6 +20,7 @@ type Props = {
 
 /** What can still be done with a payment: put what is left on an invoice, or correct a mistake. */
 export function PaymentActions({ paymentId, name, reversed, invoices, amount, archive }: Props) {
+  const allocate = useSubmissionKey(allocatePaymentAction)
   if (reversed)
     return archive ? (
       <PopupButton label="Archive" variant="ghost" buttonSize="sm" title="Archive this payment" description={name} size="sm">
@@ -29,7 +31,7 @@ export function PaymentActions({ paymentId, name, reversed, invoices, amount, ar
     <div className="flex flex-wrap justify-end gap-1">
       {amount && (
         <PopupButton label="Put on invoice" variant="secondary" buttonSize="sm" title="Put this money on an invoice" description={name} stay="Payment put on the invoice.">
-          <ValidatedForm action={allocatePaymentAction} errorTitle="Allocation not saved" className="grid gap-4">
+          <ValidatedForm action={allocate} errorTitle="Allocation not saved" className="grid gap-4">
             <input type="hidden" name="paymentId" value={paymentId} />
             <SelectField name="invoiceId" label="Invoice" required options={invoices} defaultValue={invoices[0]?.value} />
             <TextField

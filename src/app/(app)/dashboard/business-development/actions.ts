@@ -322,7 +322,9 @@ export async function allocatePaymentAction(form: FormData): Promise<{ error?: s
     .map((invoiceId, i) => ({ invoiceId, amount: (amounts[i] ?? "").trim() }))
     .filter((x) => x.invoiceId && x.amount)
   if (!allocations.length) return { error: "Choose an invoice and an amount to allocate." }
-  const result = await runAction(() => bd.allocatePayment({ paymentId, allocations }))
+  const result = await runCreateAction(value(form, "submissionKey"), () =>
+    bd.allocatePayment({ paymentId, allocations, submissionKey: value(form, "submissionKey") || undefined }),
+  )
   if (!result.ok) return { error: result.error }
   revalidateFigures(path, "/dashboard/invoices")
   return { redirectTo: `${path}?saved=allocated` }
