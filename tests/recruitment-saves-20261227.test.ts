@@ -1,4 +1,5 @@
 /** Recruitment saves, 2026-12-27: follow-up dates, a CV shared twice at once, the jobs panel and edits made from an old copy. */
+import { readFileSync } from "node:fs"
 import { PGlite } from "@electric-sql/pglite"
 import { eq } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/pglite"
@@ -63,6 +64,22 @@ beforeAll(async () => {
 afterAll(async () => {
   setDbForTests(undefined)
   await client?.close()
+})
+
+describe("the same CV shared twice at once", () => {
+  it("is one share: the second person is told it was already shared", async () => {
+    const candidate = await lead("candidate", "Binu")
+    const employer = await lead("employer", "Both")
+    const one = { candidateLeadId: candidate.id, employerLeadId: employer.id, sharedDate: today }
+    const answers = await Promise.all([createSubmissionAction(one), createSubmissionAction(one)])
+    expect(answers.filter((r) => r.ok)).toHaveLength(1)
+    expect(answers.find((r) => !r.ok)).toMatchObject({ error: expect.stringContaining("already shared") })
+    expect(await db.select().from(s.candidateSubmissions).where(eq(s.candidateSubmissions.candidateLeadId, candidate.id))).toHaveLength(1)
+    // PGlite runs one transaction at a time, so the lock itself is checked in the code: taken before the share is looked for.
+    const create = readFileSync("src/lib/recruitment/service.ts", "utf8").split("export async function createSubmission(")[1]
+    expect(create.indexOf("lockContacts(db, [`cv-share:")).toBeGreaterThan(0)
+    expect(create.indexOf("lockContacts(db, [`cv-share:")).toBeLessThan(create.indexOf("const [existing]"))
+  })
 })
 
 describe("the next follow-up of a candidate with more than one job", () => {

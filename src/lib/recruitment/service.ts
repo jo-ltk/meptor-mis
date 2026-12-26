@@ -461,6 +461,8 @@ export async function createSubmission(db: DbOrTx, organisationId: string, actor
     vacancyId = vacancy.id
   }
   await requireLead(db, organisationId, employerLeadId!, "employer")
+  // Two people sharing this candidate at the same moment: the second waits here, then finds the first one's share below.
+  await lockContacts(db, [`cv-share:${organisationId}:${p.candidateLeadId}`])
   // Idempotent retry: the same form mount carries one submission key, so a lost answer retried
   // (by the client once, or by staff) finds the share it already recorded instead of failing.
   const submissionId = submissionRecordId(organisationId, actor.id, (input as { submissionKey?: string }).submissionKey)
