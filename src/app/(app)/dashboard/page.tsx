@@ -403,7 +403,7 @@ async function Dashboard({ searchParams }: Props) {
       <Disclosure title="Charts" summary="Trends, sources, pipeline and monthly income" lazy defaultOpen={open("analysis")}>
         <Suspense
           fallback={
-            <div className="grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading charts">
+            <div className="wait-in grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading charts">
               <Skeleton className="h-[260px] w-full rounded-xl" />
               <Skeleton className="h-[260px] w-full rounded-xl" />
             </div>

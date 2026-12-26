@@ -452,10 +452,13 @@
   }
 }
 
-/* Skeleton placeholders: a soft light sweep (Linear/Stripe style) instead of blinking. A wait under 300 ms shows none. */
+/* Skeleton placeholders: a soft light sweep (Linear/Stripe style) instead of blinking. */
 .skeleton-shimmer {
   position: relative;
   overflow: hidden;
+}
+/* A wait under 300 ms shows no placeholder. On the whole group: one per grey block slowed every page load. */
+.wait-in {
   animation: placeholder-in 0.15s 0.3s backwards;
 }
 @keyframes placeholder-in {

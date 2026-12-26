@@ -284,7 +284,7 @@ export function LeadProfile<R extends LeadRow>({
       ) : query.isSuccess && !detail ? (
         <p className="text-muted-foreground">This {one} could not be found. The record may have been removed.</p>
       ) : !detail || !lead || !row ? (
-        <div className="space-y-4" aria-busy="true" aria-label={`Loading ${one}`}>
+        <div className="wait-in space-y-4" aria-busy="true" aria-label={`Loading ${one}`}>
           <LoadingTimeoutNotice onRetry={() => void query.refetch({ cancelRefetch: true })} />
           <Skeleton className="h-9 w-64" />
           <Skeleton className="h-28 w-full" />

@@ -123,7 +123,7 @@ export function Loaded<T>({ load, children }: { load: () => Promise<Answer<T | n
   }, [first, attempt])
   if (!answer)
     return (
-      <div role="status" aria-label="Getting everything ready" className="grid gap-4">
+      <div role="status" aria-label="Getting everything ready" className="wait-in grid gap-4">
         <Skeleton className="h-11 rounded-xl" />
         <Skeleton className="h-24 rounded-xl" />
         <Skeleton className="h-11 rounded-xl" />

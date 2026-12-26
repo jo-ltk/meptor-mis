@@ -56,7 +56,7 @@ export function EmployerJobs({
   const shares = useShares(keep)
   if (query.isPending)
     return (
-      <div className="space-y-3" aria-busy="true" aria-label="Loading vacancies">
+      <div className="wait-in space-y-3" aria-busy="true" aria-label="Loading vacancies">
         <LoadingTimeoutNotice onRetry={() => void query.refetch({ cancelRefetch: true })} />
         <Skeleton className="h-20 w-full" />
         <Skeleton className="h-20 w-full" />
