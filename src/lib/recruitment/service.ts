@@ -578,7 +578,7 @@ export async function updateSubmission(db: DbOrTx, organisationId: string, actor
         and(
           eq(s.candidateSubmissions.organisationId, organisationId),
           eq(s.candidateSubmissions.candidateLeadId, row.candidateLeadId),
-          eq(s.candidateSubmissions.outcome, "pending"),
+          inArray(s.candidateSubmissions.outcome, ["pending", "shortlisted"]),
         ),
       )
       .limit(1)
