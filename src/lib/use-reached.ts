@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react"
+import { useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react"
 import { notLoaded, whenLoaded, type OnDemand } from "@/lib/on-demand"
 
 type How = "" | "pointer" | "focus" | "open"
@@ -11,15 +11,13 @@ type How = "" | "pointer" | "focus" | "open"
  */
 export function useReached(code: OnDemand<unknown>) {
   const [reached, setReached] = useState<How>("")
-  const pressed = useRef(false)
   const reach = (at: HTMLElement, open = false) => {
-    if (open) pressed.current = true
     const late = !code.now
     const show = () => {
       const has = document.activeElement
       // A press counts, also when the code arrives after it, but not once the user has moved on to something else.
       // Safari gives the focus to what is around a pressed button, not to the button.
-      if (pressed.current && (!late || !has || has.contains(at))) setReached("open")
+      if (open && (!late || !has || has.contains(at))) setReached("open")
       else setReached(has === at ? "focus" : "pointer")
     }
     // Only a press deserves a message when the code does not come.
