@@ -6,7 +6,9 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 describe("perf / stale / search / 2FA fixes", () => {
   it("BD dashboard reads are bounded and never fanned out on the one transaction", () => {
     const src = read("src/lib/business-development/reports.ts")
-    expect(src).toContain("await inTurn(")
+    // One statement for all of them (db/together.ts), which is stricter than one after the other.
+    expect(src).toContain("await together(")
+    expect(src).not.toContain("Promise.all(")
     expect(src).not.toContain("let enquiries = await db.select()")
   })
 

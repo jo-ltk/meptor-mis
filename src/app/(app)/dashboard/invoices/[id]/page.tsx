@@ -83,9 +83,7 @@ async function Content({ params, searchParams }: Props) {
         <BdCard
           title="Balance"
           action={
-            access.can.finance &&
-            !d.archive.archivedAt &&
-            !d.allocations.length && (
+            access.can.finance && !d.archive.archivedAt && !d.allocations.length && (
               <PopupButton
                 label="Edit"
                 icon={<PencilIcon />}
