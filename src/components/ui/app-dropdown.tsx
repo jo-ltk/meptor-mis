@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText,
 import { MENU_ITEM, POPUP } from "@/components/sdk/styles"
 import { controlClass } from "@/components/ui/control"
 import { useOpen } from "@/lib/use-open"
+import { useReached } from "@/lib/use-reached"
 import { cn } from "@/lib/utils"
 
 export type DropdownOption = { value: string; label: string }
@@ -39,12 +40,14 @@ type Props = {
   "aria-label"?: string
   "aria-invalid"?: boolean
 }
+type Reached = { startOpen?: boolean; autoFocus?: boolean }
 
 /** Above this a dropdown gets a search box. */
 const LONG = 20
 /** Rows drawn at once in a searchable dropdown; typing brings up the others. */
 const DRAWN = 50
 
+const CLOSED = { type: "button", role: "combobox", "aria-haspopup": "listbox", "aria-expanded": false } as const
 const TRIGGER = "flex cursor-pointer items-center justify-between gap-2 text-start data-open:border-ring"
 // w-max!: the list is drawn inside its field, and a form field stretches everything in it.
 const LIST =
@@ -56,7 +59,27 @@ const ITEM = cn(MENU_ITEM, "justify-between max-sm:min-h-11 data-selected:font-m
  * Never wrap it in a <label>: a press on an option would press the control again.
  */
 export function AppDropdown(props: Props) {
-  return isLong(props) ? <SearchDropdown {...props} /> : <ShortDropdown {...props} />
+  const { reached, button } = useReached()
+  const long = isLong(props)
+  // With a name it holds the form's value, so it must work from the start.
+  if (!reached && props.name === undefined) {
+    const { id, disabled, "aria-label": name, "aria-invalid": invalid } = props
+    const label = props.options.find((o) => o.value === (props.value ?? props.defaultValue))?.label
+    return (
+      <button
+        {...CLOSED}
+        {...{ id, disabled, "aria-label": name, "aria-invalid": invalid }}
+        {...button}
+        data-slot={long ? "combobox-trigger" : "select-trigger"}
+        className={cn(controlClass, TRIGGER, props.className)}
+      >
+        <span className={cn("truncate", long && !label && "text-muted-foreground")}>{label ?? props.placeholder}</span>
+        <ChevronDownIcon aria-hidden className="size-4 shrink-0 opacity-60" />
+      </button>
+    )
+  }
+  const Dropdown = long ? SearchDropdown : ShortDropdown
+  return <Dropdown {...props} startOpen={reached === "open"} autoFocus={reached === "focus"} />
 }
 export const isLong = ({ options, search }: Pick<Props, "options" | "search">) => !!search || options.length > LONG
 
@@ -71,8 +94,9 @@ function ShortDropdown({
   placeholder,
   disabled,
   className,
+  startOpen,
   ...trigger
-}: Props) {
+}: Props & Reached) {
   // "" is a real choice only when the list offers it; otherwise nothing is chosen yet.
   const chosen = (v?: string) => (v === "" && !options.some((o) => o.value === "") ? null : v)
   return (
@@ -86,7 +110,7 @@ function ShortDropdown({
       required={required}
       placeholder={placeholder}
       disabled={disabled}
-      {...useOpen((open) => !open && onClose?.())}
+      {...useOpen((open) => !open && onClose?.(), startOpen)}
     >
       <SelectTrigger {...trigger} className={cn(controlClass, TRIGGER, className)}>
         <SelectValue className="truncate" />
@@ -121,8 +145,9 @@ export function SearchDropdown({
   placeholder,
   disabled,
   className,
+  startOpen,
   ...trigger
-}: Props) {
+}: Props & Reached) {
   const [button, setButton] = useState<HTMLButtonElement | null>(null)
   const [query, setQuery] = useState("")
   const [own, setOwn] = useState(defaultValue)
@@ -156,7 +181,7 @@ export function SearchDropdown({
       name={name}
       required={required}
       disabled={disabled}
-      {...useOpen((open) => (open ? setQuery("") : onClose?.()))}
+      {...useOpen((open) => (open ? setQuery("") : onClose?.()), startOpen)}
       onOpenChangeComplete={(open) => !open && button?.focus()}
     >
       <ComboboxTrigger {...trigger} ref={setButton} className={cn(controlClass, TRIGGER, className)}>
