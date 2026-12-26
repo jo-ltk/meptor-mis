@@ -1,11 +1,12 @@
 "use client"
 
-import { lazy, Suspense, useState, type ComponentProps } from "react"
+import { useState, type ComponentProps } from "react"
 import { LayoutDashboardIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { loadOnOpen } from "@/components/ui/on-reach"
 
 const load = () => import("./customize-form")
-const CustomizeForm = lazy(() => load().then((m) => ({ default: m.CustomizeForm })))
+const CustomizeForm = loadOnOpen(load, (m) => m.CustomizeForm)
 
 /** The button; the dialog itself is only downloaded when someone goes to open it. */
 export function CustomizeDashboard(props: Omit<ComponentProps<typeof CustomizeForm>, "open" | "setOpen">) {
@@ -27,11 +28,7 @@ export function CustomizeDashboard(props: Omit<ComponentProps<typeof CustomizeFo
         <LayoutDashboardIcon />
         Customize
       </Button>
-      {opened > 0 && (
-        <Suspense fallback={null}>
-          <CustomizeForm key={opened} {...props} open={open} setOpen={setOpen} />
-        </Suspense>
-      )}
+      {opened > 0 && <CustomizeForm key={opened} {...props} open={open} setOpen={setOpen} />}
     </>
   )
 }

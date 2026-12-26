@@ -1,9 +1,9 @@
 "use client"
 
-import { lazy, Suspense } from "react"
 import { Button } from "@ui-sdk/react/button"
 import { ArrowRightIcon } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
+import { loadOnOpen } from "@/components/ui/on-reach"
 import { HR_VIEW_LABEL, HR_VIEWS, nextStep, type HrServiceRow } from "@/lib/recruitment/hr-service-view"
 import { cn } from "@/lib/utils"
 import { rowOfDetail } from "../leads/lead-detail"
@@ -12,7 +12,7 @@ import { useLeadList, type LeadListData } from "../leads/use-lead-list"
 import type { HrServiceSuggestions } from "./hr-service-fields"
 
 const loadProfile = () => import("./hr-service-profile")
-const HrServiceProfile = lazy(() => loadProfile().then((m) => ({ default: m.HrServiceProfile })))
+const HrServiceProfile = loadOnOpen(loadProfile, (m) => m.HrServiceProfile)
 
 const GRID =
   "@4xl:grid @4xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1.05fr)_minmax(0,1.05fr)_minmax(0,1.5fr)_minmax(8rem,0.75fr)_minmax(0,0.85fr)_2.5rem] @4xl:items-center @4xl:gap-4"
@@ -82,16 +82,14 @@ export function HrServiceList(data: LeadListData<HrServiceRow, HrServiceSuggesti
       )}
     >
       {opened && (
-        <Suspense fallback={null}>
-          <HrServiceProfile
-            key={`${opened.id}:${opened.nonce}`}
-            list={list}
-            opened={opened}
-            suggestions={data.suggestions}
-            unknown={UNKNOWN}
-            tools={(row) => step(row, buttonVariants({ size: "sm" }))}
-          />
-        </Suspense>
+        <HrServiceProfile
+          key={`${opened.id}:${opened.nonce}`}
+          list={list}
+          opened={opened}
+          suggestions={data.suggestions}
+          unknown={UNKNOWN}
+          tools={(row) => step(row, buttonVariants({ size: "sm" }))}
+        />
       )}
     </LeadListShell>
   )

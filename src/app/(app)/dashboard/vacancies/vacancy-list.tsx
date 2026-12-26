@@ -1,6 +1,6 @@
 "use client"
 
-import { lazy, Suspense, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { HoverLink as Link } from "@/components/hover-link"
 import { useRouter } from "next/navigation"
 import { Building2Icon, EyeIcon, LockIcon, LockOpenIcon, PencilIcon, PlusIcon } from "lucide-react"
@@ -11,6 +11,7 @@ import { ListSearch, ShowMore } from "@/components/records/list-parts"
 import { NextStepButton } from "@/components/records/next-step-button"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { loadOnOpen } from "@/components/ui/on-reach"
 import { formatDate } from "@/lib/dates"
 import { formatInt } from "@/lib/format"
 import {
@@ -36,9 +37,9 @@ import { useVacancyLive } from "./vacancy-live"
 import { FilledBar, VacancyStatePill, type VacancyRow } from "./vacancy-parts"
 
 const loadJob = () => import("@/components/recruitment/job-dialog")
-const JobDialog = lazy(() => loadJob().then((m) => ({ default: m.JobDialog })))
+const JobDialog = loadOnOpen(loadJob, (m) => m.JobDialog)
 const loadEditor = () => import("./vacancy-dialogs")
-const VacancyEditor = lazy(() => loadEditor().then((m) => ({ default: m.VacancyEditor })))
+const VacancyEditor = loadOnOpen(loadEditor, (m) => m.VacancyEditor)
 
 const PATH = "/dashboard/vacancies"
 const COLUMNS = "lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.5fr)_2.5rem] lg:items-center lg:gap-5"
@@ -296,43 +297,39 @@ export function VacancyList({
       </div>
 
       {opened && (
-        <Suspense fallback={null}>
-          <JobDialog
-            key={opened.id}
-            row={find(opened.id, opened.row)}
-            open={!editing}
-            today={today}
-            canEdit={canEdit}
-            canDelete={canDelete}
-            onClose={closeProfile}
-            onEdit={() => setEditing(find(opened.id, opened.row))}
-            onSaved={(share) => shareSaved(opened.id, share)}
-            onDeleted={() => {
-              closeProfile()
-              // The row that focus would return to is gone.
-              requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }))
-            }}
-          />
-        </Suspense>
+        <JobDialog
+          key={opened.id}
+          row={find(opened.id, opened.row)}
+          open={!editing}
+          today={today}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          onClose={closeProfile}
+          onEdit={() => setEditing(find(opened.id, opened.row))}
+          onSaved={(share) => shareSaved(opened.id, share)}
+          onDeleted={() => {
+            closeProfile()
+            // The row that focus would return to is gone.
+            requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }))
+          }}
+        />
       )}
       {editing && (
-        <Suspense fallback={null}>
-          <VacancyEditor
-            employers={employers}
-            // Editing may move a vacancy to any employer; adding stays with the employer the page is narrowed to.
-            moreEmployers={moreEmployers || (editing !== "add" && !!employerId)}
-            initial={editing === "add" ? emptyVacancy(employers.length === 1 && !moreEmployers ? employers[0].id : "") : editValues(editing)}
-            employerName={editing === "add" ? undefined : editing.employerName}
-            noEmployer={noEmployer}
-            onClose={closeEditor}
-            onSaved={(vacancy) => {
-              const before = editing === "add" ? { employerArchived: false, candidates: [] } : editing
-              closeEditor()
-              // Straight to its board, where the matching candidates are.
-              open({ ...before, ...vacancy })
-            }}
-          />
-        </Suspense>
+        <VacancyEditor
+          employers={employers}
+          // Editing may move a vacancy to any employer; adding stays with the employer the page is narrowed to.
+          moreEmployers={moreEmployers || (editing !== "add" && !!employerId)}
+          initial={editing === "add" ? emptyVacancy(employers.length === 1 && !moreEmployers ? employers[0].id : "") : editValues(editing)}
+          employerName={editing === "add" ? undefined : editing.employerName}
+          noEmployer={noEmployer}
+          onClose={closeEditor}
+          onSaved={(vacancy) => {
+            const before = editing === "add" ? { employerArchived: false, candidates: [] } : editing
+            closeEditor()
+            // Straight to its board, where the matching candidates are.
+            open({ ...before, ...vacancy })
+          }}
+        />
       )}
     </section>
   )

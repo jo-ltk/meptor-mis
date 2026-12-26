@@ -1,16 +1,17 @@
 "use client"
 
-import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState } from "react"
+import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { PlusIcon, WalletIcon } from "lucide-react"
 import { MarkSentButton } from "@/app/(app)/dashboard/quotations/mark-sent-button"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { loadOnOpen } from "@/components/ui/on-reach"
 import type { CompanyChoice } from "@/lib/business-development/flow"
 import { STEP_LABEL, type Step } from "@/lib/business-development/next-step"
 
 /** The forms are only downloaded when somebody goes to open one. */
 const load = () => import("./step-popups")
-const OpenedPopup = lazy(() => load().then((m) => ({ default: m.OpenedPopup })))
+const OpenedPopup = loadOnOpen(load, (m) => m.OpenedPopup)
 const warm = { onPointerEnter: () => void load(), onFocus: () => void load() }
 
 export type Opened =
@@ -30,11 +31,7 @@ export function StepHost({ children }: { children: React.ReactNode }) {
   return (
     <OpenContext.Provider value={open}>
       {children}
-      {opened && (
-        <Suspense fallback={null}>
-          <OpenedPopup key={opened.n} what={opened.what} onClose={() => setOpened(null)} />
-        </Suspense>
-      )}
+      {opened && <OpenedPopup key={opened.n} what={opened.what} onClose={() => setOpened(null)} />}
     </OpenContext.Provider>
   )
 }

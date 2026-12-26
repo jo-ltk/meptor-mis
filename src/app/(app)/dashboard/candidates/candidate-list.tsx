@@ -1,8 +1,8 @@
 "use client"
 
-import { lazy, Suspense } from "react"
 import { BriefcaseIcon } from "lucide-react"
 import { CvDrop } from "@/components/candidates/cv-drop"
+import { loadOnOpen } from "@/components/ui/on-reach"
 import { CANDIDATE_VIEW_LABEL, CANDIDATE_VIEWS, type CandidateRow } from "@/lib/recruitment/candidate-view"
 import { candidateNext } from "@/lib/recruitment/next-step"
 import { LeadItem, LeadListShell, ReachLink } from "../leads/lead-list-shell"
@@ -11,7 +11,7 @@ import { useLeadList, type LeadListData } from "../leads/use-lead-list"
 import type { CandidateSuggestions } from "./candidate-fields"
 
 const loadProfile = () => import("./candidate-profile")
-const CandidateProfile = lazy(() => loadProfile().then((m) => ({ default: m.CandidateProfile })))
+const CandidateProfile = loadOnOpen(loadProfile, (m) => m.CandidateProfile)
 
 const GRID =
   "@4xl:grid @4xl:grid-cols-[minmax(0,1.6fr)_minmax(9.5rem,1fr)_minmax(0,1.1fr)_minmax(8rem,0.9fr)_minmax(0,1.4fr)_2.5rem] @4xl:items-center @4xl:gap-4"
@@ -53,11 +53,7 @@ export function CandidateList(data: LeadListData<CandidateRow, CandidateSuggesti
       )}
     >
       {dropCv && <CvDrop href={list.links.add} />}
-      {opened && (
-        <Suspense fallback={null}>
-          <CandidateProfile key={`${opened.id}:${opened.nonce}`} list={list} opened={opened} about={about} suggestions={data.suggestions} />
-        </Suspense>
-      )}
+      {opened && <CandidateProfile key={`${opened.id}:${opened.nonce}`} list={list} opened={opened} about={about} suggestions={data.suggestions} />}
     </LeadListShell>
   )
 }

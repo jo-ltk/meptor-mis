@@ -1,8 +1,9 @@
 "use client"
 
-import { lazy, Suspense, useState } from "react"
+import { useState } from "react"
 import { BriefcaseIcon, ContactIcon, PlusIcon } from "lucide-react"
 import type { MenuAction } from "@/components/records/action-menu"
+import { loadOnOpen } from "@/components/ui/on-reach"
 import { EMPLOYER_VIEW_LABEL, EMPLOYER_VIEWS, hiringSummary, industryOf, type EmployerRow } from "@/lib/recruitment/employer-view"
 import { employerNext } from "@/lib/recruitment/next-step"
 import { cn } from "@/lib/utils"
@@ -12,7 +13,7 @@ import { useLeadList, type LeadListData } from "../leads/use-lead-list"
 import type { EmployerSuggestions } from "./employer-fields"
 
 const loadProfile = () => import("./employer-profile")
-const EmployerProfile = lazy(() => loadProfile().then((m) => ({ default: m.EmployerProfile })))
+const EmployerProfile = loadOnOpen(loadProfile, (m) => m.EmployerProfile)
 
 const GRID =
   "@4xl:grid @4xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(8rem,0.8fr)_minmax(0,1.3fr)_2.5rem] @4xl:items-center @4xl:gap-4"
@@ -100,18 +101,16 @@ export function EmployerList({
       )}
     >
       {opened && (
-        <Suspense fallback={null}>
-          <EmployerProfile
-            key={`${opened.id}:${opened.nonce}`}
-            list={list}
-            opened={opened}
-            suggestions={data.suggestions}
-            canArchive={data.canArchive}
-            adding={adding}
-            setAdding={setAdding}
-            showBusinessDevelopment={showBusinessDevelopment}
-          />
-        </Suspense>
+        <EmployerProfile
+          key={`${opened.id}:${opened.nonce}`}
+          list={list}
+          opened={opened}
+          suggestions={data.suggestions}
+          canArchive={data.canArchive}
+          adding={adding}
+          setAdding={setAdding}
+          showBusinessDevelopment={showBusinessDevelopment}
+        />
       )}
     </LeadListShell>
   )

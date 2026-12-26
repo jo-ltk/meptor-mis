@@ -1,6 +1,6 @@
 "use client"
 
-import { lazy, Suspense, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
@@ -19,6 +19,7 @@ import { StatusBadge, type StatusTone } from "@/components/status-badge"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { loadOnOpen } from "@/components/ui/on-reach"
 import { Spinner } from "@/components/ui/spinner"
 import { formatDate, formatMonth, today } from "@/lib/dates"
 import { paidPartsAfterSave } from "@/lib/income-live"
@@ -37,8 +38,8 @@ import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 /** The forms are only downloaded when somebody goes to open one. */
 const loadForms = () => import("./income-forms")
-const IncomeForm = lazy(() => loadForms().then((m) => ({ default: m.IncomeForm })))
-const GoalForm = lazy(() => loadForms().then((m) => ({ default: m.GoalForm })))
+const IncomeForm = loadOnOpen(loadForms, (m) => m.IncomeForm)
+const GoalForm = loadOnOpen(loadForms, (m) => m.GoalForm)
 
 export type IncomeRow = {
   id: string
@@ -420,17 +421,15 @@ export function IncomeTable({
         />
       )}
       {canManage && (creating || record) && (
-        <Suspense fallback={null}>
-          <IncomeForm
-            record={record}
-            types={typeOptions}
-            currencies={currencies}
-            consultants={consultants}
-            nextId={nextId}
-            action={sendOnce}
-            onClose={close}
-          />
-        </Suspense>
+        <IncomeForm
+          record={record}
+          types={typeOptions}
+          currencies={currencies}
+          consultants={consultants}
+          nextId={nextId}
+          action={sendOnce}
+          onClose={close}
+        />
       )}
     </section>
   )
@@ -683,11 +682,7 @@ export function TargetsCard({
           </CardAction>
         )}
       </CardHeader>
-      {(open || editing) && (
-        <Suspense fallback={null}>
-          <GoalForm editing={editing} types={targetTypes} currencies={currencies} today={today} action={save} onClose={close} />
-        </Suspense>
-      )}
+      {(open || editing) && <GoalForm editing={editing} types={targetTypes} currencies={currencies} today={today} action={save} onClose={close} />}
       <CardContent>
         <DataTable
           columns={columns}

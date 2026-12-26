@@ -1,15 +1,16 @@
 "use client"
 
-import { lazy, Suspense, useState } from "react"
+import { useState } from "react"
 import { MessageCircleIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { loadOnOpen } from "@/components/ui/on-reach"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useIsMobile } from "@/hooks/use-mobile"
 import type { ClientProfile } from "@/lib/client-profile"
 import { cn } from "@/lib/utils"
 
 const load = () => import("./assistant-chat")
-const AssistantChat = lazy(() => load().then((m) => ({ default: m.AssistantChat })))
+const AssistantChat = loadOnOpen(load, (m) => m.AssistantChat)
 
 /** The round assistant button of every signed-in page. The chat itself is only downloaded when someone goes to open it. */
 export function AssistantWidget({ userName, profile }: { userName: string; profile?: ClientProfile }) {
@@ -44,11 +45,7 @@ export function AssistantWidget({ userName, profile }: { userName: string; profi
         </TooltipTrigger>
         <TooltipContent side="left">{open ? "Close assistant" : "Ask Meptor AI Assistant"}</TooltipContent>
       </Tooltip>
-      {used && (
-        <Suspense fallback={null}>
-          <AssistantChat open={open} setOpen={setOpen} userName={userName} profile={profile} />
-        </Suspense>
-      )}
+      {used && <AssistantChat open={open} setOpen={setOpen} userName={userName} profile={profile} />}
     </>
   )
 }

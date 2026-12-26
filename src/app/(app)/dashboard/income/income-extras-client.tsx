@@ -1,12 +1,13 @@
 "use client"
 
-import { lazy, Suspense, useState } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { loadOnOpen } from "@/components/ui/on-reach"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatDate, formatMonth } from "@/lib/dates"
 import { formatMoney, formatPct } from "@/lib/format"
@@ -25,10 +26,10 @@ import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 /** The forms are only downloaded when somebody goes to open one. */
 const loadForms = () => import("./income-forms")
-const NoIncomeYet = lazy(() => loadForms().then((m) => ({ default: m.NoIncomeYet })))
-const PaymentForm = lazy(() => loadForms().then((m) => ({ default: m.PaymentForm })))
-const ReasonsForm = lazy(() => loadForms().then((m) => ({ default: m.ReasonsForm })))
-const ConsultantForm = lazy(() => loadForms().then((m) => ({ default: m.ConsultantForm })))
+const NoIncomeYet = loadOnOpen(loadForms, (m) => m.NoIncomeYet)
+const PaymentForm = loadOnOpen(loadForms, (m) => m.PaymentForm)
+const ReasonsForm = loadOnOpen(loadForms, (m) => m.ReasonsForm)
+const ConsultantForm = loadOnOpen(loadForms, (m) => m.ConsultantForm)
 
 // ───────────────────────────── record a payment received
 export type OpenIncome = LiveIncome & {
@@ -104,15 +105,9 @@ export function PaymentsCard({
         <PlusIcon />
         Add money
       </Button>
-      {open && !entries.length && (
-        <Suspense fallback={null}>
-          <NoIncomeYet onClose={() => setOpen(false)} />
-        </Suspense>
-      )}
+      {open && !entries.length && <NoIncomeYet onClose={() => setOpen(false)} />}
       {open && !!entries.length && (
-        <Suspense fallback={null}>
-          <PaymentForm entries={entries} search={more ? search : undefined} today={today} action={submit} onClose={() => setOpen(false)} />
-        </Suspense>
+        <PaymentForm entries={entries} search={more ? search : undefined} today={today} action={submit} onClose={() => setOpen(false)} />
       )}
     </>
   )
@@ -221,11 +216,7 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
           <p className="text-body-sm text-muted-foreground">No goals for this period.</p>
         )}
       </CardContent>
-      {edit && (
-        <Suspense fallback={null}>
-          <ReasonsForm edit={edit} action={submit} onClose={() => setEdit(null)} />
-        </Suspense>
-      )}
+      {edit && <ReasonsForm edit={edit} action={submit} onClose={() => setEdit(null)} />}
     </Card>
   )
 }
@@ -453,16 +444,14 @@ export function ConsultantsCard({
         )}
       </CardContent>
       {canManage && (open || edit) && (
-        <Suspense fallback={null}>
-          <ConsultantForm
-            edit={edit}
-            consultants={consultants}
-            currencies={currencies}
-            defaultMonth={defaultMonth}
-            action={submit}
-            onClose={close}
-          />
-        </Suspense>
+        <ConsultantForm
+          edit={edit}
+          consultants={consultants}
+          currencies={currencies}
+          defaultMonth={defaultMonth}
+          action={submit}
+          onClose={close}
+        />
       )}
     </Card>
   )

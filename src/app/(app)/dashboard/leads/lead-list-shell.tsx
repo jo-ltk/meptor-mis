@@ -1,6 +1,6 @@
 "use client"
 
-import { lazy, Suspense, useState } from "react"
+import { useState } from "react"
 import { HoverLink as Link } from "@/components/hover-link"
 import { Button } from "@ui-sdk/react/button"
 import {
@@ -26,6 +26,7 @@ import { LinkTabs } from "@/components/sdk/link-tabs"
 import { StageBadge, stagePill } from "@/components/sdk/stage-badge"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { buttonVariants } from "@/components/ui/button"
+import { loadOnOpen } from "@/components/ui/on-reach"
 import { formatDate } from "@/lib/dates"
 import { formatInt } from "@/lib/format"
 import { isFinished, LEAD_SORT_LABEL, LEAD_SORTS, LEAD_WORDS, UNASSIGNED, type LeadRow } from "@/lib/recruitment/lead-view"
@@ -36,10 +37,10 @@ import { cn } from "@/lib/utils"
 import { changeLeadAssignee } from "./lead-changes-actions"
 import type { LeadListState } from "./use-lead-list"
 
-// Downloaded when one is opened. lazy() forgets that they are generic, hence the types.
+// Downloaded when one is opened. loadOnOpen() forgets that they are generic, hence the types.
 type Dialogs = typeof import("./lead-dialogs")
-const StageDialog = lazy(() => import("./lead-dialogs").then((m) => ({ default: m.StageDialog }))) as unknown as Dialogs["StageDialog"]
-const FollowUpDialog = lazy(() => import("./lead-dialogs").then((m) => ({ default: m.FollowUpDialog }))) as unknown as Dialogs["FollowUpDialog"]
+const StageDialog = loadOnOpen(() => import("./lead-dialogs"), (m) => m.StageDialog) as unknown as Dialogs["StageDialog"]
+const FollowUpDialog = loadOnOpen(() => import("./lead-dialogs"), (m) => m.FollowUpDialog) as unknown as Dialogs["FollowUpDialog"]
 
 /** Controls on a row sit above the name's press area, which covers the whole row. */
 export const ABOVE = "relative z-10"
@@ -250,24 +251,22 @@ export function LeadListShell<R extends LeadRow, S>({
         )}
       </section>
       {children}
-      <Suspense fallback={null}>
-        {quick?.kind === "stage" && (
-          <StageDialog
-            type={type}
-            row={quick.row}
-            stages={stages}
-            initialStageId={quick.stageId}
-            step={quick.step}
-            today={today}
-            endNote={stageNote?.(quick.row)}
-            onClose={() => list.setQuick(null)}
-            onSaved={list.savedQuick}
-          />
-        )}
-        {quick?.kind === "follow-up" && (
-          <FollowUpDialog type={type} row={quick.row} today={today} onClose={() => list.setQuick(null)} onSaved={list.savedQuick} />
-        )}
-      </Suspense>
+      {quick?.kind === "stage" && (
+        <StageDialog
+          type={type}
+          row={quick.row}
+          stages={stages}
+          initialStageId={quick.stageId}
+          step={quick.step}
+          today={today}
+          endNote={stageNote?.(quick.row)}
+          onClose={() => list.setQuick(null)}
+          onSaved={list.savedQuick}
+        />
+      )}
+      {quick?.kind === "follow-up" && (
+        <FollowUpDialog type={type} row={quick.row} today={today} onClose={() => list.setQuick(null)} onSaved={list.savedQuick} />
+      )}
     </>
   )
 }
