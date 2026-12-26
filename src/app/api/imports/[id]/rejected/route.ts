@@ -10,8 +10,7 @@ import { apiError } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { fileResponse, toXlsx } from "@/lib/export"
 import { requirePermission } from "@/lib/session"
-import { withUserContext } from "@/db/rls"
-import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import { resolveActiveOrganisation, withOrganisationContext } from "@/lib/organisation-context"
 import type { Tx } from "@/db"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -24,9 +23,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
     const id = z.uuid().parse((await params).id)
 
-    // Use withUserContext with the explicitly resolved organisation ID to force a fresh transaction.
-    // This ensures we don't nest transactions on PGlite's single connection, which was causing the hang.
-    const result = await withUserContext(user.id, membership.organisationId, async (tx: Tx) => {
+    const result = await withOrganisationContext(user.id, membership.organisationId, async (tx: Tx) => {
       // Organisation filter on top of RLS: a batch id from another organisation is simply "not found".
       const [batch] = await tx
         .select()
