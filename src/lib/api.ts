@@ -11,8 +11,10 @@ import type { Transactions, Tx } from "@/db"
 import { RateLimitedError } from "@/lib/rate-limit"
 import { BodyTooLargeError } from "@/lib/json-body"
 import { EntryFieldError, entryDbErrorMessage, type FieldErrors } from "@/lib/entry-validation"
-import { errorRef, logDbError, newRequestId } from "@/lib/db-errors"
+import { errorRef, logDbError, newRequestId, safeErrorFacts } from "@/lib/db-errors"
 import { withRepeatableSave, withSaveDeadline } from "@/lib/save-deadline"
+
+export { safeErrorFacts }
 
 /** Zod's built-in wording ("Too small: expected string to have >=1 characters"); messages a schema author wrote never match. */
 const ZOD_DEFAULT_MESSAGE = /^(Too small|Too big|Invalid input|Invalid (string|option|format|UUID|email|number|date|key|value))/i
@@ -71,24 +73,6 @@ export function friendlyError(e: unknown): string {
   // Do not emit raw database errors or request objects: drivers may attach SQL, row data or credentials.
   console.error("[api] unhandled error", e instanceof Error ? e.name : "UnknownError", safeErrorFacts(e), `ref=${requestId}`)
   return `Something went wrong. Please try again, and contact your administrator if it keeps happening.${ref}`
-}
-
-/**
- * What a log needs to tell an unhandled failure apart without leaking data: the Postgres error code and its server message
- * (for example `column "x" does not exist`, `permission denied for table y`), plus the object names Postgres reports.
- * Never the query text, parameters or the driver's wrapper message (Drizzle's "Failed query: … params: …" carries row values).
- */
-export function safeErrorFacts(e: unknown): Record<string, string> {
-  const facts: Record<string, string> = {}
-  const pg = (e as { cause?: unknown } | null)?.cause ?? e
-  const o = (pg ?? {}) as Record<string, unknown>
-  for (const k of ["code", "constraint", "table", "column", "routine", "schema"]) if (typeof o[k] === "string") facts[k] = o[k] as string
-  // A Postgres server error (it has a SQLSTATE code) carries its own short message without the parameters,
-  // except data exceptions (class 22), which quote the rejected input ('invalid input syntax for type integer: "…"').
-  if (facts.code?.startsWith("22")) return facts
-  if (facts.code && typeof o.message === "string") facts.message = o.message.slice(0, 300)
-  else if (e instanceof Error && !/Failed query/i.test(e.message)) facts.message = e.message.slice(0, 300)
-  return facts
 }
 
 export function apiError(e: unknown) {

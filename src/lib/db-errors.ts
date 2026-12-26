@@ -69,6 +69,24 @@ export function errorTrail(error: unknown): string {
   return parts.join(">") || "UnknownError"
 }
 
+/**
+ * What a log needs to tell an unhandled failure apart without leaking data: the Postgres error code and its server message
+ * (for example `column "x" does not exist`, `permission denied for table y`), plus the object names Postgres reports.
+ * Never the query text, parameters or the driver's wrapper message (Drizzle's "Failed query: … params: …" carries row values).
+ */
+export function safeErrorFacts(e: unknown): Record<string, string> {
+  const facts: Record<string, string> = {}
+  const pg = (e as { cause?: unknown } | null)?.cause ?? e
+  const o = (pg ?? {}) as Record<string, unknown>
+  for (const k of ["code", "constraint", "table", "column", "routine", "schema"]) if (typeof o[k] === "string") facts[k] = o[k] as string
+  // A Postgres server error (it has a SQLSTATE code) carries its own short message without the parameters,
+  // except data exceptions (class 22), which quote the rejected input ('invalid input syntax for type integer: "…"').
+  if (facts.code?.startsWith("22")) return facts
+  if (facts.code && typeof o.message === "string") facts.message = o.message.slice(0, 300)
+  else if (e instanceof Error && !/Failed query/i.test(e.message)) facts.message = e.message.slice(0, 300)
+  return facts
+}
+
 /** Structured, value-free log line: entity, stable code, Postgres code, request id, error classes. */
 export function logDbError(entity: string, error: unknown, requestId: string): ClassifiedDbError {
   const classified = classifyDbError(error)

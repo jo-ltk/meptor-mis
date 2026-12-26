@@ -23,6 +23,7 @@ import { livePaymentSql } from "@/lib/business-development/received"
 import { bdOutstanding } from "@/lib/business-development/service"
 import { bdAccess } from "@/lib/business-development/access"
 import { nextFreeNumber } from "@/lib/business-development/next-step"
+import { safeErrorFacts } from "@/lib/db-errors"
 import type { IncomeType } from "@/lib/domain"
 import { consultantSummary, targetProgress } from "@/lib/reporting/client"
 import { formatMoney, formatPct } from "@/lib/format"
@@ -270,7 +271,7 @@ async function Content({ searchParams }: Props) {
     ? await bdOutstanding([ctx.range.to]).then(
         ([x]) => x,
         (e: unknown) => {
-          console.error("[income] BD outstanding:", e instanceof Error ? e.message : e)
+          console.error("[income] BD outstanding:", safeErrorFacts(e))
           return null
         },
       )

@@ -6,6 +6,7 @@
 import path from "node:path"
 import { and, eq, sql } from "drizzle-orm"
 import { DEFAULT_LOOKUPS, DEFAULT_SETTINGS, DEFAULT_SOURCES, DEFAULT_STAGES } from "@/lib/config/defaults"
+import { safeErrorFacts } from "@/lib/db-errors"
 import { LEAD_TYPES, LOOKUP_LISTS, normaliseKey } from "@/lib/domain"
 import { databaseKind, getDb, poolerMode, type Db } from "./index"
 import { assertRuntimeDbRole, isTransientConnectionError, isUnsafeDbRoleError } from "./runtime-role"
@@ -307,7 +308,7 @@ export async function startDatabaseBootstrap(options: StartBootstrapOptions = {}
         } catch (error) {
           if (isUnsafeDbRoleError(error)) return onUnsafe(error as Error)
           if (!isTransientConnectionError(error)) {
-            console.error("[db] bootstrap failed in the background; requests will retry lazily", error)
+            console.error("[db] bootstrap failed in the background; requests will retry lazily", safeErrorFacts(error))
             return
           }
         }
@@ -320,11 +321,11 @@ export async function startDatabaseBootstrap(options: StartBootstrapOptions = {}
           return
         } catch (error) {
           if (isUnsafeDbRoleError(error)) {
-            console.error("[db] bootstrap verified an unsafe runtime role; refusing database-backed requests", error)
+            console.error("[db] bootstrap verified an unsafe runtime role; refusing database-backed requests", safeErrorFacts(error))
             return onUnsafe(error as Error)
           }
           if (!isTransientConnectionError(error)) {
-            console.error("[db] bootstrap failed in the background; requests will retry lazily", error)
+            console.error("[db] bootstrap failed in the background; requests will retry lazily", safeErrorFacts(error))
             return
           }
           console.warn(`[db] bootstrap retry still failing transiently; next retry after backoff`)

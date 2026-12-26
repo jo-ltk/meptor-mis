@@ -9,6 +9,7 @@ import { archiveSchemaReady, isoToday, bd, bdRead, requirePermission, lastMonths
 import { bdMoneyExtras } from "./money-summary"
 import { bdReceived, receivedIn } from "./received"
 import type { Range } from "@/lib/dates"
+import { safeErrorFacts } from "@/lib/db-errors"
 import { lookupsOf, lookupsRead } from "./settings"
 import { executeRows } from "@/db/schema-requirements"
 import { together } from "@/db/together"
@@ -812,7 +813,7 @@ const readOverview = bdRead("bdOverview", _bdOverview)
 /** null: could not be read. The page then says so instead of showing part of the money as all of it. */
 export const bdOverview = (ranges: Range[], dates: (string | null)[]): Promise<BdOverview | null> =>
   readOverview(ranges, dates).catch((e: unknown) => {
-    console.error("[dashboard] business development:", e instanceof Error ? e.message : e)
+    console.error("[dashboard] business development:", safeErrorFacts(e))
     return null
   })
 export const notificationFeed = bd(_notificationFeed)
