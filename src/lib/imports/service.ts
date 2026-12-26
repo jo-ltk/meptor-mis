@@ -779,44 +779,48 @@ async function storeCheck(
       const [b] = await tx.insert(s.importBatches).values(batchValues).returning({ id: s.importBatches.id })
       id = b.id
     }
-    for (let i = 0; i < staged.length; i += 500) {
-      const chunk = staged.slice(i, i + 500)
-      const inserted = await tx
-        .insert(s.importRows)
-        .values(
-          chunk.map((r) => ({
-            organisationId,
-            batchId: id!,
-            rowNumber: r.rowNumber,
-            raw: r.raw,
-            normalized: r.normalized,
-            externalId: r.externalId,
-            status: r.status,
-            decision: r.status === "possible_duplicate" ? "exclude" : null,
-            matchedRecordId: r.matchedRecordId,
-            changes: r.changes,
-          })),
-        )
-        .returning({ id: s.importRows.id, rowNumber: s.importRows.rowNumber })
-      const issueValues = inserted.flatMap((row, j) =>
-        chunk[j].issues.map((iss) => ({
-          organisationId,
-          batchId: id!,
-          rowId: row.id,
-          field: iss.field,
-          severity: iss.severity,
-          code: iss.code,
-          message: iss.message,
-          value: iss.value ?? null,
-        })),
-      )
-      for (let k = 0; k < issueValues.length; k += 1000) await tx.insert(s.importRowIssues).values(issueValues.slice(k, k + 1000))
-    }
-    return id!
+    for (let i = 0; i < staged.length; i += 500) await storeRows(tx, organisationId, id, staged.slice(i, i + 500))
+    return id
   }
   const batchId = await store()
 
   return { batchId, counts, unmapped, duplicateOfBatchId: dupBatch?.id ?? null }
+}
+
+/** Text as the database can hold it: a cut in the middle of an emoji leaves half a character, which JSON for PostgreSQL may not contain. */
+const storable = (_key: string, value: unknown) => (typeof value === "string" ? value.toWellFormed().replaceAll("\u0000", "") : value)
+
+/**
+ * Checked rows with their issues, sent as two JSON values. One parameter per field was over 100,000 of them for 10,000 rows, and writing
+ * and reading those statements took far longer than storing the rows.
+ */
+async function storeRows(tx: Tx, organisationId: string, batchId: string, staged: StagedRow[]) {
+  const rows = staged.map((r) => ({
+    row_number: r.rowNumber,
+    raw: r.raw,
+    normalized: r.normalized,
+    external_id: r.externalId,
+    status: r.status,
+    decision: r.status === "possible_duplicate" ? "exclude" : null,
+    matched_record_id: r.matchedRecordId,
+    changes: r.changes,
+  }))
+  const issues = staged.flatMap((r) => r.issues.map((i) => ({ row_number: r.rowNumber, ...i }))).map((i, position) => ({ position, ...i }))
+  await tx.execute(sql`
+    WITH stored AS (
+      INSERT INTO import_rows (organisation_id, batch_id, row_number, raw, normalized, external_id, status, decision, matched_record_id, changes)
+      SELECT ${organisationId}::uuid, ${batchId}::uuid, r.*
+      FROM json_to_recordset(${JSON.stringify(rows, storable)}::text::json) AS r(
+        row_number int, raw jsonb, normalized jsonb, external_id text, status text, decision text, matched_record_id text, changes jsonb)
+      ORDER BY r.row_number
+      RETURNING id, row_number
+    )
+    INSERT INTO import_row_issues (organisation_id, batch_id, row_id, field, severity, code, message, value)
+    SELECT ${organisationId}::uuid, ${batchId}::uuid, stored.id, i.field, i.severity, i.code, i.message, i.value
+    FROM json_to_recordset(${JSON.stringify(issues, storable)}::text::json) AS i(
+      position int, row_number int, field text, severity text, code text, message text, value text)
+    JOIN stored ON stored.row_number = i.row_number
+    ORDER BY i.position`)
 }
 
 // ───────────────────────────── commit

@@ -67,10 +67,27 @@ async function check(name: string, rows: Cell[][]) {
   const row = (n: number) => {
     const r = staged.find((x) => x.rowNumber === n)!
     const own = issues.filter((i) => i.rowId === r.id)
-    return { ...r, n: r.normalized as Record<string, unknown>, codes: own.map((i) => i.code), text: own.map((i) => i.message).join(" ") }
+    return { ...r, n: r.normalized as Record<string, unknown>, codes: own.map((i) => i.code), text: own.map((i) => i.message).join(" "), values: own.map((i) => i.value) }
   }
   return { dataType, row, save: () => commitBatch(db, { batchId, userId: USER, acknowledgeDuplicateFile: true }) }
 }
+
+describe("odd text", () => {
+  it("keeps a row whose long text is cut in the middle of an emoji, and every issue stays with its own row", async () => {
+    const { row, save } = await check("Candidates", [
+      ["ID", "Name", "Phone", "Enquiry Date", "Notes"],
+      ["ODD-1", "Asha", "9847011111", D, `${"x".repeat(1999)}😀 end`],
+      ["ODD-2", "Ravi", "9847022222", `${"y".repeat(199)}😀`, "മലയാളം 😀 \"quoted\" \\ back"],
+      ["ODD-3", "Meera", "9847033333", D, "ok"],
+    ])
+    expect(String(row(2).n.notes)).toHaveLength(2000)
+    const cut = (v: string | null) => v?.startsWith("yyy") && v.length === 200
+    expect(row(3).values.some(cut)).toBe(true)
+    for (const n of [2, 4]) expect(row(n).values.some(cut)).toBe(false)
+    expect((row(3).raw as Record<string, unknown>).Notes).toBe('മലയാളം 😀 "quoted" \\ back')
+    expect((await save()).inserted).toBe(3)
+  })
+})
 
 describe("income", () => {
   const H = ["Income Date", "Income Type", "Amount", "Currency", "Status", "Payment Date", "Amount Paid", "Reference"]
