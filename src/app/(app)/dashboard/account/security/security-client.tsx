@@ -5,12 +5,22 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { authClient } from "@/lib/auth-client"
 import { mfaSetupErrorMessage } from "@/lib/mfa-error"
+import { settleAction } from "@/lib/use-action"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+
+/** The answer of one request, or null after saying why when it fails or takes longer than 15 seconds. */
+export async function answerOrSay<T>(call: () => Promise<T>, say: (message: string) => void): Promise<T | null> {
+  let answer: T | null = null
+  await settleAction(async () => {
+    answer = await call()
+  }, say)
+  return answer
+}
 
 /**
  * Authenticator (TOTP) setup and recovery codes.
@@ -42,8 +52,9 @@ export function AccountSecurity({
   async function enable() {
     setBusy(true)
     setError(null)
-    const r = await authClient.twoFactor.enable({ password, issuer: "Meptor MIS", method: "totp" })
+    const r = await answerOrSay(() => authClient.twoFactor.enable({ password, issuer: "Meptor MIS", method: "totp" }), setError)
     setBusy(false)
+    if (!r) return
     if (r.error) {
       setError(mfaSetupErrorMessage(r.error))
       return
@@ -60,8 +71,9 @@ export function AccountSecurity({
   async function verifySetup() {
     setBusy(true)
     setError(null)
-    const r = await authClient.twoFactor.verifyTotp({ code, trustDevice: false })
+    const r = await answerOrSay(() => authClient.twoFactor.verifyTotp({ code, trustDevice: false }), setError)
     setBusy(false)
+    if (!r) return
     if (r.error) {
       setError("That authenticator code was not accepted.")
       return
@@ -95,8 +107,9 @@ export function AccountSecurity({
       return
     setBusy(true)
     setError(null)
-    const r = await authClient.twoFactor.generateBackupCodes({ password })
+    const r = await answerOrSay(() => authClient.twoFactor.generateBackupCodes({ password }), setError)
     setBusy(false)
+    if (!r) return
     if (r.error) {
       setError("You did not get new codes. Check your current password and try again.")
       return
@@ -118,12 +131,17 @@ export function AccountSecurity({
       return
     setBusy(true)
     setError(null)
-    const r = await fetch("/api/auth/two-factor/disable", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ password }),
-    })
+    const r = await answerOrSay(
+      () =>
+        fetch("/api/auth/two-factor/disable", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ password }),
+        }),
+      setError,
+    )
     setBusy(false)
+    if (!r) return
     if (!r.ok) {
       setError("Two-step sign-in was not turned off. Check your password and try again.")
       return
@@ -305,8 +323,9 @@ export function ChangePassword() {
     if (next.length < 10) return setError("Use at least 10 characters for the new password.")
     if (next !== confirm) return setError("New passwords do not match.")
     setBusy(true)
-    const r = await authClient.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: true })
+    const r = await answerOrSay(() => authClient.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: true }), setError)
     setBusy(false)
+    if (!r) return
     if (r.error) return setError(r.error.message || "Could not change password. Check current password.")
     setCurrent("")
     setNext("")

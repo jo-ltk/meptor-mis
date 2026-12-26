@@ -8,6 +8,7 @@ import { confirmDialog } from "@/components/confirm-dialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { answerOrSay } from "./security-client"
 
 const LINK_ERRORS: Record<string, string> = {
   email_does_not_match: "That Google account uses a different email address. Choose the Google account with your Meptor email.",
@@ -30,11 +31,16 @@ export function GoogleConnection({ accountId, twoFactorEnabled }: { accountId: s
   async function connect() {
     setBusy(true)
     setError(null)
-    const r = await authClient.linkSocial({
-      provider: "google",
-      callbackURL: "/dashboard/account/security",
-      errorCallbackURL: "/dashboard/account/security",
-    })
+    const r = await answerOrSay(
+      () =>
+        authClient.linkSocial({
+          provider: "google",
+          callbackURL: "/dashboard/account/security",
+          errorCallbackURL: "/dashboard/account/security",
+        }),
+      setError,
+    )
+    if (!r) return setBusy(false)
     if (r.error) {
       setBusy(false)
       setError("Google could not be connected. Try again in a moment.")
@@ -55,8 +61,9 @@ export function GoogleConnection({ accountId, twoFactorEnabled }: { accountId: s
     if (!accountId) return
     setBusy(true)
     setError(null)
-    const r = await authClient.unlinkAccount({ accountId })
+    const r = await answerOrSay(() => authClient.unlinkAccount({ accountId }), setError)
     setBusy(false)
+    if (!r) return
     if (r.error) {
       setError("Google could not be disconnected. Try again in a moment.")
       return
