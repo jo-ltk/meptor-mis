@@ -2,6 +2,8 @@
 import * as Sentry from "@sentry/nextjs"
 import { afterAll, expect, it, vi } from "vitest"
 
+import { sanitizeSentrySpan } from "@/lib/sentry-privacy"
+
 const { sent } = vi.hoisted(() => {
   process.env.NEXT_PUBLIC_SENTRY_DSN = "http://abc@127.0.0.1:9/1"
   return { sent: [] as string[] }
@@ -45,11 +47,30 @@ it("sends timing records and errors without passwords, names, phone numbers, IP 
     ),
   )
   Sentry.captureException(new Error(`Failed query: select id from leads where name = $1\nparams: ${secret.name},+91${secret.phone}`))
+  // A clicked button is described by its label, and Next.js logs whole addresses.
+  Sentry.addBreadcrumb({ category: "ui.click", message: `a.btn[aria-label="Call ${secret.name}, ${secret.phone}"]` })
+  Sentry.addBreadcrumb({ category: "console", message: "x", data: { arguments: [`Failed to fetch https://app.example/dashboard/leads?q=${secret.name}`] } })
+  Sentry.captureException(new Error(`No page for /dashboard/invitations/accept?token=${secret.invite}`))
   await Sentry.flush(2000)
 
   const all = sent.join("\n")
   expect(all).toContain("/dashboard/leads")
   expect(all).toContain("select id from leads where name = $1")
   expect(all).toContain("Failed query")
+  expect(all).toContain("a.btn[aria-label]")
   for (const text of Object.values(secret)) expect(all, text).not.toContain(text)
+})
+
+it("cleans the request name in the trace header", () => {
+  const dsc = { transaction: `GET /login/reset-password?token=${secret.reset}` }
+  Sentry.getClient()!.emit("createDsc", dsc as never)
+  expect(dsc.transaction).toBe("GET /login/reset-password")
+})
+
+it("is not slowed down by a very long address", () => {
+  for (const target of ["/".repeat(100_000), "a".repeat(100_000), "?a".repeat(50_000), "a@".repeat(50_000), '[title="'.repeat(12_000)]) {
+    const start = performance.now()
+    sanitizeSentrySpan({ name: target, attributes: { "http.target": target } })
+    expect(performance.now() - start).toBeLessThan(150)
+  }
 })

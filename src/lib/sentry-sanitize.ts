@@ -11,6 +11,9 @@ const REDACTED = "[redacted]"
 
 // value patterns to redact anywhere in strings
 const PATTERNS: Array<[RegExp, string]> = [
+  [/[?#][^\s"'=?#]{1,100}=[^\s"']*/g, ""], // "/leads?q=Asha", "https://x/accept?token=1": only the address stays
+  [/\b(token|q|search|phone|email|name)=[^\s&"']+/gi, `$1=${REDACTED}`],
+  [/\[(aria-label|title|alt|name|placeholder|value)="[\s\S]{0,500}?"\]/g, "[$1]"], // a clicked button is described by its label: "Call Asha, 98470…"
   [/(\bparams:)[\s\S]*$/i, `$1 ${REDACTED}`], // "Failed query: … params: <names, phone numbers>"
   [/(\/reset-password\/)[^/?#\s"']+/gi, `$1${REDACTED}`], // the link itself is the key
   [/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, `$1${REDACTED}`],
@@ -21,13 +24,16 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\b(password|passwd|secret|api[-_]?key)\s*[:=]\s*\S+/gi, `$1${REDACTED}`],
   [/postgres(ql)?:\/\/[^\s"'`]+/gi, REDACTED], // DB connection strings
   [/mongodb(\+srv)?:\/\/[^\s"'`]+/gi, REDACTED],
-  [/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, "[email]"], // minimise PII (not strictly secret)
+  [/[a-z0-9._%+-]{1,64}@[a-z0-9.-]+\.[a-z]{2,}/gi, "[email]"], // minimise PII (not strictly secret)
   [/\b[A-Fa-f0-9]{32,}\b/g, REDACTED], // long hex keys
   [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, REDACTED], // JWT
 ]
 
+/** Longest text that is cleaned and sent; what follows is cut, so a very long address cannot keep the server busy. */
+const MAX_TEXT = 4000
+
 export function redactString(s: string): string {
-  let out = s
+  let out = s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}…` : s
   for (const [re, rep] of PATTERNS) out = out.replace(re, rep)
   return out
 }
@@ -74,6 +80,7 @@ export function sanitizeSentryEvent<T>(event: T): T {
     }
     // message / exception strings
     if (typeof e.message === "string") e.message = redactString(e.message)
+    if (typeof e.transaction === "string") e.transaction = redactString(e.transaction)
     const ex = e.exception as AnyObj | undefined
     if (ex && Array.isArray((ex as AnyObj).values))
       for (const v of (ex as AnyObj).values as AnyObj[]) {

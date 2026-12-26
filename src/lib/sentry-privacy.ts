@@ -8,21 +8,25 @@ import { redactString, sanitizeSentryEvent } from "./sentry-sanitize"
 const DROP = /(^|\.)(query|body|cookies?)(\.|$)|query_string|client\.address|ip_address|\bpeer\.(ip|address)|^user\.(?!id$)|\.header\./i
 const NOT_DROPPED = /^db\.query\.(text|summary)$/
 
-/** "/leads?q=Asha" and "https://x/y?token=1" keep only the address. */
-const withoutQuery = (text: string) => text.replace(/((?:https?:\/\/|\/)[^\s?#"']*)[?#][^\s"']*/gi, "$1")
-
-const cleanText = (text: string) => redactString(withoutQuery(text))
-
 type SpanLike = { name: string; attributes: Record<string, unknown> }
 
 export function sanitizeSentrySpan<T extends SpanLike>(span: T): T {
-  span.name = cleanText(String(span.name ?? ""))
+  span.name = redactString(String(span.name ?? ""))
   for (const [key, value] of Object.entries(span.attributes ?? {})) {
     if (DROP.test(key) && !NOT_DROPPED.test(key)) delete span.attributes[key]
-    else if (typeof value === "string") span.attributes[key] = cleanText(value)
-    else if (Array.isArray(value)) span.attributes[key] = value.map((v) => (typeof v === "string" ? cleanText(v) : v))
+    else if (typeof value === "string") span.attributes[key] = redactString(value)
+    else if (Array.isArray(value)) span.attributes[key] = value.map((v) => (typeof v === "string" ? redactString(v) : v))
   }
   return span
+}
+
+type TraceClient = { on(hook: "createDsc", callback: (dsc: { transaction?: string }) => void): unknown }
+
+/** The request name also travels in a header beside the spans, which beforeSendSpan does not see. */
+export function cleanTraceHeader(client: TraceClient | undefined) {
+  client?.on("createDsc", (dsc) => {
+    if (dsc.transaction) dsc.transaction = redactString(dsc.transaction)
+  })
 }
 
 export const sentryPrivacy = {
