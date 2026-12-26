@@ -54,7 +54,8 @@ async function bdDashboardFingerprint(db: ReturnType<typeof getUserDb>): Promise
 async function _dashboardData() {
   const me = await requirePermission("bd:view")
   const db = getUserDb()
-  if (process.env.MIS_ENGINE_CACHE === "off") return computeDashboardData(me, db)
+  // For an employee the check costs as much as the figures: row security looks at every record on its own.
+  if (process.env.MIS_ENGINE_CACHE === "off" || me.role === "employee") return computeDashboardData(me, db)
   // Scope: employee dashboards are filtered to their own rows, and "due today / collected today" depend on the date.
   const scope = [me.id, me.role, me.orgRole ?? "", getCurrentOrgId() ?? me.activeOrganisationId ?? "", isoToday()].join("|")
   const fingerprint = await bdDashboardFingerprint(db)
