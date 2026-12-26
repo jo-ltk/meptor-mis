@@ -154,8 +154,9 @@ export async function withUserContext<T>(
     // to the next client when the transaction pooler returns this backend to its pool): identity plus guard rails. If a serverless function is frozen or a query
     // runs away mid-transaction, PostgreSQL ends it instead of holding row locks (invoices/payments FOR UPDATE) and the
     // pinned pooler connection indefinitely. Works with any pooler mode and needs no role-level setting.
+    // No JIT: PostgreSQL spent longer compiling a page's query (0.7 s for the business board) than running it.
     await tx.execute(
-      sql`select set_config('app.identity_token', ${token}, true), set_config('statement_timeout', ${limits.statement}, true), set_config('lock_timeout', ${limits.lock}, true), set_config('idle_in_transaction_session_timeout', ${TX_IDLE_TIMEOUT}, true), set_config('idle_session_timeout', ${sessionIdleTimeout()}, true)`,
+      sql`select set_config('app.identity_token', ${token}, true), set_config('statement_timeout', ${limits.statement}, true), set_config('lock_timeout', ${limits.lock}, true), set_config('idle_in_transaction_session_timeout', ${TX_IDLE_TIMEOUT}, true), set_config('idle_session_timeout', ${sessionIdleTimeout()}, true), set_config('jit', 'off', true)`,
     )
     // The caller gave up on this connection and runs the work again on another one: it must not run twice.
     if (abandoned) throw new ConnectionStalledError()
