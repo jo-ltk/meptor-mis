@@ -21,8 +21,10 @@ export async function readBranding(db: DbOrTx, organisationId: string): Promise<
   return normaliseBranding(row?.value)
 }
 
-export type AssetChange = { file: { data: Uint8Array } | null; remove: boolean }
-const NO_CHANGE: AssetChange = { file: null, remove: false }
+export type AssetUpload = { data: Uint8Array } | null
+type StoredAsset = { key: string; type: string }
+export type AssetChange = { stored: StoredAsset | null; remove: boolean }
+const NO_CHANGE: AssetChange = { stored: null, remove: false }
 
 export type SaveBrandingParams = {
   organisationId: string
@@ -30,39 +32,52 @@ export type SaveBrandingParams = {
   input: unknown
   logo?: AssetChange
   favicon?: AssetChange
-  storage?: Storage
 }
 
 /**
- * Validates the whole submission first (fields and images), then stores new images, then writes the settings row.
- * Nothing is written when any part is invalid. Replaced images are unlinked from settings; the stored objects are left
- * in private storage (the storage layer has no delete).
+ * Validates the whole submission first (fields and images), then stores the new images for saveBranding to link. Nothing is stored when
+ * any part is invalid. Never call this inside a transaction: the upload would keep the only database connection waiting.
+ */
+export async function storeBrandingAssets(p: {
+  organisationId: string
+  input: unknown
+  logo: AssetUpload
+  favicon: AssetUpload
+  storage?: Storage
+}): Promise<Record<AssetKind, StoredAsset | null>> {
+  brandingInputSchema.parse(p.input)
+  const types = {
+    logo: p.logo && validateAsset("logo", p.logo.data),
+    favicon: p.favicon && validateAsset("favicon", p.favicon.data),
+  }
+  const stored: Record<AssetKind, StoredAsset | null> = { logo: null, favicon: null }
+  for (const kind of ["logo", "favicon"] as const) {
+    const file = p[kind]
+    const type = types[kind]
+    if (!file || !type) continue
+    const key = newBrandingKey(p.organisationId, type)
+    await (p.storage ?? getStorage()).write(key, file.data, IMAGE_MIME[type])
+    stored[kind] = { key, type: IMAGE_MIME[type] }
+  }
+  return stored
+}
+
+/**
+ * Writes the settings row. New images must already be stored (storeBrandingAssets). Replaced images are unlinked from settings; the
+ * stored objects are left in private storage (the storage layer has no delete).
  */
 export async function saveBranding(db: DbOrTx, p: SaveBrandingParams): Promise<{ before: Branding; after: Branding }> {
   const input = brandingInputSchema.parse(p.input)
   const before = await readBranding(db, p.organisationId)
-
-  const plan: Record<AssetKind, { change: AssetChange; type: ReturnType<typeof validateAsset> | null }> = {
-    logo: { change: p.logo ?? NO_CHANGE, type: null },
-    favicon: { change: p.favicon ?? NO_CHANGE, type: null },
-  }
-  for (const kind of ["logo", "favicon"] as const) {
-    const f = plan[kind].change.file
-    if (f) plan[kind].type = validateAsset(kind, f.data)
-  }
-
-  const storage = p.storage ?? getStorage()
   const assets = { ...before.assets }
   let changed = false
   for (const kind of ["logo", "favicon"] as const) {
-    const { change, type } = plan[kind]
+    const change = p[kind] ?? NO_CHANGE
     const keyField = kind === "logo" ? "logoKey" : "faviconKey"
     const typeField = kind === "logo" ? "logoType" : "faviconType"
-    if (change.file && type) {
-      const key = newBrandingKey(p.organisationId, type)
-      await storage.write(key, change.file.data, IMAGE_MIME[type])
-      assets[keyField] = key
-      assets[typeField] = IMAGE_MIME[type]
+    if (change.stored) {
+      assets[keyField] = change.stored.key
+      assets[typeField] = change.stored.type
       changed = true
     } else if (change.remove && assets[keyField]) {
       assets[keyField] = null

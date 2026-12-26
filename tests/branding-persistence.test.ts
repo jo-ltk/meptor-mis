@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 const { auth, ctx } = vi.hoisted(() => ({
   auth: { signedOut: false, user: { id: "brand-admin", name: "Admin", email: "brand-admin@example.com", role: "admin" } },
-  ctx: { orgId: "00000000-0000-0000-0000-000000000001" },
+  ctx: { orgId: "00000000-0000-0000-0000-000000000001", open: 0 },
 }))
 
 vi.mock("server-only", () => ({}))
@@ -24,6 +24,17 @@ vi.mock("@/db/rls", () => ({
 vi.mock("@/lib/organisation-context", () => ({
   withActiveOrganisationContext: async (_u: string, _o: unknown, fn: (tx: unknown) => Promise<unknown>) =>
     fn((await import("@/db")).getDb()),
+  organisationSteps: async () => ({
+    transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+      const { getDb } = await import("@/db")
+      ctx.open++
+      try {
+        return await fn(getDb())
+      } finally {
+        ctx.open--
+      }
+    },
+  }),
 }))
 vi.mock("@/lib/session", async () => {
   const { can } = await import("@/lib/permissions")
@@ -48,6 +59,7 @@ import { saveBrandingAction } from "@/app/(app)/dashboard/admin/settings/brandin
 import { GET as getAsset } from "@/app/api/branding/asset/route"
 import { DEFAULT_BRANDING_INPUT, type BrandingInput } from "@/lib/branding/model"
 import { readBranding } from "@/lib/branding/service"
+import { getStorage } from "@/lib/storage"
 import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 const OTHER_ORG = "00000000-0000-0000-0000-0000000000b2"
@@ -144,6 +156,20 @@ describe("branding persistence", () => {
 
     await saveBrandingAction(form(settings(), {}, { removeLogo: "1" }))
     expect((await readBranding(db, TEST_ORG_ID)).assets.logoKey).toBeNull()
+  })
+
+  it("uploads a logo while no transaction is open, and keeps the old branding when the upload fails", async () => {
+    const before = await readBranding(db, TEST_ORG_ID)
+    let open = -1
+    const write = vi.spyOn(getStorage(), "write").mockImplementation(async () => {
+      open = ctx.open
+      throw new Error("storage is down")
+    })
+    const r = await saveBrandingAction(form(settings(), { logo: PNG }))
+    write.mockRestore()
+    expect(r.ok).toBe(false)
+    expect(open).toBe(0)
+    expect(await readBranding(db, TEST_ORG_ID)).toEqual(before)
   })
 
   it("rejects SVG and oversized logos without changing anything", async () => {
