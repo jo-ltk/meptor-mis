@@ -116,7 +116,9 @@ export function bd<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {
 export function bdRead<A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R>) {
   const run = bd(fn)
   return async (...args: A): Promise<R> => {
-    if (verifiedUser.getStore() !== undefined) return run(...args)
+    // Inside an open transaction this must run on it: waiting there for a read another caller started, which queues for the same single
+    // connection, froze both until the 4 s limit (the menu badges against the dashboard).
+    if (verifiedUser.getStore() !== undefined || hasVerifiedContext()) return run(...args)
     let key: string
     try {
       key = JSON.stringify(args) ?? ""

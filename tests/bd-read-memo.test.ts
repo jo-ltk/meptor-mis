@@ -36,7 +36,8 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { REQUEST_ID_HEADER } from "@/lib/request-id"
-import { createCompany, dashboardData, listCompanies } from "@/lib/business-development/service"
+import { bdWaiting, createCompany, dashboardData, listCompanies } from "@/lib/business-development/service"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
 let client: PGlite
@@ -81,6 +82,23 @@ describe("bdRead request memo", () => {
     expect(await listCompanies()).toBe(first)
     const d1 = await dashboardData()
     expect(await dashboardData()).toBe(d1)
+  })
+
+  it("does not freeze when a read inside a transaction was already asked for outside it", async () => {
+    inRequest("req-freeze")
+    const user = authState.currentUser
+    let opened!: () => void, go!: () => void
+    const isOpen = new Promise<void>((r) => (opened = r)), started = new Promise<void>((r) => (go = r))
+    const badges = withActiveOrganisationContext(user.id, null, async () => {
+      opened()
+      await started
+      // Fails inside the transaction, which frees the connection again.
+      return Promise.race([bdWaiting(), new Promise<never>((_, no) => setTimeout(() => no(new Error("frozen")), 3_000))])
+    })
+    await isOpen
+    const page = bdWaiting() // queues for the one connection the badges hold
+    go()
+    expect(await badges).toEqual(await page)
   })
 
   it("never shares across requests or users", async () => {
