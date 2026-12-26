@@ -138,6 +138,24 @@ describe("a vacancy edited from an old copy", () => {
   })
 })
 
+describe("a shared CV updated from an old copy", () => {
+  it("is refused after a colleague's change, and the same update sent again is accepted", async () => {
+    const candidate = await lead("candidate", "Devi")
+    const id = await share(candidate.id, (await lead("employer", "Two Updates")).id)
+    const stored = async () => (await db.select().from(s.candidateSubmissions).where(eq(s.candidateSubmissions.id, id)))[0]
+    const old = { id, version: (await stored()).updatedAt.toISOString(), interviewStage: "cv_shared", outcome: "pending" }
+    await new Promise((r) => setTimeout(r, 5))
+    const interview = { ...old, interviewStage: "interview_scheduled", interviewDate: today, notes: "At 10" }
+    expect(await updateSubmissionAction(interview)).toMatchObject({ ok: true })
+    expect(await updateSubmissionAction({ ...old, notes: "Call back" })).toEqual({ ok: false, error: CHANGED })
+    const now = await stored()
+    expect(now).toMatchObject({ interviewStage: "interview_scheduled", interviewDate: today, notes: "At 10" })
+    expect(await updateSubmissionAction(interview)).toMatchObject({ ok: true })
+    expect(await stored()).toEqual(now)
+    expect(await updateSubmissionAction({ ...interview, version: now.updatedAt.toISOString(), notes: "At 11" })).toMatchObject({ ok: true })
+  })
+})
+
 describe("the same CV shared twice at once", () => {
   it("is one share: the second person is told it was already shared", async () => {
     const candidate = await lead("candidate", "Binu")

@@ -55,6 +55,8 @@ export const submissionInputSchema = z
   .refine((v) => !v.interviewDate || v.interviewDate >= v.sharedDate, { message: "The interview date cannot be before the CV was shared." })
 export const submissionUpdateSchema = z.object({
   id: z.uuid(),
+  /** updatedAt of the copy the change was made on. */
+  version: z.string().optional(),
   interviewStage: z.enum(SUBMISSION_STAGES),
   interviewDate: optionalDate,
   outcome: z.enum(SUBMISSION_OUTCOMES),

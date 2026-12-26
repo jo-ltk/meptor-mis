@@ -106,7 +106,7 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
   ): Promise<string | null | false> {
     if (skipsSelected(c, values)) return `${JOIN_AFTER_SELECTED} Move ${c.candidateName} to Selected first, then to Joined.`
     if (question && !(await confirmDialog(question))) return false
-    const input = { id: c.id, ...values, confirmed: !!question }
+    const input = { id: c.id, version: c.updatedAt, ...values, confirmed: !!question }
     return send(c.id, { id: c.candidateLeadId, name: c.candidateName }, () => updateSubmissionAction(input), done, c)
   }
   const orToast = async (problem: Promise<string | null | false>) => {

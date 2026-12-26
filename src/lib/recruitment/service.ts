@@ -564,19 +564,19 @@ export async function updateSubmission(db: DbOrTx, organisationId: string, actor
     .where(and(eq(s.candidateSubmissions.id, p.id), eq(s.candidateSubmissions.organisationId, organisationId)))
     .for("update")
   if (!before) throw new BusinessRuleError("This CV submission could not be found.")
+  const fields = {
+    interviewStage: p.interviewStage,
+    interviewDate: p.interviewDate || null,
+    outcome: p.outcome,
+    notes: p.notes || null,
+  }
+  if (alreadySaved(before, p.version, fields)) return before
   checkMove(before, p, p.confirmed)
   if (p.interviewDate && p.interviewDate < before.sharedDate)
     throw new BusinessRuleError("The interview date cannot be before the CV was shared.")
   const [row] = await db
     .update(s.candidateSubmissions)
-    .set({
-      interviewStage: p.interviewStage,
-      interviewDate: p.interviewDate || null,
-      outcome: p.outcome,
-      notes: p.notes || null,
-      updatedBy: actor.id,
-      updatedAt: new Date(),
-    })
+    .set({ ...fields, updatedBy: actor.id, updatedAt: new Date() })
     .where(and(eq(s.candidateSubmissions.id, p.id), eq(s.candidateSubmissions.organisationId, organisationId)))
     .returning()
   if (!row) throw new BusinessRuleError("The record could not be saved.")

@@ -16,7 +16,7 @@ const OUTCOMES: [string, string][] = SUBMISSION_OUTCOMES.map((x) => [x, x === "p
 
 /** Interview date, note, and every stage and result: what the one-press steps do not ask for. */
 export function ShareDetails({
-  share,
+  share: latest,
   title,
   shares,
   onClose,
@@ -26,6 +26,8 @@ export function ShareDetails({
   shares: Shares
   onClose: () => void
 }) {
+  // The copy the fields were filled from: a newer one read meanwhile must not pass for what is on screen (its version is sent).
+  const [share] = useState(latest)
   const [stage, setStage] = useState(share.interviewStage)
   const [outcome, setOutcome] = useState(share.outcome)
   const [date, setDate] = useState(share.interviewDate ?? "")
