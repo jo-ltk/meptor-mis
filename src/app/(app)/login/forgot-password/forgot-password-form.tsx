@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { authAnswer } from "@/lib/auth-adapter"
 import { authClient } from "@/lib/auth-client"
 
 const schema = z.object({ email: z.email("Please enter a valid email address.") })
@@ -21,10 +22,12 @@ export function ForgotPasswordForm() {
 
   async function onSubmit(values: z.infer<typeof schema>) {
     setError(null)
-    const { error } = await authClient.requestPasswordReset({
-      email: values.email,
-      redirectTo: `${window.location.origin}/login/reset-password`,
-    })
+    const { error } = await authAnswer(
+      authClient.requestPasswordReset({
+        email: values.email,
+        redirectTo: `${window.location.origin}/login/reset-password`,
+      }),
+    )
     if (error) {
       setError(
         [

@@ -12,6 +12,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { authClient } from "@/lib/auth-client"
+import { withSaveTimeout } from "@/lib/save-timeout"
 
 const schema = z
   .object({
@@ -56,7 +57,10 @@ export function ResetPasswordForm() {
 
   async function onSubmit(values: z.infer<typeof schema>) {
     setError(null)
-    const { error } = await authClient.resetPassword({ newPassword: values.password, token: token! })
+    const answer = await withSaveTimeout(authClient.resetPassword({ newPassword: values.password, token: token! }), 15_000).catch(() => null)
+    // The link works once, so a lost answer may mean the password did change.
+    if (!answer) return setError("We could not confirm the change. Try to sign in with the new password. If that fails, try again here.")
+    const { error } = answer
     if (error) {
       setError(
         [

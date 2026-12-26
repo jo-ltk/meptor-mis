@@ -7,6 +7,7 @@
  */
 import { authClient } from "@/lib/auth-client"
 import { signUpPath, siteConfig } from "@/config/site"
+import { withSaveTimeout } from "@/lib/save-timeout"
 
 export interface AuthResult {
   ok: boolean
@@ -29,13 +30,27 @@ const detail = (e: { message?: string; statusText?: string; code?: string; statu
   return msg && !/^[A-Z][A-Z0-9_]+$/.test(msg) ? msg : fallback
 }
 
+type AuthError = { message: string; statusText?: string; code?: string; status?: number }
+const AUTH_NO_ANSWER = "The server could not be reached. Check your connection and try again."
+
+/** The answer of one request; a lost connection or no answer within 15 seconds becomes an ordinary error with a message. */
+export async function authAnswer<T>(work: Promise<T>): Promise<T | { data: null; error: AuthError }> {
+  try {
+    return await withSaveTimeout(work, 15_000)
+  } catch {
+    return { data: null, error: { message: AUTH_NO_ANSWER } }
+  }
+}
+
 /** `next` must already be a vetted same-site path (see safeRedirectPath); it is kept for the two-factor step. */
 export async function signIn(credentials: { email: string; password: string; remember: boolean; next: string }): Promise<AuthResult> {
-  const { data, error } = await authClient.signIn.email({
-    email: credentials.email,
-    password: credentials.password,
-    rememberMe: credentials.remember,
-  })
+  const { data, error } = await authAnswer(
+    authClient.signIn.email({
+      email: credentials.email,
+      password: credentials.password,
+      rememberMe: credentials.remember,
+    }),
+  )
   if (error) return { ok: false, message: detail(error, "Sign-in failed.") }
   if (data && typeof data === "object" && "twoFactorRedirect" in data) {
     // The two-factor client plugin navigates to /login/two-factor; stash the destination for the verify step.
@@ -52,24 +67,28 @@ export async function signIn(credentials: { email: string; password: string; rem
  * come back to /login?error=<code> (see googleErrorMessage).
  */
 export async function signInWithGoogle(next: string): Promise<AuthResult> {
-  const { error } = await authClient.signIn.social({
-    provider: "google",
-    callbackURL: next,
-    errorCallbackURL: `/login?next=${encodeURIComponent(next)}`,
-  })
+  const { error } = await authAnswer(
+    authClient.signIn.social({
+      provider: "google",
+      callbackURL: next,
+      errorCallbackURL: `/login?next=${encodeURIComponent(next)}`,
+    }),
+  )
   if (error) return { ok: false, message: detail(error, "Google sign-in could not start.") }
   return { ok: true }
 }
 
 /** Sign-up with Google (Get Started page): the only place a Google account may create a Meptor account. Then the workspace set-up, as with e-mail. */
 export async function signUpWithGoogle(): Promise<AuthResult> {
-  const { error } = await authClient.signIn.social({
-    provider: "google",
-    requestSignUp: true,
-    callbackURL: siteConfig.routes.setup,
-    newUserCallbackURL: siteConfig.routes.setup,
-    errorCallbackURL: signUpPath,
-  })
+  const { error } = await authAnswer(
+    authClient.signIn.social({
+      provider: "google",
+      requestSignUp: true,
+      callbackURL: siteConfig.routes.setup,
+      newUserCallbackURL: siteConfig.routes.setup,
+      errorCallbackURL: signUpPath,
+    }),
+  )
   if (error) return { ok: false, message: detail(error, "Google sign-up could not start.") }
   return { ok: true }
 }
@@ -97,7 +116,9 @@ export function googleErrorMessage(code: string | null): string | null {
 }
 
 export async function requestPasswordReset(email: string): Promise<AuthResult> {
-  const { error } = await authClient.requestPasswordReset({ email, redirectTo: `${window.location.origin}/login/reset-password` })
+  const { error } = await authAnswer(
+    authClient.requestPasswordReset({ email, redirectTo: `${window.location.origin}/login/reset-password` }),
+  )
   if (error) return { ok: false, message: detail(error, "Could not send the reset email.") }
   // Same answer whether or not the address has an account, so the form cannot be used to find accounts.
   return { ok: true }
