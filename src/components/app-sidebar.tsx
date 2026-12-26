@@ -231,7 +231,16 @@ const BADGE =
 
 function NavIcon({ name, pending }: { name: string; pending: boolean }) {
   const Icon = ICONS[name] ?? LayoutDashboardIcon
-  return pending ? <Loader2Icon className="animate-spin" aria-hidden /> : <Icon aria-hidden />
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!pending) return
+    const timer = setTimeout(() => setSlow(true), 300)
+    return () => {
+      clearTimeout(timer)
+      setSlow(false)
+    }
+  }, [pending])
+  return slow ? <Loader2Icon className="animate-spin" aria-hidden /> : <Icon aria-hidden />
 }
 
 /** The icon of a menu row, in a circle that fills on hover and on the current page. */

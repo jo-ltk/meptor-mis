@@ -9,14 +9,11 @@ export function greeting(timeZone: string, now: Date) {
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] || "there"
 
-/** The hero title: "Good evening, Anil 👋" (the hand waves twice). */
+/** The hero title: "Good evening, Anil 👋". */
 export function HeroGreeting({ name, timeZone, now }: { name: string; timeZone: string; now: Date }) {
   return (
     <>
-      {greeting(timeZone, now)}, {firstName(name)}{" "}
-      <span aria-hidden className="hero-wave">
-        👋
-      </span>
+      {greeting(timeZone, now)}, {firstName(name)} <span aria-hidden>👋</span>
     </>
   )
 }

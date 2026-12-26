@@ -123,7 +123,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
       if (Object.keys(errors).some((k) => !k.startsWith("identity."))) flushSync(() => setMore(true))
       const field = root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
       field?.focus({ preventScroll: true })
-      field?.scrollIntoView({ block: "center", behavior: "smooth" })
+      field?.scrollIntoView({ block: "center" })
       return toast.error("Fix the highlighted fields first.", { description: "Nothing was saved." })
     }
     const form = new FormData()

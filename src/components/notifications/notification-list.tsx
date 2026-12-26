@@ -72,7 +72,7 @@ export default function NotificationList({
           )}
           {!checking && !failed && items.length === 0 && (
             <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
-              <Mascot name="curious-ghost" size={72} plain decorative />
+              <Mascot name="curious-ghost" size={72} plain />
               <p className="m-0 text-sm font-medium text-foreground">All caught up ✨</p>
               <p className="m-0 text-xs text-muted-foreground">New payments, quotations, imports and due follow-ups show up here.</p>
             </div>
@@ -84,7 +84,7 @@ export default function NotificationList({
                 render={<Link href={n.href} prefetch={false} />}
                 className={cn(MENU_ITEM, "items-start gap-3 py-2.5 data-highlighted:bg-primary/10")}
               >
-                <Mascot name={NOTIFICATION_MASCOT[n.kind]} size={40} plain decorative />
+                <Mascot name={NOTIFICATION_MASCOT[n.kind]} size={40} plain play="still" />
                 <span className="grid min-w-0 flex-1 gap-0.5 leading-snug">
                   <span className="flex items-center gap-1.5">
                     <span className="truncate font-medium text-foreground">{n.title}</span>

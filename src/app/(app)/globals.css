@@ -452,10 +452,16 @@
   }
 }
 
-/* Skeleton placeholders: a soft light sweep (Linear/Stripe style) instead of blinking. */
+/* Skeleton placeholders: a soft light sweep (Linear/Stripe style) instead of blinking. A wait under 300 ms shows none. */
 .skeleton-shimmer {
   position: relative;
   overflow: hidden;
+  animation: placeholder-in 0.15s 0.3s backwards;
+}
+@keyframes placeholder-in {
+  from {
+    opacity: 0;
+  }
 }
 .skeleton-shimmer::after {
   content: "";
@@ -919,8 +925,7 @@
 }
 
 /* ── Fun layer (components/fun) ───────────────────────────────────────────────────────────────────────────
-   Pearl-dot bursts, the warm hero light, friendlier toasts, mascots and the dashboard entrance.
-   Everything here is decorative and switches off for reduced motion. */
+   The pearl-dot burst for a reached target, the warm hero light, friendlier toasts and mascots. Movement switches off for reduced motion. */
 .app-fx {
   position: fixed;
   inset: 0;
@@ -936,7 +941,7 @@
   will-change: transform, opacity;
 }
 
-/* Hero: a soft warm (gold) light that drifts slowly across the dark band, next to the existing aqua glow. */
+/* Hero: a soft warm (gold) light on the dark band, next to the existing aqua glow. */
 .hero-surface::after {
   content: "";
   position: absolute;
@@ -946,7 +951,6 @@
   background:
     radial-gradient(28% 55% at 22% 78%, color-mix(in oklab, var(--gold) 12%, transparent), transparent 70%),
     radial-gradient(22% 45% at 62% 18%, color-mix(in oklab, #f0c987 7%, transparent), transparent 70%);
-  animation: hero-warm-drift 22s ease-in-out infinite alternate;
 }
 /* Phones: the hero band is narrow, so the full-size aqua/gold glows (a pale yellow with a yellow brand)
    washed over the title and action. Shrink and fade them; desktop keeps the original glow. */
@@ -958,38 +962,8 @@
   }
   .hero-surface::after {
     opacity: 0.35;
-    animation: none;
   }
 }
-@keyframes hero-warm-drift {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(12%, -6%, 0);
-  }
-}
-.hero-wave {
-  display: inline-block;
-  transform-origin: 70% 80%;
-  animation: hero-wave 2.4s ease-in-out 0.6s 2;
-}
-@keyframes hero-wave {
-  0%,
-  60%,
-  100% {
-    transform: rotate(0);
-  }
-  10%,
-  30% {
-    transform: rotate(14deg);
-  }
-  20%,
-  40% {
-    transform: rotate(-8deg);
-  }
-}
-
 /* Success, warning and error toasts keep their own colour in every theme: on a red theme a brand-coloured "Saved" looked like an
    error. Only info follows the theme, its text half --card-foreground so that a pale brand stays readable. The second attribute is there
    to outrank sonner's own colours. */
@@ -1053,7 +1027,6 @@ html [data-sonner-toaster][data-sonner-theme] {
   border-radius: 10px;
   background: color-mix(in oklab, currentColor 14%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
-  animation: toast-icon-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s backwards;
 }
 /* Stacked toasts are expanded (sonner.tsx): each close button stays inside its own toast, never under the next. */
 .cn-toast {
@@ -1065,6 +1038,9 @@ html [data-sonner-toast] [data-close-button] {
   top: 10px !important;
   transform: none !important;
   z-index: 2;
+}
+html [data-sonner-toast][data-styled] {
+  transition-duration: 200ms;
 }
 .cn-toast [data-content] {
   min-width: 0;
@@ -1092,30 +1068,14 @@ html [data-sonner-toast] [data-close-button] {
   background: var(--primary);
   color: var(--primary-foreground);
 }
-@keyframes toast-icon-pop {
-  from {
-    transform: scale(0.3) rotate(-25deg);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1) rotate(0);
-    opacity: 1;
-  }
-}
-
-/* Mascots (components/fun/mascot): a warm little stage for each animation; pressing it bounces. */
+/* Mascots (components/fun/mascot): a warm little stage for each character. */
 .mascot-tile {
   background: radial-gradient(circle at 30% 25%, var(--accent), var(--muted) 62%, var(--secondary));
-  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.mascot-tile:hover {
-  transform: scale(1.05) rotate(-2deg);
-}
-.mascot-tile:active {
-  transform: scale(0.96);
 }
 .loading-line {
-  animation: loading-breathe 1.6s ease-in-out infinite;
+  animation:
+    placeholder-in 0.15s 0.3s backwards,
+    loading-breathe 1.6s ease-in-out 0.45s infinite;
 }
 @keyframes loading-breathe {
   50% {
@@ -1123,9 +1083,8 @@ html [data-sonner-toast] [data-close-button] {
   }
 }
 
-/* Dashboard entrance: sections rise in one after another (first visit of the page only; filters do not replay it). */
 .target-fill {
-  animation: target-fill 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation: target-fill 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 @keyframes target-fill {
   from {
@@ -1133,67 +1092,20 @@ html [data-sonner-toast] [data-close-button] {
   }
 }
 .phase-land {
-  animation: phase-land 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: phase-land 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes phase-land {
   from {
     transform: translateY(-6px) scale(0.97);
   }
 }
-.fx-rise > * {
-  animation: fx-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-.fx-rise > :nth-child(3) {
-  animation-delay: 0.06s;
-}
-.fx-rise > :nth-child(4) {
-  animation-delay: 0.12s;
-}
-.fx-rise > :nth-child(5) {
-  animation-delay: 0.18s;
-}
-.fx-rise > :nth-child(6) {
-  animation-delay: 0.24s;
-}
-.fx-rise > :nth-child(n + 7) {
-  animation-delay: 0.3s;
-}
-@keyframes fx-rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-}
-
-/* Dashboard cards lift a little under the pointer. */
-@media (hover: hover) {
-  .fx-rise [data-slot="card"] {
-    transition:
-      transform 0.25s ease,
-      box-shadow 0.25s ease;
-  }
-  .fx-rise [data-slot="card"]:hover {
-    transform: translateY(-2px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .app-fx {
     display: none;
   }
-  .hero-surface::after,
-  .hero-wave,
-  .toast-icon-chip,
-  .loading-line,
   .target-fill,
-  .phase-land,
-  .fx-rise > * {
+  .phase-land {
     animation: none;
-  }
-  .mascot-tile,
-  .mascot-tile:hover,
-  .fx-rise [data-slot="card"]:hover {
-    transform: none;
   }
 }
 @media print {
@@ -1203,38 +1115,11 @@ html [data-sonner-toast] [data-close-button] {
   }
 }
 
-/* Notification bell: a short ring while there is something new; toasts make room for their animation. */
-.bell-ring svg {
-  transform-origin: 50% 2px;
-  animation: bell-ring 2.4s ease-in-out 0.4s 2;
-}
-@keyframes bell-ring {
-  0%,
-  40%,
-  100% {
-    transform: rotate(0);
-  }
-  5%,
-  15%,
-  25% {
-    transform: rotate(14deg);
-  }
-  10%,
-  20%,
-  30% {
-    transform: rotate(-12deg);
-  }
-}
 .cn-toast [data-icon]:has(.toast-mascot) {
   width: 40px !important;
   height: 40px !important;
   overflow: hidden;
   border-radius: 12px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .bell-ring svg {
-    animation: none;
-  }
 }
 
 /* ── TEST6 shared layout fixes (mobile overflow, sticky offsets) ─────────────────────────────────────────────

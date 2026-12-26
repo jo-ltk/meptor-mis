@@ -23,12 +23,12 @@ export default function OpenedMethodology({
   return (
     <Dialog defaultOpen={startOpen}>
       <DialogTrigger {...trigger} ref={button} />
-      <DialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+      <DialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
       <DialogContent
         finalFocus={() => button.current}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 m-0 flex max-h-[min(640px,calc(100dvh-2rem))] w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-pop",
-          "transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none",
+          "transition-[opacity,scale] duration-200 data-ending-style:pointer-events-none data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none",
         )}
       >
         <div className="border-b border-border px-6 pt-5 pb-4">

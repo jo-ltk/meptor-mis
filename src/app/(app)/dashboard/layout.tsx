@@ -11,9 +11,8 @@ import { AppSidebar, NavUser, PhoneTabs, SidebarNav } from "@/components/app-sid
 import { BrandingRuntime } from "@/components/branding/branding-runtime"
 import { DefaultSidebarBrand, SidebarBrand } from "@/components/branding/sidebar-brand"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
-import { FunFx } from "@/components/fun/fx"
-import { NextStepTip } from "@/components/next-step-tip"
 import { LoadingWatch } from "@/components/loading-timeout"
+import { NextStepTip } from "@/components/next-step-tip"
 import { NavigationProgressProvider } from "@/components/navigation-progress"
 import { QueryProvider } from "@/lib/query/provider"
 import { QueryScope } from "@/lib/query/scope"
@@ -142,12 +141,12 @@ async function Assistant() {
   if (!user || !can(user.role, "reports:view")) return null
   return <AssistantWidget userName={user.name} profile={clientProfile()} />
 }
+
 /** A new organisation or person starts without the tip of the one before. */
 async function NextSteps() {
   const user = await getCurrentUser()
   return user && <NextStepTip key={`${user.id}:${user.activeOrganisationId ?? ""}`} email={user.email} />
 }
-
 
 function NavFallback() {
   return (
@@ -262,10 +261,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Suspense fallback={null}>
               <DemoWorkspaceBanner />
             </Suspense>
+            {children}
             <Suspense fallback={null}>
               <NextSteps />
             </Suspense>
-            {children}
             {/* Room below the content so the phone tabs and the floating assistant button never cover the last controls. */}
             <div aria-hidden className="mb-(--app-tabs-h) h-24 shrink-0 print:hidden sm:h-20" />
           </SidebarInset>
@@ -276,7 +275,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Assistant />
           </Suspense>
           <LoadingWatch />
-          <FunFx />
         </SidebarProvider>
       </NavigationProgressProvider>
     </QueryProvider>

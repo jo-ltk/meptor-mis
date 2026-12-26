@@ -91,8 +91,8 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
           if (!o) reset()
         }}
       >
-        <SdkDialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
-        <SdkDialogContent ref={setDialogEl} className="fixed top-1/2 left-1/2 z-50 m-0 grid max-h-[calc(100dvh-1rem)] w-[min(32rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-border bg-popover p-4 text-sm text-popover-foreground [&_label]:text-popover-foreground [&_input]:bg-background [&_input]:text-foreground shadow-pop transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none">
+        <SdkDialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+        <SdkDialogContent ref={setDialogEl} className="fixed top-1/2 left-1/2 z-50 m-0 grid max-h-[calc(100dvh-1rem)] w-[min(32rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-border bg-popover p-4 text-sm text-popover-foreground [&_label]:text-popover-foreground [&_input]:bg-background [&_input]:text-foreground shadow-pop transition-[opacity,scale] duration-200 data-ending-style:pointer-events-none data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none">
           <DialogHeader>
             <SdkDialogTitle className="text-base leading-none font-medium">{added ? "User added" : "Add a user"}</SdkDialogTitle>
             <SdkDialogDescription className="text-sm text-muted-foreground">

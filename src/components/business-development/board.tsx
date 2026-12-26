@@ -77,7 +77,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
       cancelOnEscape: true,
       onStart: () => {
         preview = bindDragPreview(el, from)
-        preview.el.classList.add("rotate-2", "shadow-pop")
+        preview.el.classList.add("rotate-2", "motion-reduce:rotate-0", "shadow-pop")
         setDrag({ column, card, over: null })
       },
       onMove: ({ x, y }) => {
@@ -118,7 +118,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
               aria-labelledby={`board-${key}`}
               className={cn(
                 PHASE[COLUMN_PHASE[key]],
-                "grid min-w-0 content-start gap-2 rounded-2xl border border-transparent bg-(--phase-soft)/70 p-2.5 transition-colors lg:min-h-80",
+                "relative grid min-w-0 content-start gap-2 rounded-2xl border border-transparent bg-(--phase-soft)/70 p-2.5 transition-colors lg:min-h-80",
                 canDrop && "border-dashed border-(color:--phase) bg-(--phase-soft)",
                 canDrop && drag.over === key && "ring-2 ring-(--phase)",
                 drag && !canDrop && drag.column !== key && "opacity-60",
@@ -141,7 +141,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                 </p>
               </header>
               {canDrop && (
-                <p className="rounded-xl border border-dashed border-(color:--phase) bg-card px-3 py-4 text-center text-body-sm font-medium text-(color:--phase)">
+                <p className="absolute inset-x-2.5 top-18 z-10 rounded-xl border border-dashed border-(color:--phase) bg-card px-3 py-4 text-center text-body-sm font-medium text-(color:--phase) shadow-card">
                   {c.drop}
                 </p>
               )}

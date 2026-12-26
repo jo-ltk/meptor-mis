@@ -35,7 +35,7 @@ export function AssistantWidget({ userName, profile }: { userName: string; profi
                 setOpen((o) => !o)
               }}
               className={cn(
-                "fixed right-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 size-11 rounded-full sm:size-10 ring-2 ring-background bg-primary p-0 text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:scale-105 hover:bg-primary-strong print:hidden",
+                "fixed right-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 size-11 rounded-full sm:size-10 ring-2 ring-background bg-primary p-0 text-primary-foreground shadow-lg shadow-primary/25 transition-colors hover:bg-primary-strong print:hidden",
                 open && isMobile && "hidden",
               )}
             />

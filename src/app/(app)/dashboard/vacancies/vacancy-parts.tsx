@@ -34,7 +34,7 @@ export function FilledBar({ counts: { joined, selected }, positions }: { counts:
       </p>
       <div
         aria-hidden
-        className="mt-1.5 flex h-2 max-w-40 overflow-hidden rounded-full bg-muted *:bg-(--phase) *:transition-[width] *:duration-300 motion-reduce:*:transition-none"
+        className="mt-1.5 flex h-2 max-w-40 overflow-hidden rounded-full bg-muted *:bg-(--phase)"
       >
         <div className={PHASE.done} style={width(joined)} />
         <div className={PHASE.nearly} style={width(Math.min(selected, Math.max(0, positions - joined)))} />

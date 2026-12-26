@@ -420,7 +420,7 @@ export function ValidatedForm({
     // A field in a folded section (records/form-more.tsx) cannot take focus until the section is open.
     el?.closest("details")?.setAttribute("open", "")
     el?.focus()
-    el?.scrollIntoView({ block: "center", behavior: "smooth" })
+    el?.scrollIntoView({ block: "center" })
   }
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -499,7 +499,7 @@ export function ValidatedForm({
           storeFormDraft(startPath, data)
           reloadForStaleAction()
         }
-        formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+        formRef.current?.scrollIntoView({ block: "start" })
         return
       }
       const succeeded = !result?.error && !result?.fields
@@ -515,7 +515,7 @@ export function ValidatedForm({
       if (result?.error || result?.fields) {
         const first = Object.keys(result.fields ?? {})[0]
         if (first) focusField(first)
-        else formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+        else formRef.current?.scrollIntoView({ block: "start" })
       } else if (result?.redirectTo) {
         // The action saved and returned where to go instead of redirect()ing server-side, so its response
         // did not have to render the destination page before the form could stop showing "Saving…"

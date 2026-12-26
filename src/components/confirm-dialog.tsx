@@ -110,11 +110,11 @@ function ConfirmBody({ o }: { o: Payload }) {
 export function ConfirmDialogHost() {
   return (
     <AlertDialog controller={confirm.controller}>
-      <AlertDialogBackdrop className="fixed inset-0 z-[60] bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+      <AlertDialogBackdrop className="fixed inset-0 z-[60] bg-foreground/30 transition-opacity duration-200 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
       <AlertDialogContent<Payload>
         className={cn(
           "fixed top-1/2 left-1/2 z-[60] m-0 w-[min(440px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-pop",
-          "transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none",
+          "transition-[opacity,scale] duration-200 data-ending-style:pointer-events-none data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none",
         )}
       >
         {(state) => (state.payload ? <ConfirmBody key={state.payload.nonce} o={state.payload} /> : null)}

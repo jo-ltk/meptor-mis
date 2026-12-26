@@ -23,7 +23,6 @@ import {
 import { HatchPattern } from "@/components/dashboard/chart-card"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { formatInt, formatMoney } from "@/lib/format"
 
 type Series = { key: string }
@@ -59,20 +58,6 @@ export type PlotProps = { className?: string; style?: React.CSSProperties; confi
   | { kind: "income"; data: Record<string, string | number | null>[]; currency: string; ck: string; tk: string; rk: string }
 )
 
-// Charts drawn while the page is still loading skip the grow-in animation (it re-renders every bar on each frame);
-// charts scrolled into view later animate as before.
-let pageSettled = false
-if (typeof window !== "undefined") {
-  const settle = () => window.setTimeout(() => (pageSettled = true), 1000)
-  if (document.readyState === "complete") settle()
-  else window.addEventListener("load", settle, { once: true })
-}
-function useChartAnimation() {
-  const reduced = useReducedMotion()
-  const [animateOnMount] = React.useState(() => pageSettled)
-  return !reduced && animateOnMount
-}
-
 const GRID = <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" />
 const TICK = { fontSize: 12 }
 const PILL = [999, 999, 999, 999] as [number, number, number, number]
@@ -87,7 +72,6 @@ function ValueRow({ label, value }: { label: React.ReactNode; value: string }) {
 }
 
 export default function ChartPlot({ className, style, config, ...plot }: PlotProps) {
-  const animate = useChartAnimation()
   const narrow = useIsMobile()
   let chart: React.ReactElement
 
@@ -96,6 +80,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
     const fmt = (v: unknown) => (currency ? formatMoney(Number(v), currency) : formatInt(Number(v)))
     const tooltip = (
       <ChartTooltip
+        isAnimationActive={false}
         cursor={{ stroke: "var(--border)" }}
         content={
           <ChartTooltipContent
@@ -125,8 +110,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
         {tooltip}
         {series.map((s) => (
           <Line
-            isAnimationActive={animate}
-            animationDuration={600}
+            isAnimationActive={false}
             key={s.key}
             dataKey={s.key}
             type="monotone"
@@ -143,8 +127,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
         {tooltip}
         {series.map((s) => (
           <Area
-            isAnimationActive={animate}
-            animationDuration={600}
+            isAnimationActive={false}
             key={s.key}
             dataKey={s.key}
             type="monotone"
@@ -203,6 +186,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
           </>
         )}
         <ChartTooltip
+          isAnimationActive={false}
           cursor={{ fill: "var(--muted)", radius: 8 } as never}
           content={
             <ChartTooltipContent
@@ -212,8 +196,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
         />
         {series.map((s, i) => (
           <Bar
-            isAnimationActive={animate}
-            animationDuration={600}
+            isAnimationActive={false}
             key={s.key}
             dataKey={s.key}
             stackId={stacked ? "a" : undefined}
@@ -248,6 +231,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
           tick={narrow ? { ...TICK, fontSize: 11 } : TICK}
         />
         <ChartTooltip
+          isAnimationActive={false}
           cursor={{ fill: "var(--muted)" }}
           content={
             <ChartTooltipContent
@@ -263,7 +247,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
             />
           }
         />
-        <Bar isAnimationActive={animate} animationDuration={600} dataKey="total" fill="var(--chart-1)" radius={PILL} maxBarSize={18}>
+        <Bar isAnimationActive={false} dataKey="total" fill="var(--chart-1)" radius={PILL} maxBarSize={18}>
           <LabelList
             dataKey="total"
             position="right"
@@ -279,6 +263,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
     chart = (
       <PieChart accessibilityLayer margin={{ top: 16, bottom: 16 }}>
         <ChartTooltip
+          isAnimationActive={false}
           content={
             <ChartTooltipContent
               nameKey="key"
@@ -293,8 +278,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
           }
         />
         <Pie
-          isAnimationActive={animate}
-          animationDuration={600}
+          isAnimationActive={false}
           data={data}
           dataKey="value"
           nameKey="key"
@@ -353,6 +337,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
           tickFormatter={(v) => formatMoney(v, undefined, { compact: true })}
         />
         <ChartTooltip
+          isAnimationActive={false}
           cursor={{ fill: "var(--muted)" }}
           content={
             <ChartTooltipContent
@@ -360,10 +345,9 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
             />
           }
         />
-        <Bar isAnimationActive={animate} animationDuration={600} dataKey={ck} stackId="m" fill={`var(--color-${ck})`} maxBarSize={28} />
+        <Bar isAnimationActive={false} dataKey={ck} stackId="m" fill={`var(--color-${ck})`} maxBarSize={28} />
         <Bar
-          isAnimationActive={animate}
-          animationDuration={600}
+          isAnimationActive={false}
           dataKey={rk}
           stackId="m"
           fill={`url(#${hatchId})`}
@@ -373,8 +357,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
           maxBarSize={28}
         />
         <Line
-          isAnimationActive={animate}
-          animationDuration={600}
+          isAnimationActive={false}
           dataKey={tk}
           type="stepAfter"
           stroke={`var(--color-${tk})`}

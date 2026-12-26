@@ -3,13 +3,16 @@
 import { useEffect, useRef } from "react"
 import { cn } from "@/lib/utils"
 
+/** "loop" is for a wait, "still" for a list of them. */
+export type MascotPlay = "once" | "loop" | "still"
+
 /**
  * Plays one of the bundled Lottie animations in public/lottie (plain JSON, SVG renderer, no expressions:
  * the "light" player needs no eval, so it works under the app's Content-Security-Policy).
  * The player is loaded only when the animation is shown, pauses while off screen or in a hidden tab,
- * and shows the first frame only when the user prefers reduced motion.
+ * and shows the first frame only when the user prefers reduced motion. It plays once: movement beside the work distracts.
  */
-export function LottieAnimation({ name, className, label }: { name: string; className?: string; label?: string }) {
+export function LottieAnimation({ name, className, play = "once" }: { name: string; className?: string; play?: MascotPlay }) {
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -19,7 +22,7 @@ export function LottieAnimation({ name, className, label }: { name: string; clas
     let anim: { play(): void; pause(): void; destroy(): void } | null = null
     let visible = false
     let started = false
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const still = play === "still" || window.matchMedia("(prefers-reduced-motion: reduce)").matches
     const sync = () => {
       if (!anim || still) return
       if (visible && !document.hidden) anim.play()
@@ -33,7 +36,7 @@ export function LottieAnimation({ name, className, label }: { name: string; clas
       anim = lottie.loadAnimation({
         container: el,
         renderer: "svg",
-        loop: !still,
+        loop: play === "loop" && !still,
         autoplay: !still,
         path: `/lottie/${name}.json`,
         rendererSettings: { preserveAspectRatio: "xMidYMid meet" },
@@ -55,15 +58,9 @@ export function LottieAnimation({ name, className, label }: { name: string; clas
       document.removeEventListener("visibilitychange", sync)
       anim?.destroy()
     }
-  }, [name])
+  }, [name, play])
 
   return (
-    <div
-      ref={box}
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-      className={cn("[&_svg]:block", className)}
-    />
+    <div ref={box} className={cn("[&_svg]:block", className)} />
   )
 }

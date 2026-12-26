@@ -99,7 +99,7 @@ export function NotificationBell({
         const show = tone === "good" ? toast.success : tone === "warn" ? toast.warning : toast.info
         show(n.title, {
           description: n.body,
-          icon: <Mascot name={NOTIFICATION_MASCOT[n.kind]} size={40} plain decorative className="toast-mascot" />,
+          icon: <Mascot name={NOTIFICATION_MASCOT[n.kind]} size={40} plain className="toast-mascot" />,
           action: {
             label: "Open",
             onClick: () => {
@@ -195,7 +195,6 @@ export function NotificationBell({
             className:
               "relative size-9 shrink-0 max-sm:after:absolute max-sm:after:-inset-1 max-sm:after:content-[''] text-muted-foreground hover:text-foreground max-sm:border-0 max-sm:bg-muted max-sm:text-foreground",
           }),
-          count > 0 && "bell-ring",
         ),
         children: (
           <>

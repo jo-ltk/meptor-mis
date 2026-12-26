@@ -50,12 +50,12 @@ export function Disclosure({
         <ChevronDownIcon
           aria-hidden
           data-print="hide"
-          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-open/disclosure:rotate-180 motion-reduce:transition-none"
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-data-open/disclosure:rotate-180 motion-reduce:transition-none"
         />
       </CollapsibleTrigger>
       <CollapsiblePanel
         hiddenUntilFound={!lazy}
-        className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none"
+        className="transition-opacity duration-150 data-starting-style:opacity-0"
       >
         <div className="grid gap-4 px-3 pt-1 pb-4 sm:px-5 sm:pb-5">{children}</div>
       </CollapsiblePanel>

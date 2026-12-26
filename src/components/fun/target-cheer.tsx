@@ -2,7 +2,7 @@
 
 import { useEffect } from "react"
 import { toast } from "sonner"
-import { celebrate, funEnabled } from "@/components/fun/fx"
+import { celebrate } from "@/components/fun/fx"
 
 /**
  * When income reaches its target, cheer once per period and browser: a big burst and a short toast.
@@ -19,10 +19,8 @@ export function TargetCheer({ periodKey, currency }: { periodKey: string; curren
     const t = window.setTimeout(() => {
       window.localStorage.setItem(key, "1")
       toast.success("Target hit! 🎉", { description: "Great work, team." })
-      if (funEnabled()) {
-        celebrate(window.innerWidth * 0.3, window.innerHeight * 0.35, true)
-        window.setTimeout(() => celebrate(window.innerWidth * 0.7, window.innerHeight * 0.3, true), 220)
-      }
+      celebrate(window.innerWidth * 0.3, window.innerHeight * 0.35)
+      window.setTimeout(() => celebrate(window.innerWidth * 0.7, window.innerHeight * 0.3), 220)
     }, 700)
     return () => window.clearTimeout(t)
   }, [periodKey, currency])

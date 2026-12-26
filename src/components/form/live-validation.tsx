@@ -199,7 +199,7 @@ export function LiveValidation() {
       if (!focusedThisSubmit) {
         focusedThisSubmit = true
         el.focus({ preventScroll: true })
-        el.scrollIntoView({ block: "center", behavior: "smooth" })
+        el.scrollIntoView({ block: "center" })
         setTimeout(() => (focusedThisSubmit = false), 0)
       }
     }

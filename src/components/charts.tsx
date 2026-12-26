@@ -134,7 +134,7 @@ function Plot({ className, style, ...plot }: PlotProps) {
       ref={ref}
       className={cn(
         "flex w-full flex-col items-center justify-center gap-2 rounded-lg px-4 text-center",
-        state && "animate-none",
+        state && "animate-none after:hidden",
         className,
       )}
       style={style}
