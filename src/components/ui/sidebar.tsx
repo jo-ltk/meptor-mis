@@ -4,6 +4,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { notLoaded, onDemand, whenLoaded } from "@/lib/on-demand"
 import { cn } from "@/lib/utils"
 
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -12,7 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { PanelLeftIcon } from "lucide-react"
 import { FrostedCard } from "@/components/frosted-card"
 
-const SidebarDrawer = React.lazy(() => import("@/components/ui/sidebar-drawer"))
+const drawer = onDemand(() => import("@/components/ui/sidebar-drawer").then((m) => m.default))
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -156,6 +157,16 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const [, setLoaded] = React.useState(false)
+  React.useEffect(() => {
+    if (!isMobile) return
+    // Never an error page for a drawer that did not arrive: the next press asks again.
+    whenLoaded(drawer, () => setLoaded(true), () => {
+      if (!openMobile) return
+      notLoaded()
+      setOpenMobile(false)
+    })
+  }, [isMobile, openMobile, setOpenMobile])
 
   if (collapsible === "none") {
     return (
@@ -170,13 +181,12 @@ function Sidebar({
   }
 
   if (isMobile) {
-    return (
-      <React.Suspense>
-        <SidebarDrawer open={openMobile} onOpenChange={setOpenMobile} side={side} dir={dir}>
-          {children}
-        </SidebarDrawer>
-      </React.Suspense>
-    )
+    const Drawer = drawer.now
+    return Drawer ? (
+      <Drawer open={openMobile} onOpenChange={setOpenMobile} side={side} dir={dir}>
+        {children}
+      </Drawer>
+    ) : null
   }
 
   return (
