@@ -1,9 +1,8 @@
 /** Reads application settings (merged with defaults) and configuration lists. Server only. */
-import { revalidateTag, unstable_cache } from "next/cache"
 import { and, asc, eq } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import { getDb, type DbOrTx } from "@/db"
-import { getCurrentOrgId, getUserDb, hasVerifiedContext } from "@/db/rls"
+import { getCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
 import { clientProfile } from "@/lib/client-profile"
 import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/config/defaults"
@@ -30,27 +29,9 @@ export function settingsFromRows(rows: readonly { key: string; value: unknown }[
   return out as AppSettings
 }
 
-async function fetchSettings(db: DbOrTx): Promise<AppSettings> {
-  const rows = await db.select().from(s.settings).where(eq(s.settings.organisationId, settingsOrgId()))
-  return settingsFromRows(rows)
-}
-
-// Only reads made under a verified user context may populate this shared entry: outside withUserContext the
-// settings SELECT policy returns no rows, and caching that empty result would serve defaults to everyone.
-const getCachedSettings = (orgKey: string) =>
-  unstable_cache(() => fetchSettings(getUserDb()), ["app-settings", orgKey], {
-    tags: ["app-settings", `app-settings:${orgKey}`],
-    revalidate: 60,
-  })()
-
-export async function getSettings(db?: DbOrTx): Promise<AppSettings> {
-  if (db) return fetchSettings(db)
-  if (!hasVerifiedContext()) return fetchSettings(getDb())
-  try {
-    return await getCachedSettings(getCurrentOrgId() ?? "global")
-  } catch {
-    return fetchSettings(getDb())
-  }
+/** Always the stored settings: they are read in the caller's transaction, so a change counts at once. Pages have them in orgRenderContext. */
+export async function getSettings(db: DbOrTx = getDb()): Promise<AppSettings> {
+  return settingsFromRows(await db.select().from(s.settings).where(eq(s.settings.organisationId, settingsOrgId())))
 }
 
 export async function setSetting<K extends keyof AppSettings>(
@@ -68,11 +49,6 @@ export async function setSetting<K extends keyof AppSettings>(
       target: [s.settings.organisationId, s.settings.key],
       set: { value: value as never, updatedAt: new Date(), updatedBy: userId },
     })
-  try {
-    revalidateTag("app-settings", "max")
-  } catch {
-    // Outside Next.js request/cache context (e.g. CLI scripts or unit tests)
-  }
 }
 
 /**
@@ -130,26 +106,10 @@ export async function getConfig(db: DbOrTx = getDb()) {
   }
 }
 
-async function fetchDataMode(db: DbOrTx): Promise<"live" | "demo"> {
+export async function getDataMode(db: DbOrTx = getDb()): Promise<"live" | "demo"> {
   const [row] = await db
     .select()
     .from(s.settings)
     .where(and(eq(s.settings.organisationId, settingsOrgId()), eq(s.settings.key, "dataMode")))
   return (row?.value as "live" | "demo" | undefined) ?? "live"
-}
-
-const getCachedDataMode = (orgKey: string) =>
-  unstable_cache(() => fetchDataMode(getUserDb()), ["app-data-mode", orgKey], {
-    tags: ["app-settings", `app-settings:${orgKey}`],
-    revalidate: 60,
-  })()
-
-export async function getDataMode(db?: DbOrTx) {
-  if (db) return fetchDataMode(db)
-  if (!hasVerifiedContext()) return fetchDataMode(getDb())
-  try {
-    return await getCachedDataMode(getCurrentOrgId() ?? "global")
-  } catch {
-    return fetchDataMode(getDb())
-  }
 }
