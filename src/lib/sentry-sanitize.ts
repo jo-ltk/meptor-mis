@@ -11,6 +11,8 @@ const REDACTED = "[redacted]"
 
 // value patterns to redact anywhere in strings
 const PATTERNS: Array<[RegExp, string]> = [
+  [/(\bparams:)[\s\S]*$/i, `$1 ${REDACTED}`], // "Failed query: … params: <names, phone numbers>"
+  [/(\/reset-password\/)[^/?#\s"']+/gi, `$1${REDACTED}`], // the link itself is the key
   [/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, `$1${REDACTED}`],
   [/(authorization\s*[:=]\s*)\S+/gi, `$1${REDACTED}`],
   [/(x-razorpay-signature\s*[:=]\s*)\S+/gi, `$1${REDACTED}`],
