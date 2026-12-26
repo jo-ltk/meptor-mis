@@ -135,7 +135,7 @@ export function nextActions(x: {
       id: "invoices-open",
       title: `Watch ${many(x.unpaidInvoices, "unpaid invoice", "unpaid invoices")}`,
       why: "Business Development invoices sent and not late yet.",
-      href: "/dashboard/invoices",
+      href: "/dashboard/invoices?status=Unpaid",
       button: "See invoices",
     })
   if (x.oldData)

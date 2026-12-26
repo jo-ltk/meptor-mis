@@ -39,8 +39,8 @@ export function PageSkeleton({
       </p>
       {variant === "pulse" && (
         <div className="grid gap-3 lg:grid-cols-5 lg:gap-4">
-          <Skeleton className="h-52 rounded-2xl lg:col-span-3 lg:h-72" />
           <Skeleton className="h-44 rounded-2xl lg:col-span-2 lg:h-72" />
+          <Skeleton className="h-52 rounded-2xl lg:col-span-3 lg:h-72" />
           <Skeleton className="h-20 rounded-2xl lg:col-span-5 lg:h-32" />
         </div>
       )}

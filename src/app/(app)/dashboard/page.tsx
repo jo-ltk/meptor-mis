@@ -342,7 +342,7 @@ async function Dashboard({ searchParams }: Props) {
             className="col-span-2 sm:col-span-1"
             label="Recruitment and HR income"
             icon={WalletIcon}
-            href="/dashboard/income"
+            href={`/dashboard/income?${periodQuery(ctx.preset, ctx.range)}`}
             meta={
               <Info label="Recruitment and HR income" prefix={base?.currency}>
                 Payments received on recruitment and HR services income in the period, by payment date. Business Development payments are
@@ -461,7 +461,7 @@ async function Dashboard({ searchParams }: Props) {
         {!d.hasData && <NoDataEmpty canImport={ctx.canImport} />}
         {d.hasData && top && sections.glance}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-          <h2 className="text-section-title">More figures</h2>
+          <h2 className="text-section-title">Show more</h2>
           <div className="flex flex-wrap items-center gap-2">
             {customizeLicensed && (
               <CustomizeDashboard

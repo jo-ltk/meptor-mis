@@ -178,7 +178,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                 className="col-span-2 sm:col-span-1"
                 label="Income generated"
                 icon={WalletIcon}
-                href="/dashboard/income"
+                href={`/dashboard/income?${periodQuery(ctx.preset, ctx.range)}`}
                 meta={base?.currency}
                 value={base ? formatMoney(base.collected, base.currency) : null}
                 delta={base ? pctChange(base.collected, base.previousCollected) : null}
@@ -218,7 +218,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                 className="col-span-2 sm:col-span-1"
                 label="Overdue follow-ups"
                 icon={CalendarClockIcon}
-                href="/dashboard/follow-ups"
+                href="/dashboard/follow-ups?show=overdue"
                 value={formatInt(k.followUps.overdue)}
                 comparison={
                   <>
@@ -340,7 +340,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             </Card>
           </Section>
 
-          <Section title="Income" description="Money received, per currency" href="/dashboard/income" linkLabel="Open Income Generation">
+          <Section title="Income" description="Money received, per currency" href={`/dashboard/income?${periodQuery(ctx.preset, ctx.range)}`} linkLabel="Open Income Generation">
             {d.money.length === 0 ? (
               <p className="text-body-sm text-muted-foreground">No income or targets recorded yet.</p>
             ) : (

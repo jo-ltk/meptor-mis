@@ -36,8 +36,8 @@ type UnpaidNow = Promise<{ rows: Unpaid[]; withBd: boolean; missing: boolean }>
 type Noun = "week" | "month" | "period"
 
 /**
- * The first screen of the Dashboard, Weekly MIS and Monthly MIS: the money goal against what came in, the one thing to do next, and
- * three figures. Everything else on those pages is closed below it.
+ * The first screen of the Dashboard, Weekly MIS and Monthly MIS: the one thing to do next, the money goal against what came in, and three
+ * figures. Everything else on those pages is closed below it.
  */
 export function Pulse({
   period,
@@ -47,6 +47,7 @@ export function Pulse({
   unpaid,
   summary,
   noun,
+  dates,
   goalHref,
   actions,
 }: {
@@ -60,6 +61,8 @@ export function Pulse({
   unpaid: UnpaidNow
   summary: PlatformSummary
   noun: Noun
+  /** The same dates for an address, so a page opened from here shows the same period. */
+  dates: string
   /** Where a goal is set, for people who may. */
   goalHref?: string
   actions: Promise<{ list: NextAction[]; missing?: boolean }>
@@ -69,8 +72,7 @@ export function Pulse({
   const top = best?.enquiries.value ? best : null
   const before = (n: number) => `${formatInt(n)} in the ${noun} before`
   return (
-    <section aria-label="This period at a glance" className="fx-rise grid gap-3 lg:grid-cols-5 lg:gap-4">
-      <GoalCard period={period} goal={goal} money={money} bd={bd} unpaid={unpaid} href={goalHref} />
+    <section aria-label="This period at a glance" className="grid gap-3 lg:grid-cols-5 lg:gap-4">
       <Suspense
         fallback={
           // Phones show it as two cards. Both keep their place, so nothing below them jumps.
@@ -82,6 +84,7 @@ export function Pulse({
       >
         <NextUp actions={actions} />
       </Suspense>
+      <GoalCard period={period} goal={goal} money={money} bd={bd} unpaid={unpaid} href={goalHref} dates={dates} />
       <div className="grid grid-cols-3 gap-2 sm:gap-4 lg:col-span-5">
         <KpiCard
           label="New enquiries"
@@ -98,6 +101,7 @@ export function Pulse({
         <KpiCard
           label="Best ad source"
           value={top?.label ?? null}
+          href={top ? `/dashboard/${top.platform}-ads?${dates}` : undefined}
           emptyText="No Google or Meta enquiries"
           comparison={top && <>{formatPct((top.enquiries.value / enquiries.value) * 100)} of enquiries</>}
         />
@@ -113,6 +117,7 @@ function GoalCard({
   bd,
   unpaid,
   href,
+  dates,
 }: {
   period: string
   goal: Goal
@@ -120,6 +125,7 @@ function GoalCard({
   bd?: Promise<BdIncome>
   unpaid: UnpaidNow
   href?: string
+  dates: string
 }) {
   const { icon: Icon, tone } = LOOK[goal.state]
   const amount = (n: number) => formatMoney(n, goal.currency)
@@ -185,6 +191,17 @@ function GoalCard({
                 : "short of the goal"}
             </>
           )}
+          {(goal.state !== "none" || !href) && (
+            <>
+              {" "}
+              <Link
+                href={`/dashboard/income?${dates}`}
+                className="font-medium whitespace-nowrap text-primary underline-offset-4 hover:underline focus-visible:underline"
+              >
+                Open income
+              </Link>
+            </>
+          )}
         </p>
       </div>
       <div className="mt-auto pt-3 text-caption text-muted-foreground max-lg:order-2 max-lg:px-1 max-lg:pt-0 max-lg:text-sm">
@@ -244,6 +261,8 @@ async function PlusBd({ bd, goal }: { bd: Promise<BdIncome>; goal: Goal }) {
 async function NextUp({ actions }: { actions: Promise<{ list: NextAction[]; missing?: boolean }> }) {
   const { list, missing } = await actions
   const [first, ...rest] = list
+  const soon = rest.slice(0, 2)
+  const later = rest.slice(2)
   return (
     <div className={cn(CARD, SPLIT, "gap-4 lg:col-span-2")}>
       <div className={cn(FIRST, "flex flex-1 flex-col gap-4 max-lg:gap-2")}>
@@ -275,27 +294,32 @@ async function NextUp({ actions }: { actions: Promise<{ list: NextAction[]; miss
         )}
       </div>
       {rest.length > 0 && (
-        <ul
-          aria-label="After that"
-          className="-mx-2 border-t border-border pt-2 max-lg:order-1 max-lg:mx-0 max-lg:rounded-2xl max-lg:border max-lg:bg-card max-lg:p-2 max-lg:shadow-card"
-        >
-          <li aria-hidden className="px-2 pt-1 text-card-title lg:hidden">
+        <div className="-mx-2 border-t border-border pt-2 max-lg:order-1 max-lg:mx-0 max-lg:rounded-2xl max-lg:border max-lg:bg-card max-lg:p-2 max-lg:shadow-card">
+          <p aria-hidden className="px-2 pt-1 text-card-title lg:hidden">
             After that
-          </li>
-          {rest.map((a) => (
-            <li key={a.id}>
-              <Link
-                href={a.href}
-                title={a.why}
-                className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 text-label transition-colors max-md:text-base outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
-              >
-                <span className="min-w-0">{a.title}</span>
-                <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              </Link>
-            </li>
-          ))}
-        </ul>
+          </p>
+          <ul aria-label="After that">{soon.map(waitingItem)}</ul>
+          {later.length > 0 && (
+            <details className="group">
+              <summary className={cn(WAITING, "cursor-pointer list-none text-primary group-open:hidden [&::-webkit-details-marker]:hidden")}>
+                Show {later.length} more
+              </summary>
+              <ul aria-label="Later">{later.map(waitingItem)}</ul>
+            </details>
+          )}
+        </div>
       )}
     </div>
   )
 }
+
+const WAITING =
+  "flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 text-label transition-colors max-md:text-base outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
+const waitingItem = (a: NextAction) => (
+  <li key={a.id}>
+    <Link href={a.href} title={a.why} className={WAITING}>
+      <span className="min-w-0">{a.title}</span>
+      <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    </Link>
+  </li>
+)

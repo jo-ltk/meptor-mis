@@ -9,7 +9,7 @@ import { LEAD_TYPES } from "@/lib/domain"
 import { formatMoney } from "@/lib/format"
 import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 import type { reportContext } from "@/lib/page-context"
-import { PRESETS } from "@/lib/period"
+import { periodQuery, PRESETS } from "@/lib/period"
 import { can } from "@/lib/permissions"
 import { moneyByCurrency, unpaidByCurrency, type BdIncome, type PlatformSummary } from "@/lib/reporting/reports"
 
@@ -98,6 +98,7 @@ export function PeriodPulse({
       bd={bd}
       summary={summary}
       noun={noun}
+      dates={periodQuery(noun === "period" ? ctx.preset : "custom", range)}
       goalHref={can(ctx.user.role, "targets:manage") ? "/dashboard/income" : undefined}
       actions={waiting(ctx, unmapped, overview)}
     />
