@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { randomBytes } from "node:crypto"
 import { SignJWT } from "jose"
 import { appClient, ensureVerified, ownerClient } from "./env"
-import { USERS, seedBusinessData, type Seed } from "./seed"
+import { SEED_ORG_ID, USERS, seedBusinessData, type Seed } from "./seed"
 
 const BD_TABLES = [
   "bd_companies",
@@ -339,6 +339,57 @@ export function rlsSuite() {
       it("employee 2 sees only employee 2's records", async () => {
         expect(ids(await as(USERS.e2.id, (tx) => tx`select id from bd_enquiries`))).toEqual([d.en2])
         expect(ids(await as(USERS.e2.id, (tx) => tx`select id from bd_invoices`))).toEqual([d.i2])
+      })
+
+      it("the list of own rows (reading) and the check of one row (writing) agree for everybody, on every table", async () => {
+        const ONE_ROW = {
+          bd_companies: "app_assigned_company(id)",
+          bd_company_history: "app_assigned_company(company_id)",
+          bd_enquiry_history: "app_assigned_enquiry(enquiry_id)",
+          bd_follow_ups: "app_assigned_enquiry(enquiry_id)",
+          bd_followup_tasks: "app_assigned_enquiry(enquiry_id)",
+          bd_quotations: "app_assigned_quote(id)",
+          bd_quotation_items: "app_assigned_quote(quotation_id)",
+          bd_quotation_history: "app_assigned_quote(quotation_id)",
+          bd_work_history: "app_assigned_work(work_order_id)",
+          bd_invoices: "app_assigned_work(work_order_id)",
+          bd_payment_allocations: "app_assigned_invoice(invoice_id)",
+          bd_payments: "app_assigned_payment(id)",
+        }
+        // The seed leaves three tables empty; give each employee a row there too.
+        for (const [company, enquiry, quote] of [
+          [d.c1, d.en1, d.q1],
+          [d.c2, d.en2, d.q2],
+        ]) {
+          await owner`insert into bd_company_history (organisation_id, company_id, changes) values (${SEED_ORG_ID}, ${company}, '{}')`
+          await owner`insert into bd_enquiry_history (organisation_id, enquiry_id, changes) values (${SEED_ORG_ID}, ${enquiry}, '{}')`
+          await owner`insert into bd_quotation_items (organisation_id, quotation_id, line_no, description, quantity_milli, unit_price_minor, gross_minor, tax_minor, total_minor)
+            values (${SEED_ORG_ID}, ${quote}, 1, 'Seed', 1000, 100000, 100000, 0, 100000)`
+        }
+        for (const [table, check] of Object.entries(ONE_ROW))
+          for (const u of Object.values(USERS)) {
+            const seen = ids(await as(u.id, (tx) => tx.unsafe(`select id from ${table}`)))
+            // The owner role is not limited by the rules, so this asks the one-row check about every row of the organisation.
+            const allowed = await owner.begin(async (tx) => {
+              await tx`select set_config('app.identity_token', ${await tokenFor(u.id)}, true)`
+              return tx.unsafe(
+                `select id from ${table} where organisation_id = app_current_org_id() and (app_reads_all() or (app_is_employee() and ${check}))`,
+              )
+            })
+            expect(seen, `${table} for ${u.id}`).toEqual(ids(allowed))
+            if (u === USERS.e1 || u === USERS.e2) expect(seen, `${table} for ${u.id}`).not.toHaveLength(0)
+          }
+        for (const table of ["bd_company_history", "bd_enquiry_history", "bd_quotation_items"]) await owner.unsafe(`delete from ${table}`)
+      })
+
+      it("only the application role may ask for the lists of own rows", async () => {
+        const rows = await owner`select p.proname as name, p.prosecdef as definer, p.proconfig::text as path,
+            array(select distinct coalesce(r.rolname, 'PUBLIC') from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                  left join pg_roles r on r.oid = a.grantee where a.grantee <> p.proowner)::text as may_call
+          from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'app\\_my\\_%'`
+        expect(rows).toHaveLength(6)
+        for (const r of rows)
+          expect(r, r.name).toMatchObject({ definer: true, may_call: "{meptor_app}", path: expect.stringContaining("pg_catalog, public") })
       })
 
       it("cannot read another employee's record by id (direct lookups return nothing)", async () => {

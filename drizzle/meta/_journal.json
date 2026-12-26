@@ -477,6 +477,13 @@
       "when": 1798000000007,
       "tag": "0067_plan_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798000000008,
+      "tag": "0068_employee_rows_once_per_query",
+      "breakpoints": true
     }
   ]
 }
