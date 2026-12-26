@@ -6,6 +6,8 @@
  * Port of frappe-hr/apps/meptor_mis/meptor_mis/mis/periods.py.
  */
 
+import { dateFormat } from "./intl"
+
 export type ISODate = string
 
 /** The organisation's default zone: every stored timestamp is a UTC instant, shown in IST unless a page passes its org zone. */
@@ -29,21 +31,12 @@ function fromUTC(d: Date): ISODate {
 
 /** Today in the reporting time zone. An empty/unknown zone falls back to IST, never to the server's zone (UTC in production). */
 export function today(timeZone: string = DEFAULT_TIME_ZONE, now: Date = new Date()): ISODate {
+  const partsIn = (zone: string) => dateFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now)
   let parts: Intl.DateTimeFormatPart[]
   try {
-    parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: timeZone || DEFAULT_TIME_ZONE,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(now)
+    parts = partsIn(timeZone || DEFAULT_TIME_ZONE)
   } catch {
-    parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: DEFAULT_TIME_ZONE,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(now)
+    parts = partsIn(DEFAULT_TIME_ZONE)
   }
   const get = (t: string) => parts.find((p) => p.type === t)?.value
   return `${get("year")}-${get("month")}-${get("day")}`
@@ -159,13 +152,11 @@ export function formatDayTick(d: ISODate): string {
 
 /** Hour (0–23) of an instant in a zone; IST when the zone is empty/unknown. Some engines report midnight as 24. */
 export function hourInTimeZone(timeZone: string, now: Date): number {
+  const hourIn = (zone: string) => Number(dateFormat("en-IN", { hour: "numeric", hourCycle: "h23", timeZone: zone }).format(now)) % 24
   try {
-    return (
-      Number(new Intl.DateTimeFormat("en-IN", { hour: "numeric", hourCycle: "h23", timeZone: timeZone || DEFAULT_TIME_ZONE }).format(now)) %
-      24
-    )
+    return hourIn(timeZone || DEFAULT_TIME_ZONE)
   } catch {
-    return Number(new Intl.DateTimeFormat("en-IN", { hour: "numeric", hourCycle: "h23", timeZone: DEFAULT_TIME_ZONE }).format(now)) % 24
+    return hourIn(DEFAULT_TIME_ZONE)
   }
 }
 
@@ -175,7 +166,7 @@ export function formatDateTime(v: Date | string | null | undefined, timeZone: st
   const d = v instanceof Date ? v : new Date(v)
   if (Number.isNaN(d.getTime())) return "—"
   const fmt = (tz: string) =>
-    `${formatDate(d, tz)}, ${new Intl.DateTimeFormat("en-IN", {
+    `${formatDate(d, tz)}, ${dateFormat("en-IN", {
       timeZone: tz,
       hour: "numeric",
       minute: "2-digit",

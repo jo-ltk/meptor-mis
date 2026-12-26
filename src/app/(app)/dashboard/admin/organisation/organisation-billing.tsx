@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { formatDate, formatDateTime } from "@/lib/dates"
+import { numberFormat } from "@/lib/intl"
 import type { KeysetPage } from "@/lib/pagination"
 import { apiQuery, BILLING_FRESH_MS, PLAN_CATALOGUE_FRESH_MS } from "@/lib/query/api"
 
@@ -51,7 +52,7 @@ const BADGE = "inline-flex items-center rounded-full border border-border bg-acc
 
 function formatCurrency(amountMinor: number, currency: string) {
   try {
-    return new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(amountMinor / 100)
+    return numberFormat({ style: "currency", currency }).format(amountMinor / 100)
   } catch {
     return `${(amountMinor / 100).toLocaleString("en-IN")} ${currency}`
   }

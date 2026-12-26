@@ -206,8 +206,7 @@ export function BdCursorPager({
 }
 
 export const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "")
-export const money = (minor: number, currency: string) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(minor / 100)
+export { formatMinorAmount as money } from "@/lib/business-development/rules"
 
 /** The change history of a company or an enquiry. Its oldest page ends with how the record came to exist: BD records are always typed in. */
 export function BdChanges({

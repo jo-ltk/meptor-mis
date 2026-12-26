@@ -1,3 +1,4 @@
+import { numberFormat } from "@/lib/intl"
 import { MONEY_MAX, moneyTooLarge } from "@/lib/money-input"
 
 /** A validation/business-rule failure whose message is safe and meant for the user. */
@@ -202,7 +203,7 @@ export function computeQuoteTotals(inputs: QuoteLineInput[]) {
 }
 
 export function formatMinorAmount(amountMinor: number, currency: string) {
-  return new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(amountMinor / 100)
+  return numberFormat({ style: "currency", currency }).format(amountMinor / 100)
 }
 
 export type AllocationEvent = {

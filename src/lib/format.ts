@@ -1,8 +1,9 @@
 /** Display formatting (client-safe). Indian digit grouping for INR; each currency shown separately. */
+import { numberFormat } from "./intl"
 
 export function formatInt(n: number | null | undefined) {
   if (n === null || n === undefined || Number.isNaN(n)) return "—"
-  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(n)
+  return numberFormat({ maximumFractionDigits: 0 }).format(n)
 }
 
 export function formatMoney(n: number | null | undefined, currency?: string, opts: { compact?: boolean } = {}) {
@@ -10,7 +11,7 @@ export function formatMoney(n: number | null | undefined, currency?: string, opt
   // Whole amounts stay whole; an amount with paise shows them (₹0.01 used to read as ₹0).
   const paise = !opts.compact && Math.abs(n - Math.round(n)) > 1e-6
   try {
-    return new Intl.NumberFormat("en-IN", {
+    return numberFormat({
       style: currency ? "currency" : "decimal",
       currency: currency || undefined,
       notation: opts.compact ? "compact" : "standard",
@@ -18,7 +19,7 @@ export function formatMoney(n: number | null | undefined, currency?: string, opt
       maximumFractionDigits: opts.compact ? 2 : paise ? 2 : 0,
     }).format(n)
   } catch {
-    return `${currency ?? ""} ${new Intl.NumberFormat("en-IN").format(n)}`.trim()
+    return `${currency ?? ""} ${numberFormat().format(n)}`.trim()
   }
 }
 
@@ -29,7 +30,7 @@ export function formatPct(n: number | null | undefined) {
 
 export function formatValue(v: number | null | undefined, fmt: "int" | "money" | "pct" | "text") {
   if (fmt === "pct") return formatPct(v)
-  if (fmt === "money") return v === null || v === undefined ? "—" : new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(v)
+  if (fmt === "money") return v === null || v === undefined ? "—" : numberFormat({ maximumFractionDigits: 2 }).format(v)
   if (fmt === "text") return ""
   return formatInt(v)
 }

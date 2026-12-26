@@ -8,7 +8,7 @@ import { executeRows } from "@/db/schema-requirements"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { z } from "zod"
 import * as s from "@/db/schema"
-import { isISODate, today } from "@/lib/dates"
+import { DEFAULT_TIME_ZONE, isISODate, today } from "@/lib/dates"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { can, type Permission } from "@/lib/permissions"
 import {
@@ -154,7 +154,7 @@ export function lastMonths(isoDate: string, n: number) {
 }
 
 export function localDate(date: Date) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(date)
+  return today(DEFAULT_TIME_ZONE, date)
 }
 
 export const PAGE_SIZE = 50
