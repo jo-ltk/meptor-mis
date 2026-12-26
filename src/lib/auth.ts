@@ -26,6 +26,7 @@ import { AdminGuardError, assertAdminCallAllowed } from "@/lib/admin-tenant-guar
 import { sendPasswordResetEmail } from "@/lib/email"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
 import { visitorIpHeaders } from "@/lib/hosting"
+import { memberPassword } from "@/lib/member-password-auth"
 import { rolePreview } from "@/lib/role-preview-auth"
 import { TWO_FACTOR_REQUIRED_MESSAGE, twoFactorLoginChallengeEnabled } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
@@ -313,6 +314,7 @@ function createAuth() {
         adminRoles: ["admin"],
       }),
       rolePreview(),
+      memberPassword(),
       // Login challenge OFF by default (owner, 2026-12-19): the plugin is what intercepts
       // sign-in for enrolled accounts and demands a code, so it is only registered when
       // TWO_FACTOR_LOGIN_CHALLENGE=on. Enrolment rows/flags stay in the database untouched.

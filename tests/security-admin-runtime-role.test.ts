@@ -56,6 +56,7 @@ async function signIn(email: string, password = OLD) {
   const r = await auth("/sign-in/email", { email, password })
   return r.status === 200 ? r.headers.getSetCookie().map((c) => c.split(";", 1)[0]).join("; ") : null
 }
+const executeCount = (res: unknown) => (res as { rows: { n: number }[] }).rows[0].n
 const add = async (boss: string, org: string, name: string, role: OrgRole) => {
   const email = `${name}@example.com`
   id[name] = (await addMemberWithSignIn({ id: boss, name: boss, email: `${boss}@example.com`, role: "admin" } as CurrentUser, org, { name, email, role, password: OLD })).userId
@@ -77,6 +78,11 @@ beforeAll(async () => {
   await add("root-a", A, "staff", "employee")
   await add("root-a", A, "owner", "owner")
   await add("root-b", B, "both", "owner")
+  // Made administrator later, and an owner who created the workspace: their account role stays "employee" / "viewer".
+  await add("root-a", A, "promoted", "employee")
+  await add("root-a", A, "founder", "viewer")
+  await db.execute(sql`update organisation_members set role = 'admin' where user_id = ${id.promoted}`)
+  await db.execute(sql`update organisation_members set role = 'owner' where user_id = ${id.founder}`)
   await db.execute(sql`insert into organisation_members (organisation_id, user_id, role) values (${A}::uuid, ${id.both}, 'employee')`)
   id.preview = (await getAuth().api.createUser({ body: { email: demoRoleEmail("manager", A), password: OLD, name: "Preview", role: "manager" } })).user.id
   await db.execute(sql`insert into organisation_members (organisation_id, user_id, role) values (${A}::uuid, ${id.preview}, 'manager')`)
@@ -109,6 +115,31 @@ it("lets an administrator reset the password of their own staff, from the Team p
   expect(await resetPassword({ userId: id.staff, password: NEW })).toEqual({ ok: true, data: true })
   expect(await signIn("staff@example.com", NEW)).not.toBeNull()
   expect((await auth("/admin/set-user-password", { userId: id.staff, newPassword: OLD }, jar.cookie)).status).toBe(200)
+})
+
+it("works for an administrator or owner whose account role is not admin, and signs the person out everywhere", async () => {
+  const boss = jar.cookie
+  try {
+    for (const name of ["promoted", "founder"]) {
+      expect(await signIn("staff@example.com", name === "promoted" ? OLD : NEW)).not.toBeNull()
+      jar.cookie = (await signIn(`${name}@example.com`))!
+      expect(await resetPassword({ userId: id.staff, password: name === "promoted" ? NEW : OLD }), name).toEqual({ ok: true, data: true })
+      expect(executeCount(await db.execute(sql`select count(*)::int as n from session where user_id = ${id.staff}`))).toBe(0)
+      expect(await resetPassword({ userId: id.both, password: NEW }), name).toMatchObject({ ok: false })
+    }
+    expect(await resetPassword({ userId: id.owner, password: NEW })).toMatchObject({ ok: true }) // an owner may help another owner
+    jar.cookie = (await signIn("staff@example.com"))!
+    expect(await resetPassword({ userId: id.boss, password: NEW })).toMatchObject({ ok: false })
+    jar.cookie = ""
+    expect(await resetPassword({ userId: id.staff, password: NEW })).toMatchObject({ ok: false })
+  } finally {
+    jar.cookie = boss
+  }
+})
+
+it("cannot be called over HTTP", async () => {
+  for (const path of ["/set-member-password", "/setMemberPassword", "/member-password"])
+    expect((await auth(path, { userId: id.staff, newPassword: NEW }, jar.cookie)).status, path).toBe(404)
 })
 
 it("refuses an owner, a person who also works elsewhere, a stranger and a preview account, and says why", async () => {

@@ -149,15 +149,15 @@ export async function resetPassword(input: { userId: string; password: string })
   return runAction(async () => {
     const me = await requirePermission("users:manage")
     const password = z.string().min(12, "Use at least 12 characters.").max(128).parse(input.password)
+    const userId = z.string().min(1).parse(input.userId)
     try {
-      await getAuth().api.setUserPassword({ body: { userId: input.userId, newPassword: password }, headers: await headers() })
+      await getAuth().api.setMemberPassword({ body: { userId, newPassword: password }, headers: await headers() })
     } catch (e) {
       // Say why it was refused (an owner, or a person who also works elsewhere), instead of "Something went wrong".
       if (e instanceof APIError && (e.status === "FORBIDDEN" || e.status === "BAD_REQUEST")) throw new PermissionError(e.message)
       throw e
     }
-    await getAuth().api.revokeUserSessions({ body: { userId: input.userId }, headers: await headers() })
-    await audit({ userId: me.id, userEmail: me.email, action: "user.reset_password", entity: "user", entityId: input.userId })
+    await audit({ userId: me.id, userEmail: me.email, action: "user.reset_password", entity: "user", entityId: userId })
     revalidateTeamPages()
     return true
   }, { deadlineMs: null })
