@@ -10,7 +10,7 @@
  *    income_payments, targets)
  *  - Audit (audit_logs)
  */
-import { sql } from "drizzle-orm"
+import { relations, sql } from "drizzle-orm"
 import {
   type AnyPgColumn,
   bigint,
@@ -104,6 +104,12 @@ export const account = pgTable(
   },
   (t) => [index("account_user_idx").on(t.userId)],
 )
+
+// Better Auth reads a session (and an account) together with its user through these.
+export const sessionRelations = relations(session, ({ one }) => ({ user: one(user, { fields: [session.userId], references: [user.id] }) }))
+export const accountRelations = relations(account, ({ one }) => ({ user: one(user, { fields: [account.userId], references: [user.id] }) }))
+export const userRelations = relations(user, ({ many }) => ({ accounts: many(account) }))
+
 
 export const verification = pgTable(
   "verification",

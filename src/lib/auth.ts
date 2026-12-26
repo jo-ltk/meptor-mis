@@ -207,6 +207,8 @@ function createAuth() {
     },
     advanced: {
       cookiePrefix: process.env.AUTH_COOKIE_PREFIX || "mis",
+      // A session comes with its user in one query (every page and API call), see the relations in db/schema.ts.
+      database: { joins: true },
       // Explicit, not guessed: https => Secure + "__Secure-" cookie name. HttpOnly and SameSite=Lax are Better Auth defaults.
       useSecureCookies: secureCookies,
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax", secure: secureCookies },
