@@ -20,8 +20,11 @@ const minuteNow = () => Math.floor(Date.now() / 60_000)
 /** About when the sun rises and sets at the office, in minutes from midnight IST. */
 const SUN = { sunrise: 380, sunset: 1100 }
 
-const clock = (minute: number) =>
-  new Date(minute * 60_000).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "UTC" })
+/** "1:05 pm". Written out: the browser's own formatter took 75 ms to get ready on every page. */
+const clock = (minute: number) => {
+  const hour = Math.floor(minute / 60) % 24
+  return `${hour % 12 || 12}:${String(minute % 60).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`
+}
 const between = (low: number, value: number, high: number) => Math.min(Math.max(value, low), high)
 const CLOUD = "M14 30a10 10 0 0 1 1-20 15 15 0 0 1 28-4 11 11 0 0 1 17 8 8 8 0 0 1 2 16Z"
 
