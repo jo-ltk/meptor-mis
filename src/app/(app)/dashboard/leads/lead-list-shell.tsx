@@ -419,8 +419,7 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
         <div className="min-w-0">
           <Button
             className="max-w-full cursor-pointer text-left font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
-            onMouseEnter={() => list.prefetch(row.id)}
-            onFocus={() => list.prefetch(row.id)}
+            onPointerDown={() => list.prefetch(row.id)}
             onClick={() => list.open(row)}
           >
             {row.name}
