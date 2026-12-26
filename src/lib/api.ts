@@ -101,6 +101,8 @@ export function routeError(e: unknown, message = "Internal server error.", statu
   // The database checks the platform administrator once more, and then the error is its own.
   if (e instanceof PermissionError || own.includes("Platform administrator")) return NextResponse.json({ error: own }, { status: 403 })
   if ((e as { name?: string } | null)?.name === "InvalidCursorError") return NextResponse.json({ error: own }, { status: 400 })
+  if (e instanceof BodyTooLargeError) return NextResponse.json({ error: own }, { status: 413 })
+  if (e instanceof SyntaxError) return NextResponse.json({ error: "The request could not be read." }, { status: 400 }) // readJsonBody
   console.error(`[api] ${message}`, safeErrorFacts(e))
   return NextResponse.json({ error: message }, { status })
 }
