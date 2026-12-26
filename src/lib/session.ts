@@ -24,6 +24,7 @@ import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
 import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 import { LICENCE_WRITE_PERMISSIONS } from "@/lib/licence/model"
 import { LICENCE_INACTIVE_MESSAGE, licenceAccessFor } from "@/lib/licence/enforcement"
+import { onVercel } from "@/lib/hosting"
 import { LicenceError, PermissionError } from "@/lib/errors"
 import { MODULES, PARTS, moduleForLeadType, moduleForPermission, partForLeadType, type ModuleId, type PartId } from "@/lib/modules/registry"
 
@@ -107,7 +108,7 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Cur
   const hdrs = await headers()
   // Vercel request id (as before), else the proxy's render id, which exists only on a GET that is not a server action.
   const renderId = hdrs.has("next-action") ? null : hdrs.get(REQUEST_ID_HEADER)
-  const rid = hdrs.get("x-vercel-id") ?? renderId
+  const rid = (onVercel() ? hdrs.get("x-vercel-id") : null) ?? renderId
   // Page-load reads retry transient pool failures too (not just saves): a full session pool during
   // render used to crash the whole page ("Something went wrong") instead of waiting a moment.
   // Two retries (not the save path's three): a render that still cannot get a socket should fail

@@ -13,6 +13,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { AsyncLocalStorage } from "node:async_hooks"
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
+import { onVercel } from "@/lib/hosting"
 import * as schema from "./schema"
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>
@@ -58,7 +59,7 @@ export function withScopedTransaction<T>(tx: Tx, fn: () => Promise<T>): Promise<
 }
 
 export function runtimeDatabaseUrl(url: string | undefined, env: Record<string, string | undefined> = process.env): string | undefined {
-  if (!url || env.VERCEL !== "1" || env.DATABASE_POOLER_PORT_TRANSFORM === "off") return url
+  if (!url || !onVercel(env) || env.DATABASE_POOLER_PORT_TRANSFORM === "off") return url
   try {
     const u = new URL(url)
     if ((u.protocol === "postgres:" || u.protocol === "postgresql:") && u.hostname.endsWith(".pooler.supabase.com") && (u.port === "5432" || u.port === "")) {
@@ -146,8 +147,8 @@ export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, st
   const fallback = 1
   const n = Math.floor(Number(raw))
   const requested = Number.isFinite(n) && n >= 1 && n <= 20 ? n : fallback
-  if (mode === "transaction") return Math.min(requested, env.VERCEL === "1" ? 1 : 2)
-  if (env.VERCEL === "1") return 1
+  if (mode === "transaction") return Math.min(requested, onVercel(env) ? 1 : 2)
+  if (onVercel(env)) return 1
   return Math.min(requested, mode === "session" ? 2 : 3)
 }
 
@@ -171,7 +172,7 @@ export function statementTimeoutMs(env: Record<string, string | undefined> = pro
  *   it only kills statements that are already far beyond any interactive page budget.
  */
 export function postgresPoolOptions(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
-  const vercel = env.VERCEL === "1"
+  const vercel = onVercel(env)
   const mode = poolerMode(databaseUrlFor(kind, env))
   return {
     max: poolMax(kind, env),

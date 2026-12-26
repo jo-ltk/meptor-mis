@@ -1,3 +1,5 @@
+import { onVercel } from "@/lib/hosting"
+
 /**
  * User-facing features that exist in code but are not offered in this release (see docs/archive/MEPTOR-FEATURE-READINESS-MATRIX.md).
  * Hiding happens only here and where these helpers are called: the code, the stored data and the underlying services are kept.
@@ -22,7 +24,7 @@ export function integrationsOffered(env: Env = process.env): boolean {
  * Offered only off Vercel and when local backups are switched on (LOCAL_BACKUP_ENABLED=1).
  */
 export function localBackupsOffered(env: Env = process.env): boolean {
-  return !env.VERCEL && env.LOCAL_BACKUP_ENABLED === "1"
+  return !onVercel(env) && env.LOCAL_BACKUP_ENABLED === "1"
 }
 
 /** Organisation "Plan and billing" and "Payments (Razorpay)" tabs: no payment provider is connected in this release. */

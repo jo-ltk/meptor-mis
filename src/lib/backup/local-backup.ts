@@ -18,6 +18,7 @@ import { existsSync } from "node:fs"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
+import { onVercel } from "@/lib/hosting"
 import { backupBucket } from "@/lib/release/storage-backup"
 import { backupStamp, filterRolesSql, fixSchemaSql, redact, sha256Hex, sha256Sums, summaryFiles, validateDump } from "./dump-format"
 
@@ -38,7 +39,7 @@ export type LocalBackupStatus = {
 
 export function localBackupStatus(env: Env = process.env, host?: string | null): LocalBackupStatus {
   const missing: string[] = []
-  if (env.VERCEL) missing.push("Backups to a local folder are not available on the hosted site.")
+  if (onVercel(env)) missing.push("Backups to a local folder are not available on the hosted site.")
   if (host && !LOCAL_HOSTS.test(host)) missing.push("Open the app as http://localhost to use this button.")
   if (env.LOCAL_BACKUP_ENABLED !== "1") missing.push("Set LOCAL_BACKUP_ENABLED=1 in .env.local.")
   if (!env.BACKUP_DATABASE_URL) missing.push("Set BACKUP_DATABASE_URL (Supabase session pooler, port 5432) in .env.local.")

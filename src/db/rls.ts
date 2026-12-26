@@ -13,6 +13,7 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import { SignJWT } from "jose"
 import { sql } from "drizzle-orm"
 import { ConnectionStalledError, firstAnswer, getDb, withScopedTransaction, type Tx } from "./index"
+import { onVercel } from "@/lib/hosting"
 import { answerLimit, assertSaveInTime, saveTimeLeft } from "@/lib/save-deadline"
 
 type Store = { tx: Tx; userId: string; orgId: string | null }
@@ -32,7 +33,7 @@ const TX_IDLE_TIMEOUT = "30s"
  * after this long idle, freeing the slot. "0" (off) elsewhere; longer than the client idle_timeout in src/db/index.ts.
  */
 export function sessionIdleTimeout(env: Record<string, string | undefined> = process.env) {
-  return env.VERCEL === "1" ? "45s" : "0"
+  return onVercel(env) ? "45s" : "0"
 }
 const als = new AsyncLocalStorage<Store>()
 

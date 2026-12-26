@@ -7,6 +7,7 @@ import "server-only"
  */
 import { sql } from "drizzle-orm"
 import { getDb } from "@/db"
+import { visitorIpHeaders } from "@/lib/hosting"
 
 export type RateLimitResult = { allowed: boolean; remaining: number; retryAfterSeconds: number; resetAt: Date }
 
@@ -66,8 +67,11 @@ export async function rateLimitedResponse(key: string, limit: number, windowSeco
   )
 }
 
-/** Extract a trusted client address (Vercel overwrites x-forwarded-for; do not trust arbitrary client header chains blindly). */
+/** The visitor's address, from the headers the host itself sets (hosting.ts). */
 export function clientIp(headers: Headers | { get(name: string): string | null }): string {
-  const h = (n: string) => headers.get(n)
-  return (h("x-vercel-forwarded-for") || h("x-forwarded-for") || "").split(",")[0].trim() || h("x-real-ip") || "unknown"
+  for (const name of visitorIpHeaders()) {
+    const ip = headers.get(name)?.split(",")[0].trim()
+    if (ip) return ip
+  }
+  return "unknown"
 }

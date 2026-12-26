@@ -25,6 +25,7 @@ import * as schema from "@/db/schema"
 import { AdminGuardError, assertAdminCallAllowed } from "@/lib/admin-tenant-guard"
 import { sendPasswordResetEmail } from "@/lib/email"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import { visitorIpHeaders } from "@/lib/hosting"
 import { rolePreview } from "@/lib/role-preview-auth"
 import { TWO_FACTOR_REQUIRED_MESSAGE, twoFactorLoginChallengeEnabled } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
@@ -212,8 +213,7 @@ function createAuth() {
       // Explicit, not guessed: https => Secure + "__Secure-" cookie name. HttpOnly and SameSite=Lax are Better Auth defaults.
       useSecureCookies: secureCookies,
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax", secure: secureCookies },
-      // Vercel puts the real client address in these headers (the platform overwrites any value a visitor sends).
-      ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for", "x-forwarded-for"] },
+      ipAddress: { ipAddressHeaders: visitorIpHeaders() },
     },
     socialProviders: googleProviderConfig(),
     account: {
