@@ -226,7 +226,7 @@ describe("Follow-ups: who may open it, and the badge", () => {
 describe("Work order: who does it, and when", () => {
   it("is one popup that holds the form directly", () => {
     const html = renderToStaticMarkup(
-      h(WorkOrderEditForm, { work: { id: "w1", assigneeId: null, startDate: null, expectedEndDate: null, description: "Scope" }, employees: [{ id: "e1", name: "Asha" }] }),
+      h(WorkOrderEditForm, { work: { id: "w1", updatedAt: new Date(0), assigneeId: null, startDate: null, expectedEndDate: null, description: "Scope" }, employees: [{ id: "e1", name: "Asha" }] }),
     )
     expect(html).not.toMatch(/<details|<summary/)
     for (const label of ["Assign to employee", "Start date", "Expected end", "Description", "Save work order"]) expect(html).toContain(label)
