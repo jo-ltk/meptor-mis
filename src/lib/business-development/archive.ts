@@ -7,7 +7,7 @@ import { z } from "zod"
 import * as s from "@/db/schema"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetPage } from "@/lib/pagination"
 import { BusinessRuleError, formatMinorAmount } from "./rules"
-import { archiveInfo, archiveSchemaReady, audit, bd, bdRead, requirePermission, BD_ARCHIVE_LABEL, type BdArchiveKind } from "./shared"
+import { archiveInfo, archiveSchemaReady, audit, bd, bdRead, requirePermission, requireReadPermission, BD_ARCHIVE_LABEL, type BdArchiveKind } from "./shared"
 
 export type { BdArchiveKind }
 
@@ -171,7 +171,7 @@ const restoreInput = z.object({
  * staff it failed. Admin only, same permission as archiving itself; one indexed row.
  */
 async function _bdArchiveStatus(input: { kind: BdArchiveKind; id: string }) {
-  await requirePermission("records:archive")
+  await requireReadPermission("records:archive")
   const { kind, id } = restoreInput.parse(input)
   const info = await archiveInfo(kind, id)
   return { archived: info.archivedAt !== null, archivedAt: info.archivedAt }
@@ -610,7 +610,7 @@ export const ARCHIVED_BD_PAGE_SIZE = 50
  * Payment reversal rows are not listed: they are archived and restored with their original payment.
  */
 async function _listArchivedBdRecords(cursor?: string | null): Promise<KeysetPage<ArchivedBdRow> & { schemaReady: boolean; total: number }> {
-  await requirePermission("records:archive")
+  await requireReadPermission("records:archive")
   const size = ARCHIVED_BD_PAGE_SIZE
   if (!archiveSchemaReady())
     return { rows: [], nextCursor: null, prevCursor: null, hasNext: false, hasPrev: false, pageSize: size, schemaReady: false, total: 0 }

@@ -14,7 +14,7 @@ import { invoiceNumberCandidates, suggestedDueDate, type OpenInvoice } from "./n
 import { itemName } from "./paste"
 import { companyNameKey, normalisePaymentMethod } from "./rules"
 import { bdLookups, assignableEmployees } from "./settings"
-import { bd, bdRead, finance, invoicedOnWork, isoToday, manage, notArchivedSql, requirePermission } from "./shared"
+import { bd, bdRead, invoicedOnWork, isoToday, manage, notArchivedSql, requirePermission, requireReadPermission } from "./shared"
 
 /** Paid so far on invoice `i`, as of today: the same rule as the invoice register. */
 const paid = (today: string) => sql`coalesce((
@@ -120,7 +120,7 @@ async function _dealTrack(enquiryId: string): Promise<Track | null> {
 
 /** What the "New enquiry" popup offers. */
 async function _enquiryDefaults() {
-  await manage()
+  await requireReadPermission("bd:manage")
   const [lookups, employees, companies] = await inTurn(
     () => bdLookups(),
     () => assignableEmployees(),
@@ -142,7 +142,7 @@ async function _companyChoices(search: string) {
 }
 
 async function _quotationDefaults(enquiryId: string) {
-  await manage()
+  await requireReadPermission("bd:manage")
   const [enquiry] = await getUserDb()
     .select({ description: s.bdEnquiries.description })
     .from(s.bdEnquiries)
@@ -164,7 +164,7 @@ async function _quotationDefaults(enquiryId: string) {
 
 /** Next free invoice number, today, the usual payment term and what is still to be invoiced. All of it may be changed before saving. */
 async function _invoiceDefaults(workId: string) {
-  await finance()
+  await requireReadPermission("bd:finance")
   const db = getUserDb(),
     today = isoToday()
   const [work] = executeRows<{ companyId: string; currency: string; remainingMinor: number; status: string }>(
@@ -198,7 +198,7 @@ async function _invoiceDefaults(workId: string) {
 
 /** Without a company: who can be chosen. With one: every unpaid invoice it has, and how it paid last time. */
 async function _paymentDefaults(companyId?: string) {
-  await finance()
+  await requireReadPermission("bd:finance")
   const db = getUserDb(),
     today = isoToday(),
     id = companyId ? z.uuid().parse(companyId) : null
@@ -249,7 +249,7 @@ async function _paymentDefaults(companyId?: string) {
 
 /** Is there an invoice to pay: of this company, or of any company. */
 async function _hasUnpaidInvoice(companyId?: string) {
-  await finance()
+  await requireReadPermission("bd:finance")
   const [row] = executeRows<{ owed: boolean }>(await getUserDb().execute(unpaidRead(companyId)))
   return !!row?.owed
 }

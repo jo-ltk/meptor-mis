@@ -20,6 +20,9 @@ import {
   requirePermission as requireSessionPermission,
   type CurrentUser,
 } from "@/lib/session"
+import { LicenceError } from "@/lib/errors"
+import { LICENCE_INACTIVE_MESSAGE, licenceAccessFor } from "@/lib/licence/enforcement"
+import { LICENCE_WRITE_PERMISSIONS } from "@/lib/licence/model"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetPage } from "@/lib/pagination"
 import { requestMemo } from "@/lib/request-memo"
@@ -130,10 +133,21 @@ export function bdRead<A extends unknown[], R>(name: string, fn: (...args: A) =>
   }
 }
 
+/** Role check only, for operations that change nothing but belong to people who may change things (settings list, archived records, form defaults). */
+export async function requireReadPermission(permission: Permission): Promise<CurrentUser> {
+  const user = verifiedUser.getStore() ?? (await getCurrentUser())
+  if (!user) throw new SessionEndedError()
+  if (!can(user.role, permission)) throw new PermissionError()
+  return user
+}
+
 export async function requirePermission(permission: Permission): Promise<CurrentUser> {
   const user = verifiedUser.getStore()
   if (!user) return requireSessionPermission(permission)
   if (!can(user.role, permission)) throw new PermissionError()
+  // The same licence rule as every other module: once it has ended, records can be read and exported but not changed.
+  if ((LICENCE_WRITE_PERMISSIONS as readonly string[]).includes(permission) && !(await licenceAccessFor(user)).writable)
+    throw new LicenceError(LICENCE_INACTIVE_MESSAGE)
   return user
 }
 

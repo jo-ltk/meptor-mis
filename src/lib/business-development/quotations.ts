@@ -33,6 +33,7 @@ import {
   bdRead,
   requirePermission,
   manage,
+  requireReadPermission,
   PAGE_SIZE,
   companyCols,
   enquiryCols,
@@ -285,7 +286,7 @@ function quotationBySubmissionKey(db: ReturnType<typeof getUserDb>, enquiryId: s
  * only the user who submitted the form can verify it. No lock, no detail joins.
  */
 async function _quotationCreateStatus(input: { enquiryId: string; submissionKey: string }) {
-  const me = await manage()
+  const me = await requireReadPermission("bd:manage")
   if (!z.uuid().safeParse(input.enquiryId).success || !input.submissionKey?.trim()) return null
   const [saved] = await quotationBySubmissionKey(getUserDb(), input.enquiryId, input.submissionKey.trim().slice(0, 100), me.id)
   return saved ? { id: saved.id, quoteNumber: saved.quoteNumber } : null

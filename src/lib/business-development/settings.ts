@@ -6,7 +6,7 @@ import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { BusinessRuleError } from "./rules"
-import { bd, bdRead, requirePermission, withoutKey } from "./shared"
+import { bd, bdRead, requirePermission, requireReadPermission, withoutKey } from "./shared"
 
 /** Service types and lead sources. Plain (no bd wrapper): the caller must already be inside a bd() context with its permission checked. */
 export function lookupsRead(activeOnly: boolean) {
@@ -45,7 +45,7 @@ async function _bdLookups() {
 }
 
 async function _settingsRows() {
-  await requirePermission("bd:settings")
+  await requireReadPermission("bd:settings")
   return lookupsOf(await lookupsRead(false))
 }
 
