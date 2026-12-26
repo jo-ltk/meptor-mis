@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { FIGURE_PATHS, revalidateFigures } from "@/lib/revalidate-figures"
 import { friendlyError, runAction, runCreateAction } from "@/lib/api"
+import { formOf } from "@/lib/form-input"
 import { withStaleConnectionRetry } from "@/lib/db-retry"
 import { withSaveDeadline } from "@/lib/save-deadline"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
@@ -11,7 +12,7 @@ import * as bd from "@/lib/business-development/service"
 import { DuplicateCompanyError, FOLLOW_UP_OUTCOMES, PAYMENT_METHODS, WORK_STATUSES, normalisePaymentMethod } from "@/lib/business-development/rules"
 
 function value(form: FormData, key: string) {
-  return String(form.get(key) ?? "").trim()
+  return String(formOf(form).get(key) ?? "").trim()
 }
 /** Create forms send a per-mount key and attempt counter so a retried save returns the first record (submission-retry.ts). */
 const submission = (form: FormData) => ({
@@ -59,7 +60,7 @@ export async function updateCompanyAction(form: FormData): Promise<BdFormResult>
 export async function updateEnquiryAction(form: FormData): Promise<BdFormResult> {
   const enquiryId = value(form, "enquiryId"),
     path = `/dashboard/enquiries/${enquiryId}`
-  const opt = (k: string) => (form.has(k) ? value(form, k) : undefined)
+  const opt = (k: string) => (formOf(form).has(k) ? value(form, k) : undefined)
   const priority = opt("priority"),
     status = opt("status")
   const result = await runAction(() =>
@@ -120,7 +121,7 @@ export async function createQuotationAction(
 ): Promise<{ error?: string; fields?: Record<string, string>; redirectTo?: string } | undefined> {
   const id = value(form, "enquiryId"),
     path = `/dashboard/enquiries/${id}`
-  const col = (k: string) => form.getAll(k).map((v) => String(v))
+  const col = (k: string) => formOf(form).getAll(k).map((v) => String(v))
   const descriptions = col("itemDescription"),
     quantities = col("itemQuantity"),
     prices = col("itemUnitPrice"),
@@ -286,8 +287,8 @@ export async function createPaymentAction(form: FormData): Promise<{ error?: str
     return { error: message, fields: { method: message } }
   }
   const companyId = value(form, "companyId")
-  const invoiceIds = form.getAll("invoiceId").map(String),
-    amounts = form.getAll("allocationAmount").map(String)
+  const invoiceIds = formOf(form).getAll("invoiceId").map(String),
+    amounts = formOf(form).getAll("allocationAmount").map(String)
   const result = await runCreateAction(value(form, "idempotencyKey"), () =>
     bd.recordPayment({
       companyId,
@@ -319,8 +320,8 @@ export async function reversePaymentAction(form: FormData): Promise<BdFormResult
 export async function allocatePaymentAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string>; redirectTo?: string }> {
   const paymentId = value(form, "paymentId"),
     path = "/dashboard/payments"
-  const invoiceIds = form.getAll("invoiceId").map(String),
-    amounts = form.getAll("allocationAmount").map(String)
+  const invoiceIds = formOf(form).getAll("invoiceId").map(String),
+    amounts = formOf(form).getAll("allocationAmount").map(String)
   const allocations = invoiceIds
     .map((invoiceId, i) => ({ invoiceId, amount: (amounts[i] ?? "").trim() }))
     .filter((x) => x.invoiceId && x.amount)

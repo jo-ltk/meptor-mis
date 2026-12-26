@@ -1,5 +1,6 @@
 "use server"
 
+import { formOf } from "@/lib/form-input"
 import { and, eq } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
@@ -79,7 +80,7 @@ export async function completeLeadFollowUpAction(form: FormData): Promise<Result
 
 /** Completes a scheduled Business Development follow-up from the list: the same record as on the enquiry page. */
 export async function completeBdFollowUpAction(form: FormData): Promise<Result> {
-  const v = (k: string) => String(form.get(k) ?? "").trim()
+  const v = (k: string) => String(formOf(form).get(k) ?? "").trim()
   const outcome = v("outcome")
   if (!(FOLLOW_UP_OUTCOMES as readonly string[]).includes(outcome)) return { error: "Choose a valid follow-up outcome." }
   const result = await runAction(() =>

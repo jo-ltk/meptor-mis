@@ -1,5 +1,6 @@
 "use server"
 
+import { formOf } from "@/lib/form-input"
 import { runAction, runCreateAction } from "@/lib/api"
 import * as bd from "@/lib/business-development/service"
 import { DuplicateCompanyError } from "@/lib/business-development/rules"
@@ -23,7 +24,7 @@ export async function companyChoicesAction(search: string) {
 }
 
 export async function createEnquiryForCompanyAction(form: FormData) {
-  const value = (key: string) => String(form.get(key) ?? "").trim()
+  const value = (key: string) => String(formOf(form).get(key) ?? "").trim()
   let duplicate = false
   const result = await runCreateAction(value("submissionKey"), async () => {
     try {
