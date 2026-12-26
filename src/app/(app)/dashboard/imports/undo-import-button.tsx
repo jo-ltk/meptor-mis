@@ -81,7 +81,7 @@ export function UndoImportButton({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={busy} onClick={() => void confirm()}>
+            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void confirm()}>
               {busy && <Spinner />}
               Undo import
             </AlertDialogAction>

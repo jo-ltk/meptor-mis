@@ -69,7 +69,7 @@ export function DayList({ days, today }: { days: [date: string, items: FollowUpI
                           <a
                             href={`tel:${x.phone.replace(/[^\d+]/g, "")}`}
                             aria-label={`Call ${x.name}, ${x.phone}`}
-                            className={buttonVariants({ size: "sm", className: "tabular-nums max-lg:h-11 max-lg:flex-1 max-lg:text-base" })}
+                            className={buttonVariants({ variant: "outline", size: "sm", className: "tabular-nums max-lg:h-11 max-lg:flex-1 max-lg:text-base" })}
                           >
                             <PhoneIcon />
                             {x.phone}

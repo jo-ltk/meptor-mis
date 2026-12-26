@@ -45,7 +45,7 @@ async function Content({ searchParams }: Props) {
         title="Excel imports"
         chips={<HeroChip label="Nothing is saved until you press Add" />}
         action={
-          <Button nativeButton={false} size="lg" render={<Link href="/dashboard/imports/history" />}>
+          <Button nativeButton={false} size="lg" variant="outline" render={<Link href="/dashboard/imports/history" />}>
             <HistoryIcon />
             Import history
           </Button>

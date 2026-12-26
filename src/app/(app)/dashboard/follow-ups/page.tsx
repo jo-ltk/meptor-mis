@@ -11,6 +11,7 @@ import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { StepButton, StepHost } from "@/components/business-development/steps"
+import { UrlSelect } from "@/components/records/url-select"
 import { OverdueBadge } from "@/components/sdk/overdue-badge"
 import { Notice, SectionHeading } from "@/components/sdk/surface"
 import { buttonVariants } from "@/components/ui/button"
@@ -235,13 +236,15 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const dueCount = count[dueOf]
 
   const whose = user.role !== "employee" && (
-    <LinkTabs
+    <UrlSelect
+      param="who"
       label="Whose calls to show"
-      value={mine ? "me" : "all"}
-      items={[
-        { value: "all", label: "Everyone", href: href(show, false) },
-        { value: "me", label: "My calls", href: href(show, true) },
+      value={mine ? "me" : ""}
+      options={[
+        { value: "", label: "Everyone's calls" },
+        { value: "me", label: "My calls" },
       ]}
+      className="w-44"
     />
   )
 
@@ -265,7 +268,14 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           <EmptyState
             mascot="loafing-cat"
             title={mine ? "You have no calls to make" : "You're all caught up"}
-            description={`No follow-ups are overdue or due in the next ${DUE_DAYS} days. New ones appear here as their dates come near.`}
+            description={`No follow-ups are overdue or due in the next ${DUE_DAYS} days.`}
+            action={
+              mine && (
+                <HoverLink href={href(show, false)} className={buttonVariants({ variant: "outline" })}>
+                  Show everyone&apos;s calls
+                </HoverLink>
+              )
+            }
           />
         </>
       ) : (
@@ -382,7 +392,7 @@ function MoneyToCollect({ rows, total, today }: Awaited<ReturnType<typeof moneyT
                       <a
                         href={`tel:${x.phone.replace(/[^\d+]/g, "")}`}
                         aria-label={`Call ${x.company}, ${x.phone}`}
-                        className={buttonVariants({ size: "sm", className: "tabular-nums max-sm:h-11" })}
+                        className={buttonVariants({ variant: "outline", size: "sm", className: "tabular-nums max-sm:h-11" })}
                       >
                         <PhoneIcon />
                         {x.phone}

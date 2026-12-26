@@ -13,7 +13,7 @@ import { Mascot } from "@/components/fun/mascot"
 import { FileDropCover, useFileDrop } from "@/components/file-drop"
 import { ImportStepper } from "@/components/import-stepper"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { showValue } from "@/lib/dates"
 import { takeOver } from "@/lib/drop-to-fill/handoff"
@@ -356,7 +356,7 @@ export function ImportWizard({
                 <UploadCloudIcon className="size-8" aria-hidden />
               </span>
               <span className="text-lg font-semibold">Drag your file here</span>
-              <span className="text-sm text-muted-foreground">or click to choose it from your computer</span>
+              <span className={buttonVariants({ size: "lg" })}>Choose file</span>
               <span className="flex flex-wrap justify-center gap-2 text-xs font-medium">
                 <span className="rounded-full border bg-background px-3 py-1">Excel (.xlsx)</span>
                 <span className="rounded-full border bg-background px-3 py-1">CSV (.csv)</span>
