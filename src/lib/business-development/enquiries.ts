@@ -1,7 +1,8 @@
 /** Business Development: enquiries and follow-ups. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, desc, eq, gt, gte, ilike, lt, lte, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, gte, ilike, lt, lte, or, sql, type SQL } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
+import { together } from "@/db/together"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { can } from "@/lib/permissions"
@@ -29,7 +30,7 @@ import {
   requirePermission,
   manage,
   PAGE_SIZE,
-  HISTORY_PAGE_SIZE,
+  historyPage,
   like,
   diff,
   opt,
@@ -40,14 +41,14 @@ import {
   quotationCols,
   workOrderCols,
   notArchived,
-  archiveInfo,
+  archiveOf,
+  archiveRead,
   assertActive,
   insertBdRow,
   recordEnquiryStatus,
-  withoutKey,
   creatorName,
 } from "./shared"
-import { assignableEmployees, bdLookups } from "./settings"
+import { assignableEmployees, lookupsOf, lookupsRead } from "./settings"
 import { inTurn } from "@/lib/in-turn"
 
 const enquiryInput = z.object({
@@ -106,31 +107,33 @@ async function _enquiryDetail(enquiryId: string) {
   const me = await requirePermission("bd:view")
   if (!z.uuid().safeParse(enquiryId).success) return null
   const db = getUserDb()
-  const [enquiry] = await db
-    .select({ ...enquiryCols, createdByName: creatorName(s.bdEnquiries.createdBy) })
-    .from(s.bdEnquiries)
-    .where(eq(s.bdEnquiries.id, enquiryId))
-  if (!enquiry) return null
-  if (me.role === "employee" && enquiry.assigneeId !== me.id) throw new PermissionError()
-  // One after another: they share one transaction (see inTurn). The saving is statement count: lookups are one
-  // UNION query, archive rides along.
-  const [[company], followUps, tasks, quotes, { services, sources }, work, archive] = await inTurn(
-    () => db.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, enquiry.companyId)),
-    () => db.select().from(s.bdFollowUps).where(eq(s.bdFollowUps.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUps.attemptNumber)),
-    () => db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUpTasks.scheduledDate)),
-    () => db
+  const [[enquiry], [company], followUps, tasks, quotes, lookups, work, archive] = await together(
+    db,
+    db
+      .select({ ...enquiryCols, createdByName: creatorName(s.bdEnquiries.createdBy) })
+      .from(s.bdEnquiries)
+      .where(eq(s.bdEnquiries.id, enquiryId)),
+    db
+      .select(companyCols)
+      .from(s.bdCompanies)
+      .where(eq(s.bdCompanies.id, db.select({ id: s.bdEnquiries.companyId }).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, enquiryId)))),
+    db.select().from(s.bdFollowUps).where(eq(s.bdFollowUps.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUps.attemptNumber)),
+    db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUpTasks.scheduledDate)),
+    db
       .select(quotationCols)
       .from(s.bdQuotations)
       .where(and(eq(s.bdQuotations.enquiryId, enquiryId), notArchived(s.bdQuotations.archivedAt)))
       .orderBy(desc(s.bdQuotations.quoteDate)),
-    () => bdLookups(),
-    () => db
+    lookupsRead(true),
+    db
       .select(workOrderCols)
       .from(s.bdWorkOrders)
       .where(and(eq(s.bdWorkOrders.enquiryId, enquiryId), notArchived(s.bdWorkOrders.archivedAt))),
-    () => archiveInfo("enquiry", enquiryId),
+    archiveRead("enquiry", enquiryId),
   )
-  return { enquiry, company, followUps, tasks, quotes, services, sources, work, archive }
+  if (!enquiry) return null
+  if (me.role === "employee" && enquiry.assigneeId !== me.id) throw new PermissionError()
+  return { enquiry, company, followUps, tasks, quotes, ...lookupsOf(lookups), work, archive: archiveOf(archive) }
 }
 
 async function _createEnquiry(
@@ -218,15 +221,17 @@ async function _createEnquiry(
   })
 }
 
-async function _addFollowUp(input: {
-  enquiryId: string
-  scheduledDate?: string
-  actualDate: string
-  outcome: FollowUpOutcome
-  notes?: string
-  nextAction?: string
-  taskId?: string
-} & SubmissionInput) {
+async function _addFollowUp(
+  input: {
+    enquiryId: string
+    scheduledDate?: string
+    actualDate: string
+    outcome: FollowUpOutcome
+    notes?: string
+    nextAction?: string
+    taskId?: string
+  } & SubmissionInput,
+) {
   const me = await requirePermission("bd:assigned:write")
   const submission = submissionInfo(input)
   input = followUpInput.parse(input)
@@ -302,8 +307,7 @@ async function _addFollowUp(input: {
     // Quoted / Work Confirmed are set by quotations: a follow-up note must not drag the enquiry
     // back, unless the outcome itself closes it.
     const closingOutcome = afterFollowUp === "Not Interested" || afterFollowUp === "Closed - No Response"
-    const status =
-      enquiry.status === "Work Confirmed" || (enquiry.status === "Quoted" && !closingOutcome) ? enquiry.status : afterFollowUp
+    const status = enquiry.status === "Work Confirmed" || (enquiry.status === "Quoted" && !closingOutcome) ? enquiry.status : afterFollowUp
     // A scheduled date is a pending next action even without a description: without the task the timeline showed the
     // date while "Scheduled next actions" (and the follow-up queue) stayed empty. A date on a closing outcome with
     // nothing to do is not queued.
@@ -423,31 +427,7 @@ async function _updateEnquiry(input: z.input<typeof enquiryUpdateInput>) {
 }
 
 async function _enquiryHistory(enquiryId: string, cursor?: string | null) {
-  await requirePermission("bd:view")
-  const { dir, cursor: cur } = parseDirCursor(cursor)
-  const t = s.bdEnquiryHistory,
-    size = HISTORY_PAGE_SIZE,
-    back = queryDescending(true, dir)
-  const rows = await getUserDb()
-    .select({ h: t, actor: s.user.name, ck: sql<string>`${t.changedAt}::text`, total: sql<number>`(select count(*)::int from bd_enquiry_history where enquiry_id = ${enquiryId})` })
-    .from(t)
-    .leftJoin(s.user, eq(s.user.id, t.actorId))
-    .where(and(eq(t.enquiryId, z.uuid().parse(enquiryId)), keysetPredicate(t.changedAt, t.id, cur, dir, true, "timestamptz")))
-    .orderBy(back ? desc(t.changedAt) : asc(t.changedAt), back ? desc(t.id) : asc(t.id))
-    .limit(size + 1)
-  // Total rides along so detail sub-lists read "Showing 1–25 of 40 records" like every main list,
-  // not a bare range on one page and "on this page" on the next.
-  return {
-    ...finishKeysetPage(
-      rows,
-      size,
-      dir,
-      !!cur,
-      (r) => r.ck,
-      (r) => r.h.id,
-    ),
-    total: rows[0]?.total ?? 0,
-  }
+  return historyPage(s.bdEnquiryHistory, s.bdEnquiryHistory.enquiryId, enquiryId, cursor)
 }
 
 async function _enquiryPage(opts: { search?: string; status?: string; assigneeId?: string; page?: number; cursor?: string | null } = {}) {
@@ -476,49 +456,31 @@ async function _enquiryPage(opts: { search?: string; status?: string; assigneeId
   )
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdEnquiries.enquiryDate, s.bdEnquiries.id, cur, dir, true, "date")
-  // Total as a window count in the same statement (was count-then-rows: 2 round trips on pool max 1;
-  // joins are many-to-one so count(*) over () is the filtered enquiry count, before LIMIT).
-  const rows = await db
-    .select({
-      total: sql<number>`count(*) over ()::int`,
-      enquiry: enquiryCols,
-      company: companyCols,
-      service: s.bdServiceTypes,
-      source: s.bdLeadSources,
-      assignee: s.user.name,
-    })
-    .from(s.bdEnquiries)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
-    .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
-    .leftJoin(s.bdLeadSources, eq(s.bdLeadSources.id, s.bdEnquiries.leadSourceId))
-    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
-    .where(and(where, keyset))
-    .orderBy(
-      queryDescending(true, dir) ? desc(s.bdEnquiries.enquiryDate) : asc(s.bdEnquiries.enquiryDate),
-      queryDescending(true, dir) ? desc(s.bdEnquiries.id) : asc(s.bdEnquiries.id),
-    )
-    .limit(size + 1)
-  const total =
-    rows[0]?.total ??
-    (cur
-      ? (
-          await db
-            .select({ total: sql<number>`count(*)::int` })
-            .from(s.bdEnquiries)
-            .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
-            .where(where)
-        )[0].total
-      : 0)
+  const order = queryDescending(true, dir) ? desc : asc
+  const [[{ total }], rows] = await together(
+    db,
+    db.select({ total: count() }).from(s.bdEnquiries).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId)).where(where),
+    db
+      .select({ enquiry: enquiryCols, company: companyCols, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
+      .from(s.bdEnquiries)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+      .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
+      .leftJoin(s.bdLeadSources, eq(s.bdLeadSources.id, s.bdEnquiries.leadSourceId))
+      .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
+      .where(and(where, keyset))
+      .orderBy(order(s.bdEnquiries.enquiryDate), order(s.bdEnquiries.id))
+      .limit(size + 1),
+  )
   return {
     ...finishKeysetPage(
-      rows.map((r) => withoutKey(r, "total")),
+      rows,
       size,
       dir,
       !!cur,
       (r) => r.enquiry.enquiryDate,
       (r) => r.enquiry.id,
     ),
-    total: Number(total),
+    total,
     page: 1,
   }
 }
@@ -670,9 +632,12 @@ async function _enquiriesPageData(opts: {
 }) {
   const [result, employees, tasks] = await inTurn(
     // A queue is its own list: the enquiries behind it are not shown then.
-    () => (opts.queue ? Promise.resolve(null) : enquiryPage({ search: opts.search, status: opts.status, assigneeId: opts.assigneeId, cursor: opts.cursor })),
+    () =>
+      opts.queue
+        ? Promise.resolve(null)
+        : enquiryPage({ search: opts.search, status: opts.status, assigneeId: opts.assigneeId, cursor: opts.cursor }),
     () => assignableEmployees(),
-    () => opts.queue ? followUpQueue(opts.queue, opts.queueCursor) : Promise.resolve(null),
+    () => (opts.queue ? followUpQueue(opts.queue, opts.queueCursor) : Promise.resolve(null)),
   )
   return { result, employees, tasks }
 }
@@ -681,7 +646,10 @@ async function _enquiriesPageData(opts: {
 async function _enquiryDetailPageData(enquiryId: string, historyCursor?: string) {
   const detail = await enquiryDetail(enquiryId)
   if (!detail) return null
-  const [employees, history] = await inTurn(() => assignableEmployees(), () => enquiryHistory(enquiryId, historyCursor))
+  const [employees, history] = await inTurn(
+    () => assignableEmployees(),
+    () => enquiryHistory(enquiryId, historyCursor),
+  )
   return { detail, employees, history }
 }
 

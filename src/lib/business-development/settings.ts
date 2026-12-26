@@ -8,9 +8,8 @@ import * as s from "@/db/schema"
 import { BusinessRuleError } from "./rules"
 import { bd, bdRead, requirePermission, withoutKey } from "./shared"
 
-/** Service types + lead sources in ONE statement (UNION ALL): two selects were two round trips on pool max 1.
- *  Plain (no bd wrapper): caller must already be inside a bd() context with its permission checked. */
-export async function bdLookupRows(activeOnly: boolean) {
+/** Service types and lead sources. Plain (no bd wrapper): the caller must already be inside a bd() context with its permission checked. */
+export function lookupsRead(activeOnly: boolean) {
   const db = getUserDb()
   const cols = (t: typeof s.bdServiceTypes, kind: string) => ({
     kind: sql<string>`${kind}`,
@@ -20,7 +19,7 @@ export async function bdLookupRows(activeOnly: boolean) {
     active: t.active,
     sortOrder: t.sortOrder,
   })
-  const rows = await db
+  return db
     .select(cols(s.bdServiceTypes, "service"))
     .from(s.bdServiceTypes)
     .where(activeOnly ? eq(s.bdServiceTypes.active, true) : undefined)
@@ -30,6 +29,8 @@ export async function bdLookupRows(activeOnly: boolean) {
         .from(s.bdLeadSources)
         .where(activeOnly ? eq(s.bdLeadSources.active, true) : undefined),
     )
+}
+export function lookupsOf(rows: Awaited<ReturnType<typeof lookupsRead>>) {
   const split = (kind: string) =>
     rows
       .filter((r) => r.kind === kind)
@@ -40,12 +41,12 @@ export async function bdLookupRows(activeOnly: boolean) {
 
 async function _bdLookups() {
   await requirePermission("bd:view")
-  return bdLookupRows(true)
+  return lookupsOf(await lookupsRead(true))
 }
 
 async function _settingsRows() {
   await requirePermission("bd:settings")
-  return bdLookupRows(false)
+  return lookupsOf(await lookupsRead(false))
 }
 
 async function _addSetting(list: "service" | "source", name: string) {
@@ -71,13 +72,15 @@ async function _addSetting(list: "service" | "source", name: string) {
 // ───────────────────────────── editing, history, pagination and finance registers
 
 /** Active, non-banned Employee accounts (the only valid assignees). */
-async function _assignableEmployees() {
-  await requirePermission("bd:view")
-  return getUserDb()
+export const employeesRead = () =>
+  getUserDb()
     .select({ id: s.user.id, name: s.user.name })
     .from(s.user)
     .where(and(eq(s.user.role, "employee"), sql`coalesce(${s.user.banned}, false) = false`, notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
     .orderBy(asc(s.user.name))
+async function _assignableEmployees() {
+  await requirePermission("bd:view")
+  return employeesRead()
 }
 
 export const settingsRows = bdRead("settingsRows", _settingsRows)

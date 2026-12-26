@@ -1,6 +1,6 @@
 /** Shared Business Development plumbing: verified-user/RLS wrapper, permissions, audit, input primitives and pagination constants. Domain modules import from here; service.ts is the public barrel. */
 import "server-only"
-import { getTableName, isNull, sql, type AnyColumn, type InferSelectModel, type SQLWrapper } from "drizzle-orm"
+import { and, asc, desc, eq, getTableName, isNull, sql, type AnyColumn, type InferSelectModel, type SQLWrapper } from "drizzle-orm"
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
 import { getCurrentOrgId, getUserDb, hasVerifiedContext } from "@/db/rls"
@@ -21,6 +21,7 @@ import {
   type CurrentUser,
 } from "@/lib/session"
 import { isModuleEnabledFor } from "@/lib/modules/access"
+import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetPage } from "@/lib/pagination"
 import { requestMemo } from "@/lib/request-memo"
 import { BusinessRuleError } from "./rules"
 
@@ -414,21 +415,55 @@ export type ArchiveInfo = { schemaReady: boolean; archivedAt: string | null; arc
 
 /** Archive state of one record, for detail pages. Call only after the record's own permission check. */
 export async function archiveInfo(kind: BdArchiveKind, id: string): Promise<ArchiveInfo> {
-  if (!archiveSchemaReady()) return { schemaReady: false, archivedAt: null, archiveReason: null }
   const cache = archiveInfoCache.getStore()
   const cached = cache?.get(`${kind}:${id}`)
   if (cached) return cached
-  const rows = executeRows<{ archived_at: Date | string | null; archive_reason: string | null }>(
-    await getUserDb().execute(sql`SELECT archived_at, archive_reason FROM ${sql.identifier(BD_ARCHIVE_TABLE[kind])} WHERE id = ${id}`),
-  )
-  const at = rows[0]?.archived_at ?? null
-  const info: ArchiveInfo = {
-    schemaReady: true,
-    archivedAt: at ? new Date(at).toISOString() : null,
-    archiveReason: rows[0]?.archive_reason ?? null,
-  }
-  cache?.set(`${kind}:${id}`, info)
+  const info = archiveOf(executeRows<ArchiveRow>(await getUserDb().execute(archiveRead(kind, id))))
+  if (info.schemaReady) cache?.set(`${kind}:${id}`, info)
   return info
+}
+
+type ArchiveRow = { archived_at: Date | string | null; archive_reason: string | null }
+/** archiveInfo as a query and its answer, for a page that reads it together with the record. */
+export const archiveRead = (kind: BdArchiveKind, id: string) =>
+  archiveSchemaReady()
+    ? sql<ArchiveRow>`SELECT archived_at, archive_reason FROM ${sql.identifier(BD_ARCHIVE_TABLE[kind])} WHERE id = ${id}`
+    : sql<ArchiveRow>`SELECT NULL AS archived_at, NULL AS archive_reason`
+export const archiveOf = ([row]: ArchiveRow[]): ArchiveInfo => ({
+  schemaReady: archiveSchemaReady(),
+  archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
+  archiveReason: row?.archive_reason ?? null,
+})
+
+type HistoryTable = typeof s.bdCompanyHistory | typeof s.bdEnquiryHistory | typeof s.bdWorkHistory
+/** One page of a record's history, newest first, with the total: "Showing 1–25 of 40 records", like every main list. */
+export async function historyPage<T extends HistoryTable>(table: T, owner: PgColumn, recordId: string, cursor?: string | null) {
+  await requirePermission("bd:view")
+  const id = z.uuid().parse(recordId)
+  const { dir, cursor: cur } = parseDirCursor(cursor)
+  const t = table as typeof s.bdWorkHistory,
+    order = queryDescending(true, dir) ? desc : asc
+  const rows = await getUserDb()
+    .select({
+      h: t,
+      actor: s.user.name,
+      ck: sql<string>`${t.changedAt}::text`,
+      total: sql<number>`(select count(*)::int from ${t} where ${owner} = ${id})`,
+    })
+    .from(t)
+    .leftJoin(s.user, eq(s.user.id, t.actorId))
+    .where(and(eq(owner, id), keysetPredicate(t.changedAt, t.id, cur, dir, true, "timestamptz")))
+    .orderBy(order(t.changedAt), order(t.id))
+    .limit(HISTORY_PAGE_SIZE + 1)
+  const page = finishKeysetPage(
+    rows,
+    HISTORY_PAGE_SIZE,
+    dir,
+    !!cur,
+    (r) => r.ck,
+    (r) => r.h.id,
+  )
+  return { ...(page as unknown as KeysetPage<{ h: InferSelectModel<T>; actor: string | null }>), total: rows[0]?.total ?? 0 }
 }
 
 /** Mutations refuse archived records (and new children of archived parents). No-op before 0056 / when missing. */

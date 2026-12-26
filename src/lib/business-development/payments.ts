@@ -3,6 +3,7 @@ import "server-only"
 import { and, asc, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm"
 import type { Tx } from "@/db"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
+import { together } from "@/db/together"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
@@ -138,7 +139,10 @@ async function _recordPayment(input: {
       if (!invoice || invoice.companyId !== company.id || invoice.currency !== currency)
         throw new BusinessRuleError("Each allocation must match this company and currency.")
       await assertActive("invoice", invoice.id)
-      const [paymentNet, invoiceNet] = await inTurn(() => netAllocated(tx, "payment", payment.id), () => netAllocated(tx, "invoice", invoice.id))
+      const [paymentNet, invoiceNet] = await inTurn(
+        () => netAllocated(tx, "payment", payment.id),
+        () => netAllocated(tx, "invoice", invoice.id),
+      )
       validateAllocation(allocation.amountMinor, amountMinor - paymentNet, invoice.amountMinor - invoiceNet)
       await tx.insert(s.bdPaymentAllocations).values({
         organisationId: getCurrentOrgId()!,
@@ -246,13 +250,17 @@ async function _unallocatedPayments(opts: { companyId?: string; cursor?: string 
   )
   const size = PAGE_SIZE,
     back = queryDescending(true, dir)
-  const rows = await db
-    .select({ payment: paymentCols, company: companyCols, allocatedMinor: allocated })
-    .from(s.bdPayments)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
-    .where(and(where, keysetPredicate(s.bdPayments.paymentDate, s.bdPayments.id, cur, dir, true, "date")))
-    .orderBy(back ? desc(s.bdPayments.paymentDate) : asc(s.bdPayments.paymentDate), back ? desc(s.bdPayments.id) : asc(s.bdPayments.id))
-    .limit(size + 1)
+  const [rows, [{ total }]] = await together(
+    db,
+    db
+      .select({ payment: paymentCols, company: companyCols, allocatedMinor: allocated })
+      .from(s.bdPayments)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
+      .where(and(where, keysetPredicate(s.bdPayments.paymentDate, s.bdPayments.id, cur, dir, true, "date")))
+      .orderBy(back ? desc(s.bdPayments.paymentDate) : asc(s.bdPayments.paymentDate), back ? desc(s.bdPayments.id) : asc(s.bdPayments.id))
+      .limit(size + 1),
+    db.select({ total: count() }).from(s.bdPayments).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId)).where(where),
+  )
   const page = finishKeysetPage(
     rows,
     size,
@@ -261,11 +269,6 @@ async function _unallocatedPayments(opts: { companyId?: string; cursor?: string 
     (r) => r.payment.paymentDate,
     (r) => r.payment.id,
   )
-  const [{ total }] = await db
-    .select({ total: sql<number>`count(*)::int` })
-    .from(s.bdPayments)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
-    .where(where)
   return {
     ...page,
     total,
@@ -302,7 +305,10 @@ async function _allocatePayment(input: z.input<typeof allocateInput>) {
       if (!invoice || invoice.companyId !== payment.companyId || invoice.currency !== payment.currency)
         throw new BusinessRuleError("Each allocation must match the payment's company and currency.")
       await assertActive("invoice", invoice.id)
-      const [paymentNet, invoiceNet] = await inTurn(() => netAllocated(tx, "payment", payment.id), () => netAllocated(tx, "invoice", invoice.id))
+      const [paymentNet, invoiceNet] = await inTurn(
+        () => netAllocated(tx, "payment", payment.id),
+        () => netAllocated(tx, "invoice", invoice.id),
+      )
       validateAllocation(allocation.amountMinor, payment.amountMinor - paymentNet, invoice.amountMinor - invoiceNet)
       await tx.insert(s.bdPaymentAllocations).values({
         organisationId: getCurrentOrgId()!,
@@ -348,13 +354,14 @@ async function _paymentRegister(opts: { search?: string; page?: number; companyI
         )
       : undefined,
   )
-  const [[{ total }], fetched] = await inTurn(
-    () => db
+  const [[{ total }], fetched] = await together(
+    db,
+    db
       .select({ total: count() })
       .from(s.bdPayments)
       .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
       .where(and(where, notArchived(s.bdCompanies.archivedAt))),
-    () => db
+    db
       .select({ payment: paymentCols, company: companyCols })
       .from(s.bdPayments)
       .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
@@ -375,19 +382,20 @@ async function _paymentRegister(opts: { search?: string; page?: number; companyI
   )
   const rows = pg.rows
   const ids = rows.map((x) => x.payment.id)
-  const allocations = ids.length
-    ? await db
-        .select({ allocation: s.bdPaymentAllocations, invoiceNumber: s.bdInvoices.invoiceNumber })
-        .from(s.bdPaymentAllocations)
-        .innerJoin(s.bdInvoices, eq(s.bdInvoices.id, s.bdPaymentAllocations.invoiceId))
-        .where(and(inArray(s.bdPaymentAllocations.paymentId, ids), notArchived(s.bdInvoices.archivedAt)))
-    : []
-  const reversals = ids.length
-    ? await db
-        .select(paymentCols)
-        .from(s.bdPayments)
-        .where(and(inArray(s.bdPayments.reversesPaymentId, ids), notArchived(s.bdPayments.archivedAt)))
-    : []
+  const [allocations, reversals] = ids.length
+    ? await together(
+        db,
+        db
+          .select({ allocation: s.bdPaymentAllocations, invoiceNumber: s.bdInvoices.invoiceNumber })
+          .from(s.bdPaymentAllocations)
+          .innerJoin(s.bdInvoices, eq(s.bdInvoices.id, s.bdPaymentAllocations.invoiceId))
+          .where(and(inArray(s.bdPaymentAllocations.paymentId, ids), notArchived(s.bdInvoices.archivedAt))),
+        db
+          .select(paymentCols)
+          .from(s.bdPayments)
+          .where(and(inArray(s.bdPayments.reversesPaymentId, ids), notArchived(s.bdPayments.archivedAt))),
+      )
+    : [[], []]
   return {
     rows: rows.map((x) => {
       const mine = allocations.filter((a) => a.allocation.paymentId === x.payment.id)

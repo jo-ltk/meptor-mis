@@ -1,7 +1,8 @@
 /** Business Development: companies. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, desc, eq, gt, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, or, sql, type SQL } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
+import { together } from "@/db/together"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { PermissionError } from "@/lib/session"
@@ -24,7 +25,7 @@ import {
   requirePermission,
   manage,
   PAGE_SIZE,
-  HISTORY_PAGE_SIZE,
+  historyPage,
   like,
   diff,
   opt,
@@ -34,10 +35,10 @@ import {
   enquiryCols,
   notArchived,
   notArchivedSql,
-  archiveInfo,
+  archiveOf,
+  archiveRead,
   assertActive,
   insertBdRow,
-  withoutKey,
   creatorName,
 } from "./shared"
 import { submissionRecordId } from "@/lib/submission-id"
@@ -97,15 +98,13 @@ async function _companyDetail(companyId: string) {
   const me = await requirePermission("bd:view")
   if (!z.uuid().safeParse(companyId).success) return null
   const db = getUserDb()
-  const [company] = await db
-    .select({ ...companyCols, createdByName: creatorName(s.bdCompanies.createdBy) })
-    .from(s.bdCompanies)
-    .where(eq(s.bdCompanies.id, companyId))
-  if (!company) return null
-  // Employee scope in SQL (was: load every enquiry of the company, filter in JS). Archive state rides
-  // along. One after another: they share one transaction (see inTurn).
-  const [enquiries, archive] = await inTurn(
-    () => db
+  const [[company], enquiries, archive] = await together(
+    db,
+    db
+      .select({ ...companyCols, createdByName: creatorName(s.bdCompanies.createdBy) })
+      .from(s.bdCompanies)
+      .where(eq(s.bdCompanies.id, companyId)),
+    db
       .select(enquiryCols)
       .from(s.bdEnquiries)
       .where(
@@ -116,10 +115,11 @@ async function _companyDetail(companyId: string) {
         ),
       )
       .orderBy(desc(s.bdEnquiries.enquiryDate)),
-    () => archiveInfo("company", companyId),
+    archiveRead("company", companyId),
   )
+  if (!company) return null
   if (me.role === "employee" && !enquiries.length) throw new PermissionError()
-  return { company, enquiries, archive }
+  return { company, enquiries, archive: archiveOf(archive) }
 }
 
 /**
@@ -127,16 +127,18 @@ async function _companyDetail(companyId: string) {
  * report the match. The check runs in the saving transaction behind a per-organisation lock, so two people (or two
  * clicks) saving the same company at once cannot both pass it.
  */
-async function _createCompany(input: {
-  confirmDuplicate?: boolean
-  name: string
-  industry?: string
-  contact?: string
-  phone?: string
-  email?: string
-  address?: string
-  notes?: string
-} & SubmissionInput) {
+async function _createCompany(
+  input: {
+    confirmDuplicate?: boolean
+    name: string
+    industry?: string
+    contact?: string
+    phone?: string
+    email?: string
+    address?: string
+    notes?: string
+  } & SubmissionInput,
+) {
   const me = await manage()
   // The same form sent again finds the company it already created by this id, instead of a "duplicate" warning about it.
   const submissionId = submissionRecordId(getCurrentOrgId()!, me.id, input.submissionKey)
@@ -237,31 +239,7 @@ async function _findCompanyDuplicates(input: { name?: string; phone?: string; em
 }
 
 async function _companyHistory(companyId: string, cursor?: string | null) {
-  await requirePermission("bd:view")
-  const { dir, cursor: cur } = parseDirCursor(cursor)
-  const t = s.bdCompanyHistory,
-    size = HISTORY_PAGE_SIZE,
-    back = queryDescending(true, dir)
-  const rows = await getUserDb()
-    .select({ h: t, actor: s.user.name, ck: sql<string>`${t.changedAt}::text`, total: sql<number>`(select count(*)::int from bd_company_history where company_id = ${companyId})` })
-    .from(t)
-    .leftJoin(s.user, eq(s.user.id, t.actorId))
-    .where(and(eq(t.companyId, z.uuid().parse(companyId)), keysetPredicate(t.changedAt, t.id, cur, dir, true, "timestamptz")))
-    .orderBy(back ? desc(t.changedAt) : asc(t.changedAt), back ? desc(t.id) : asc(t.id))
-    .limit(size + 1)
-  // Total rides along so detail sub-lists read "Showing 1–25 of 40 records" like every main list,
-  // not a bare range on one page and "on this page" on the next.
-  return {
-    ...finishKeysetPage(
-      rows,
-      size,
-      dir,
-      !!cur,
-      (r) => r.ck,
-      (r) => r.h.id,
-    ),
-    total: rows[0]?.total ?? 0,
-  }
+  return historyPage(s.bdCompanyHistory, s.bdCompanyHistory.companyId, companyId, cursor)
 }
 
 async function _companyPage(opts: { search?: string; page?: number; cursor?: string | null } = {}) {
@@ -286,41 +264,30 @@ async function _companyPage(opts: { search?: string; page?: number; cursor?: str
   )
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdCompanies.name, s.bdCompanies.id, cur, dir, false, "text")
-  // Total as a window count in the same statement (was count-then-rows: 2 round trips on pool max 1).
-  const rows = await db
-    .select({
-      total: sql<number>`count(*) over ()::int`,
-      company: companyCols,
-      enquiries: sql<number>`(select count(*)::int from bd_enquiries e where e.company_id = "bd_companies"."id"${notArchivedSql("e")}${me.role === "employee" ? sql` and e.assignee_id = ${me.id}` : sql``})`,
-    })
-    .from(s.bdCompanies)
-    .where(and(where, keyset))
-    .orderBy(
-      queryDescending(false, dir) ? desc(s.bdCompanies.name) : asc(s.bdCompanies.name),
-      queryDescending(false, dir) ? desc(s.bdCompanies.id) : asc(s.bdCompanies.id),
-    )
-    .limit(size + 1)
-  // Empty cursor page has no row for the window count to ride on: only then pay for a count query.
-  const total =
-    rows[0]?.total ??
-    (cur
-      ? (
-          await db
-            .select({ total: sql<number>`count(*)::int` })
-            .from(s.bdCompanies)
-            .where(where)
-        )[0].total
-      : 0)
+  const order = queryDescending(false, dir) ? desc : asc
+  const [[{ total }], rows] = await together(
+    db,
+    db.select({ total: count() }).from(s.bdCompanies).where(where),
+    db
+      .select({
+        company: companyCols,
+        enquiries: sql<number>`(select count(*)::int from bd_enquiries e where e.company_id = "bd_companies"."id"${notArchivedSql("e")}${me.role === "employee" ? sql` and e.assignee_id = ${me.id}` : sql``})`,
+      })
+      .from(s.bdCompanies)
+      .where(and(where, keyset))
+      .orderBy(order(s.bdCompanies.name), order(s.bdCompanies.id))
+      .limit(size + 1),
+  )
   return {
     ...finishKeysetPage(
-      rows.map((r) => withoutKey(r, "total")),
+      rows,
       size,
       dir,
       !!cur,
       (r) => r.company.name,
       (r) => r.company.id,
     ),
-    total: Number(total),
+    total,
     page: 1,
   }
 }
@@ -363,7 +330,11 @@ async function _listCompaniesCursor(search = "", cursorRaw?: string | null, page
 async function _companyDetailPageData(companyId: string, historyCursor?: string) {
   const detail = await companyDetail(companyId)
   if (!detail) return null
-  const [lookups, employees, history] = await inTurn(() => bdLookups(), () => assignableEmployees(), () => companyHistory(companyId, historyCursor))
+  const [lookups, employees, history] = await inTurn(
+    () => bdLookups(),
+    () => assignableEmployees(),
+    () => companyHistory(companyId, historyCursor),
+  )
   return { detail, ...lookups, employees, history }
 }
 

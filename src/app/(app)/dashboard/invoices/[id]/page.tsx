@@ -5,13 +5,22 @@ import { DownloadIcon, ExternalLinkIcon, PencilIcon } from "lucide-react"
 import { DealTrack } from "@/components/business-development/deal-track"
 import { PopupButton } from "@/components/business-development/popup"
 import { BdPage } from "@/components/business-development/bd-page"
-import { BdArchivedNotice, BdArchiveSection, BdCard, BdFacts, BdLink, BdSaved, BdTable, money } from "@/components/business-development/shared"
+import {
+  BdArchivedNotice,
+  BdArchiveSection,
+  BdCard,
+  BdFacts,
+  BdLink,
+  BdSaved,
+  BdTable,
+  money,
+} from "@/components/business-development/shared"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { Button } from "@/components/ui/button"
 import { bdAccess } from "@/lib/business-development/access"
 import { InvoicePreview } from "@/lib/business-development/invoice-pdf"
 import { invoiceStep } from "@/lib/business-development/next-step"
-import { dealTrack, invoiceDetail, invoiceDocument } from "@/lib/business-development/service"
+import { dealTrack, invoiceView } from "@/lib/business-development/service"
 import { formatDate, formatDateTime } from "@/lib/dates"
 import { requireAreaPage } from "@/lib/session"
 import { InvoiceEditForm } from "./invoice-edit-form"
@@ -29,14 +38,16 @@ export default function InvoicePage({ params, searchParams }: Props) {
 async function Content({ params, searchParams }: Props) {
   const [{ id }, sp, user] = await Promise.all([params, searchParams, requireAreaPage("bd-invoices", "bd:view")])
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
-  const [access, d, doc] = await Promise.all([bdAccess(user), invoiceDetail(id), invoiceDocument(id)])
-  if (!d || !doc) notFound()
+  const [access, view] = await Promise.all([bdAccess(user), invoiceView(id)])
+  if (!view) notFound()
+  const { detail: d, doc } = view
   const i = d.invoice,
     pdf = `/api/business-development/invoices/${i.id}/pdf`
   const track = await dealTrack(d.work.enquiryId)
   const step =
     !d.archive.archivedAt && d.outstandingMinor > 0
-      ? (invoiceStep({ id, companyId: d.company.id, number: i.invoiceNumber, outstandingMinor: d.outstandingMinor }, access.can) ?? undefined)
+      ? (invoiceStep({ id, companyId: d.company.id, number: i.invoiceNumber, outstandingMinor: d.outstandingMinor }, access.can) ??
+        undefined)
       : d.archive.archivedAt
         ? null
         : undefined
@@ -72,8 +83,16 @@ async function Content({ params, searchParams }: Props) {
         <BdCard
           title="Balance"
           action={
-            access.can.finance && !d.archive.archivedAt && !d.allocations.length && (
-              <PopupButton label="Edit" icon={<PencilIcon />} buttonSize="sm" title="Correct number, dates or amount" description={i.invoiceNumber}>
+            access.can.finance &&
+            !d.archive.archivedAt &&
+            !d.allocations.length && (
+              <PopupButton
+                label="Edit"
+                icon={<PencilIcon />}
+                buttonSize="sm"
+                title="Correct number, dates or amount"
+                description={i.invoiceNumber}
+              >
                 <InvoiceEditForm
                   invoice={{
                     id: i.id,
@@ -92,7 +111,12 @@ async function Content({ params, searchParams }: Props) {
         >
           <BdFacts
             items={[
-              ["Still to pay", <span key="o" data-testid="invoice-outstanding" className="text-xl font-semibold">{money(d.outstandingMinor, i.currency)}</span>],
+              [
+                "Still to pay",
+                <span key="o" data-testid="invoice-outstanding" className="text-xl font-semibold">
+                  {money(d.outstandingMinor, i.currency)}
+                </span>,
+              ],
               ["Invoiced", money(i.amountMinor, i.currency)],
               ["Paid", money(d.allocatedMinor, i.currency)],
               ["Invoice date", formatDate(i.invoiceDate)],

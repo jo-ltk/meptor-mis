@@ -7,7 +7,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { PGlite } from "@electric-sql/pglite"
 import { drizzle } from "drizzle-orm/pglite"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 const { authState } = vi.hoisted(() => ({
@@ -34,6 +34,7 @@ vi.mock("server-only", () => ({}))
 import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
+import { together } from "@/db/together"
 import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 import {
   companyDetailPageData,
@@ -47,6 +48,7 @@ import {
   enquiriesPageData,
   enquiryDetailPageData,
   enquiryPage,
+  PAGE_SIZE,
   quotePage,
   quotationStatus,
 } from "@/lib/business-development/service"
@@ -134,6 +136,30 @@ describe("BD performance: list totals and page bundles", () => {
     const none = await companyPage({ search: "NoSuchCompanyXYZ" })
     expect(none.total).toBe(0)
     expect(none.rows).toHaveLength(0)
+  })
+
+  it("keeps the same total on page 2 and back (companies/enquiries/quotations)", async () => {
+    for (let i = 0; i < PAGE_SIZE + 2; i++) await makeQuote(`TwoPagesCo ${i}`)
+    actAs("admin")
+    for (const list of [companyPage, enquiryPage, quotePage]) {
+      const first = await list({ search: "TwoPagesCo" })
+      const second = await list({ search: "TwoPagesCo", cursor: first.nextCursor })
+      const back = await list({ search: "TwoPagesCo", cursor: second.prevCursor })
+      expect([first.total, second.total, back.total]).toEqual([PAGE_SIZE + 2, PAGE_SIZE + 2, PAGE_SIZE + 2])
+      expect(second.rows).toHaveLength(2)
+      expect(back.rows).toEqual(first.rows)
+    }
+  })
+
+  it("reads several selects in one statement with the same values as one by one", async () => {
+    const quotes = () => db.select({ quote: s.bdQuotations, work: s.bdWorkOrders }).from(s.bdQuotations).leftJoin(s.bdWorkOrders, eq(s.bdWorkOrders.quotationId, s.bdQuotations.id)).orderBy(s.bdQuotations.id)
+    const items = () => db.select().from(s.bdQuotationItems).orderBy(s.bdQuotationItems.id)
+    const audit = () => db.select().from(s.auditLogs).orderBy(s.auditLogs.id)
+    const nothing = () => db.select().from(s.bdCompanies).where(sql`false`)
+    const answers = await together(db, quotes(), items(), audit(), nothing(), sql<{ n: number }>`SELECT 7 AS n`)
+    expect(answers).toEqual([await quotes(), await items(), await audit(), [], [{ n: 7 }]])
+    expect(answers[0].some((x) => x.work) && answers[0].some((x) => !x.work)).toBe(true)
+    expect(answers[0][0].quote.createdAt).toBeInstanceOf(Date)
   })
 
   it("one-context bundles return list/detail data", async () => {

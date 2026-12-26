@@ -19,6 +19,7 @@ import {
   queryDescending,
   splitCursorPage,
 } from "@/lib/pagination"
+import { together } from "@/db/together"
 import { BusinessRuleError, invoiceDisplayStatus, parseMinorAmount, validateInvoiceTotal } from "./rules"
 import { createdRecentlyBy, same, submissionInfo, type SubmissionInput } from "./submission-retry"
 import {
@@ -40,7 +41,8 @@ import {
   notArchivedSql,
   withoutKey,
   archiveSchemaReady,
-  archiveInfo,
+  archiveOf,
+  archiveRead,
   assertActive,
   type InvoiceRow,
   insertBdRow,
@@ -63,13 +65,15 @@ const invoiceEditInput = z.object({
   amount: z.string().min(1).max(32),
 })
 
-async function _createInvoice(input: {
-  workOrderId: string
-  invoiceNumber: string
-  invoiceDate: string
-  dueDate?: string
-  amount?: string
-} & SubmissionInput) {
+async function _createInvoice(
+  input: {
+    workOrderId: string
+    invoiceNumber: string
+    invoiceDate: string
+    dueDate?: string
+    amount?: string
+  } & SubmissionInput,
+) {
   const me = await finance()
   const submission = submissionInfo(input)
   input = invoiceInput.parse(input)
@@ -252,32 +256,43 @@ async function _invoiceRegister(companyId?: string) {
 }
 
 /** A payment is part of an invoice's paid amount once it is dated today or earlier, and not while it is archived. */
-const countsTowardBalance = (payment: { archivedAt: Date | null; paymentDate: string }, asOf: string) => !payment.archivedAt && payment.paymentDate <= asOf
+const countsTowardBalance = (payment: { archivedAt: Date | null; paymentDate: string }, asOf: string) =>
+  !payment.archivedAt && payment.paymentDate <= asOf
 
 async function _invoiceDetail(invoiceId: string) {
   const me = await requirePermission("bd:view")
   invoiceId = z.uuid().parse(invoiceId)
   const db = getUserDb()
-  const [row] = await db
-    .select({ invoice: invoiceCols, company: companyCols, work: workOrderCols })
-    .from(s.bdInvoices)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
-    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
-    .where(eq(s.bdInvoices.id, invoiceId))
+  const [[row], allocationRows, archive] = await together(
+    db,
+    db
+      .select({
+        invoice: invoiceCols,
+        company: companyCols,
+        work: workOrderCols,
+        // What the edit form may go up to is this subtracted from the agreed amount: the same sum as in _updateInvoice.
+        othersMinor: sql<number>`(select coalesce(sum(o.amount_minor), 0) from bd_invoices o where o.work_order_id = ${s.bdWorkOrders.id} and o.id <> ${s.bdInvoices.id}${notArchivedSql("o")})`,
+      })
+      .from(s.bdInvoices)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+      .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+      .where(eq(s.bdInvoices.id, invoiceId)),
+    // History keeps archived payments (audit trail); only the balance below excludes them.
+    // Archiving a reversed payment used to erase both rows from this page entirely.
+    db
+      .select({
+        allocation: s.bdPaymentAllocations,
+        payment: paymentCols,
+        paymentArchivedAt: archiveSchemaReady() ? s.bdPayments.archivedAt : sql<Date | null>`null::timestamptz`,
+      })
+      .from(s.bdPaymentAllocations)
+      .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
+      .where(eq(s.bdPaymentAllocations.invoiceId, invoiceId))
+      .orderBy(asc(s.bdPaymentAllocations.createdAt)),
+    archiveRead("invoice", invoiceId),
+  )
   if (!row) return null
   if (me.role === "employee" && row.work.assigneeId !== me.id) throw new PermissionError()
-  // History keeps archived payments (audit trail); only the balance below excludes them.
-  // Archiving a reversed payment used to erase both rows from this page entirely.
-  const allocationRows = await db
-    .select({
-      allocation: s.bdPaymentAllocations,
-      payment: paymentCols,
-      paymentArchivedAt: archiveSchemaReady() ? s.bdPayments.archivedAt : sql<Date | null>`null::timestamptz`,
-    })
-    .from(s.bdPaymentAllocations)
-    .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
-    .where(eq(s.bdPaymentAllocations.invoiceId, invoiceId))
-    .orderBy(asc(s.bdPaymentAllocations.createdAt))
   const allocations = allocationRows.map((x) => ({ allocation: x.allocation, payment: { ...x.payment, archivedAt: x.paymentArchivedAt } }))
   const todayDate = isoToday()
   // As of today, like the register/list/assistant: a future-dated payment does not make the
@@ -287,38 +302,44 @@ async function _invoiceDetail(invoiceId: string) {
     .reduce((sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0)
   const outstandingMinor = Math.max(row.invoice.amountMinor - allocatedMinor, 0)
   const status = invoiceDisplayStatus(row.invoice.amountMinor, allocatedMinor, row.invoice.dueDate, todayDate)
-  // What the edit form may go up to: the same sum as in _updateInvoice.
-  const [others] = await db
-    .select({ minor: sql<string>`coalesce(sum(${s.bdInvoices.amountMinor}), 0)::bigint` })
-    .from(s.bdInvoices)
-    .where(and(eq(s.bdInvoices.workOrderId, row.work.id), sql`${s.bdInvoices.id} <> ${invoiceId}`, notArchived(s.bdInvoices.archivedAt)))
-  const editableUpToMinor = row.work.agreedAmountMinor - Number(others.minor)
-  return { ...row, allocations, allocatedMinor, outstandingMinor, editableUpToMinor, status, archive: await archiveInfo("invoice", invoiceId) }
+  const { othersMinor, ...record } = row
+  const editableUpToMinor = row.work.agreedAmountMinor - Number(othersMinor)
+  return { ...record, allocations, allocatedMinor, outstandingMinor, editableUpToMinor, status, archive: archiveOf(archive) }
+}
+
+/** The invoice page: the detail and the printable copy made from it, so the invoice is read once. */
+async function _invoiceView(invoiceId: string) {
+  const detail = await _invoiceDetail(invoiceId)
+  return detail && { detail, doc: await printable(detail) }
 }
 
 /** Printable invoice (PDF): invoiceDetail's permission checks and balances, plus the quotation lines and issuer details. */
-async function _invoiceDocument(invoiceId: string) {
-  const detail = await _invoiceDetail(invoiceId)
-  if (!detail) return null
+const _invoiceDocument = async (invoiceId: string) => (await _invoiceView(invoiceId))?.doc ?? null
+
+async function printable(detail: NonNullable<Awaited<ReturnType<typeof _invoiceDetail>>>) {
   const db = getUserDb()
-  const [quote] = await db.select(quotationCols).from(s.bdQuotations).where(eq(s.bdQuotations.id, detail.work.quotationId))
-  const items = quote
-    ? await db.select().from(s.bdQuotationItems).where(eq(s.bdQuotationItems.quotationId, quote.id)).orderBy(asc(s.bdQuotationItems.lineNo))
-    : []
+  const id = detail.work.quotationId
+  const [[quote], items] = await together(
+    db,
+    db.select(quotationCols).from(s.bdQuotations).where(eq(s.bdQuotations.id, id)),
+    db.select().from(s.bdQuotationItems).where(eq(s.bdQuotationItems.quotationId, id)).orderBy(asc(s.bdQuotationItems.lineNo)),
+  )
   const settings = await getSettings(db)
   return buildInvoiceDocument({
     ...detail,
     // The client's copy lists exactly the payments its balance is made of; the archived ones stay in the page's own history.
     allocations: detail.allocations.filter((x) => countsTowardBalance(x.payment, isoToday())),
     quote: quote ?? null,
-    items,
+    items: quote ? items : [],
     issuer: { ...settings.invoiceIssuer, logo: settings.invoiceIssuer.logo || builtInInvoiceLogo() },
     brand: printBrand(normaliseBranding(settings.branding)),
   })
 }
 
 /** Paged invoice register with balances as of today (status filter applies to the computed status). */
-async function _invoicePage(opts: { search?: string; status?: string; companyId?: string; page?: number; all?: boolean; cursor?: string | null } = {}) {
+async function _invoicePage(
+  opts: { search?: string; status?: string; companyId?: string; page?: number; all?: boolean; cursor?: string | null } = {},
+) {
   const me = await requirePermission("bd:view")
   const { dir: rawDir, cursor: rawCur } = parseDirCursor(opts.cursor)
   const pattern = opts.search?.trim() ? likePat(opts.search) : null
@@ -341,23 +362,26 @@ async function _invoicePage(opts: { search?: string; status?: string; companyId?
     opts.status === "Overdue" ? lt(s.bdInvoices.dueDate, todayDate) : undefined,
     opts.status && opts.status !== "Unpaid" && opts.status !== "Overdue" ? sql`${statusSql} = ${opts.status}` : undefined,
   )
-  const [{ total }] = await db
-    .select({ total: count() })
-    .from(s.bdInvoices)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
-    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
-    .where(and(where, notArchived(s.bdCompanies.archivedAt)))
-  const rows = await db
-    .select({ invoice: invoiceCols, company: companyCols, work: workOrderCols, allocatedMinor: net, status: statusSql })
-    .from(s.bdInvoices)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
-    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
-    .where(and(where, keyset, notArchived(s.bdCompanies.archivedAt)))
-    .orderBy(
-      queryDescending(true, dir) ? desc(s.bdInvoices.invoiceDate) : asc(s.bdInvoices.invoiceDate),
-      queryDescending(true, dir) ? desc(s.bdInvoices.id) : asc(s.bdInvoices.id),
-    )
-    .limit(opts.all ? EXPORT_LIMIT : size + 1)
+  const [[{ total }], rows] = await together(
+    db,
+    db
+      .select({ total: count() })
+      .from(s.bdInvoices)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+      .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+      .where(and(where, notArchived(s.bdCompanies.archivedAt))),
+    db
+      .select({ invoice: invoiceCols, company: companyCols, work: workOrderCols, allocatedMinor: net, status: statusSql })
+      .from(s.bdInvoices)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+      .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+      .where(and(where, keyset, notArchived(s.bdCompanies.archivedAt)))
+      .orderBy(
+        queryDescending(true, dir) ? desc(s.bdInvoices.invoiceDate) : asc(s.bdInvoices.invoiceDate),
+        queryDescending(true, dir) ? desc(s.bdInvoices.id) : asc(s.bdInvoices.id),
+      )
+      .limit(opts.all ? EXPORT_LIMIT : size + 1),
+  )
   const pg = finishKeysetPage(
     rows,
     opts.all ? Number.MAX_SAFE_INTEGER : size,
@@ -537,6 +561,7 @@ export const listInvoices = bdRead("listInvoices", _listInvoices)
 export const invoiceBalance = bdRead("invoiceBalance", _invoiceBalance)
 export const invoiceRegister = bdRead("invoiceRegister", _invoiceRegister)
 export const invoiceDetail = bdRead("invoiceDetail", _invoiceDetail)
+export const invoiceView = bdRead("invoiceView", _invoiceView)
 export const invoiceDocument = bd(_invoiceDocument)
 export const invoicePage = bdRead("invoicePage", _invoicePage)
 export const moneyToCollect = bdRead("moneyToCollect", _moneyToCollect)

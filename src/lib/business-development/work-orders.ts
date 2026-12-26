@@ -2,6 +2,7 @@
 import "server-only"
 import { and, asc, count, desc, eq, ilike, lt, or, sql } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
+import { together } from "@/db/together"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { PermissionError } from "@/lib/session"
@@ -26,7 +27,7 @@ import {
   requirePermission,
   manage,
   PAGE_SIZE,
-  HISTORY_PAGE_SIZE,
+  historyPage,
   diff,
   opt,
   companyCols,
@@ -36,7 +37,8 @@ import {
   notArchived,
   invoicedOnWork,
   likePat,
-  archiveInfo,
+  archiveOf,
+  archiveRead,
   assertActive,
 } from "./shared"
 
@@ -84,20 +86,24 @@ async function _workDetail(workOrderId: string) {
   const me = await requirePermission("bd:view"),
     db = getUserDb()
   if (!z.uuid().safeParse(workOrderId).success) return null
-  const [work] = await db
-    .select({ work: workOrderCols, company: companyCols, quote: quotationCols })
-    .from(s.bdWorkOrders)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
-    .innerJoin(s.bdQuotations, eq(s.bdQuotations.id, s.bdWorkOrders.quotationId))
-    .where(eq(s.bdWorkOrders.id, workOrderId))
+  const [[work], invoices, archive] = await together(
+    db,
+    db
+      .select({ work: workOrderCols, company: companyCols, quote: quotationCols })
+      .from(s.bdWorkOrders)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
+      .innerJoin(s.bdQuotations, eq(s.bdQuotations.id, s.bdWorkOrders.quotationId))
+      .where(eq(s.bdWorkOrders.id, workOrderId)),
+    db
+      .select(invoiceCols)
+      .from(s.bdInvoices)
+      .where(and(eq(s.bdInvoices.workOrderId, workOrderId), notArchived(s.bdInvoices.archivedAt)))
+      .orderBy(desc(s.bdInvoices.invoiceDate)),
+    archiveRead("workOrder", workOrderId),
+  )
   if (!work) return null
   if (me.role === "employee" && work.work.assigneeId !== me.id) throw new PermissionError()
-  const invoices = await db
-    .select(invoiceCols)
-    .from(s.bdInvoices)
-    .where(and(eq(s.bdInvoices.workOrderId, workOrderId), notArchived(s.bdInvoices.archivedAt)))
-    .orderBy(desc(s.bdInvoices.invoiceDate))
-  return { ...work, invoices, archive: await archiveInfo("workOrder", workOrderId) }
+  return { ...work, invoices, archive: archiveOf(archive) }
 }
 
 async function _listWork() {
@@ -192,31 +198,7 @@ async function _addWorkNote(workOrderId: string, note: string) {
 }
 
 async function _workHistory(workOrderId: string, cursor?: string | null) {
-  await requirePermission("bd:view")
-  const { dir, cursor: cur } = parseDirCursor(cursor)
-  const t = s.bdWorkHistory,
-    size = HISTORY_PAGE_SIZE,
-    back = queryDescending(true, dir)
-  const rows = await getUserDb()
-    .select({ h: t, actor: s.user.name, ck: sql<string>`${t.changedAt}::text`, total: sql<number>`(select count(*)::int from bd_work_history where work_order_id = ${workOrderId})` })
-    .from(t)
-    .leftJoin(s.user, eq(s.user.id, t.actorId))
-    .where(and(eq(t.workOrderId, z.uuid().parse(workOrderId)), keysetPredicate(t.changedAt, t.id, cur, dir, true, "timestamptz")))
-    .orderBy(back ? desc(t.changedAt) : asc(t.changedAt), back ? desc(t.id) : asc(t.id))
-    .limit(size + 1)
-  // Total rides along so detail sub-lists read "Showing 1–25 of 40 records" like every main list,
-  // not a bare range on one page and "on this page" on the next.
-  return {
-    ...finishKeysetPage(
-      rows,
-      size,
-      dir,
-      !!cur,
-      (r) => r.ck,
-      (r) => r.h.id,
-    ),
-    total: rows[0]?.total ?? 0,
-  }
+  return historyPage(s.bdWorkHistory, s.bdWorkHistory.workOrderId, workOrderId, cursor)
 }
 
 async function _workPage(opts: { search?: string; status?: string; page?: number; cursor?: string | null } = {}) {
@@ -231,30 +213,31 @@ async function _workPage(opts: { search?: string; status?: string; page?: number
     pattern ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdWorkOrders.orderNumber, pattern)) : undefined,
     me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
   )
-  const [{ total }] = await db
-    .select({ total: count() })
-    .from(s.bdWorkOrders)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
-    .where(where)
-  const size = PAGE_SIZE
+  const size = PAGE_SIZE,
+    order = queryDescending(true, dir) ? desc : asc
   const keyset = keysetPredicate(s.bdWorkOrders.createdAt, s.bdWorkOrders.id, cur, dir, true, "timestamptz")
-  const rows = await db
-    .select({
-      work: workOrderCols,
-      company: companyCols,
-      assignee: s.user.name,
-      remainingMinor: sql<number>`(${s.bdWorkOrders.agreedAmountMinor} - ${invoicedOnWork(s.bdWorkOrders.id)})::float8`.mapWith(Number),
-      ck: sql<string>`${s.bdWorkOrders.createdAt}::text`,
-    })
-    .from(s.bdWorkOrders)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
-    .leftJoin(s.user, eq(s.user.id, s.bdWorkOrders.assigneeId))
-    .where(and(where, keyset))
-    .orderBy(
-      queryDescending(true, dir) ? desc(s.bdWorkOrders.createdAt) : asc(s.bdWorkOrders.createdAt),
-      queryDescending(true, dir) ? desc(s.bdWorkOrders.id) : asc(s.bdWorkOrders.id),
-    )
-    .limit(size + 1)
+  const [[{ total }], rows] = await together(
+    db,
+    db
+      .select({ total: count() })
+      .from(s.bdWorkOrders)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
+      .where(where),
+    db
+      .select({
+        work: workOrderCols,
+        company: companyCols,
+        assignee: s.user.name,
+        remainingMinor: sql<number>`(${s.bdWorkOrders.agreedAmountMinor} - ${invoicedOnWork(s.bdWorkOrders.id)})::float8`.mapWith(Number),
+        ck: sql<string>`${s.bdWorkOrders.createdAt}::text`,
+      })
+      .from(s.bdWorkOrders)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
+      .leftJoin(s.user, eq(s.user.id, s.bdWorkOrders.assigneeId))
+      .where(and(where, keyset))
+      .orderBy(order(s.bdWorkOrders.createdAt), order(s.bdWorkOrders.id))
+      .limit(size + 1),
+  )
   return {
     ...finishKeysetPage(
       rows,
@@ -264,7 +247,7 @@ async function _workPage(opts: { search?: string; status?: string; page?: number
       (r) => r.ck,
       (r) => r.work.id,
     ),
-    total: Number(total),
+    total,
     page: 1,
   }
 }
