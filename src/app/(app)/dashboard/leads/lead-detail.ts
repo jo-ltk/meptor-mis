@@ -16,7 +16,6 @@ export const leadDetailQuery = (id: string, type: LeadType) =>
       throw new Error(r.error)
     },
     staleTime: 30_000,
-    refetchOnWindowFocus: false,
   })
 
 /** The shared part of a list row as just read, so the list shows a save before the page itself has been read again. */

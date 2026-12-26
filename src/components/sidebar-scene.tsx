@@ -12,8 +12,15 @@ import { daylight } from "@/lib/daylight"
 
 /* A live clock; the server renders dawn without a time (it is only known in the browser). */
 function subscribeClock(onChange: () => void) {
-  const id = window.setInterval(onChange, 15_000)
-  return () => window.clearInterval(id)
+  const tick = () => {
+    if (!document.hidden) onChange()
+  }
+  const id = window.setInterval(tick, 15_000)
+  document.addEventListener("visibilitychange", tick)
+  return () => {
+    window.clearInterval(id)
+    document.removeEventListener("visibilitychange", tick)
+  }
 }
 const minuteNow = () => Math.floor(Date.now() / 60_000)
 

@@ -33,7 +33,6 @@ export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: str
       return r.data
     },
     staleTime: 30_000,
-    refetchOnWindowFocus: false,
   })
   if (query.isPending)
     return (

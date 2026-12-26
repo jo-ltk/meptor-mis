@@ -65,9 +65,10 @@ export function makeQueryClient() {
         // without a refetch; the gain is deduplication and instant repaint, not skipped requests.
         staleTime: 0,
         gcTime: 5 * 60_000,
-        refetchOnWindowFocus: true,
+        // Coming back to the tab asks nothing again by itself; the bell and RefreshOnReturn do, when what they show is old.
+        refetchOnWindowFocus: false,
         // No automatic retries, as before: a failing server is not asked twice, and 4xx answers (sign-in, permission,
-        // validation) are final. The screen shows the error; the next visit or window focus asks again.
+        // validation) are final. The screen shows the error; the next visit asks again.
         retry: false,
       },
       mutations: { retry: false },

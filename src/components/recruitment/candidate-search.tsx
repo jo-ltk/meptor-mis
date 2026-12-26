@@ -32,7 +32,6 @@ export function useCandidateSearch(employerLeadId: string, vacancyId: string, en
     staleTime: 0,
     gcTime: 0,
     placeholderData: keepPreviousData,
-    refetchOnWindowFocus: false,
   })
   return { text, setText, search, query, found: query.data?.candidates ?? [], waiting: query.isFetching || text.trim() !== search }
 }

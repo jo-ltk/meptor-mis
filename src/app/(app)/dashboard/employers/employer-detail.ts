@@ -13,5 +13,4 @@ export const employerRecruitmentQuery = (id: string) =>
       throw new Error(r.error)
     },
     staleTime: 30_000,
-    refetchOnWindowFocus: false,
   })
