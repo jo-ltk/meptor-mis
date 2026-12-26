@@ -43,7 +43,7 @@ export async function viewAsDemoRole(input: { role: string }) {
     const email = demoRoleEmail(role, organisationId)
     // Looked up by its organisation-specific address through the auth role: before it joins, RLS on "user" would hide it.
     const [existing] = await getAuthDb().select({ id: s.user.id, role: s.user.role }).from(s.user).where(eq(s.user.email, email))
-    let userId = existing?.id
+    let userId: string | undefined = existing?.id
     let joined = false
     if (userId) {
       const res = await getDb().execute(
