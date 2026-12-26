@@ -65,6 +65,7 @@ export async function updateEnquiryAction(form: FormData): Promise<BdFormResult>
   const result = await runAction(() =>
     bd.updateEnquiry({
       enquiryId,
+      version: value(form, "version"),
       contact: opt("contact"),
       phone: opt("phone"),
       email: opt("email"),

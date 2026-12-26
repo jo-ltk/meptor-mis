@@ -26,6 +26,7 @@ import {
   like,
   diff,
   opt,
+  refuseStale,
   addDays,
   companyCols,
   enquiryCols,
@@ -354,6 +355,8 @@ const STAFF_SETTABLE_STATUSES = ["New", "Follow-up Required", "Interested", "Not
 
 const enquiryUpdateInput = z.object({
   enquiryId: z.uuid(),
+  /** The record's updatedAt when the form was opened. Without it nothing is checked. */
+  version: z.string().max(40).optional(),
   contact: z.string().max(180).optional(),
   phone: phoneField,
   email: z.union([z.literal(""), z.email()]).optional(),
@@ -393,6 +396,8 @@ async function _updateEnquiry(input: z.input<typeof enquiryUpdateInput>) {
       : { priority: p.priority, notes: opt(p.notes, (v) => clean(v)) }
     if (p.status && p.status !== enquiry.status) {
       if (!staff) throw new PermissionError()
+      // First: a status somebody else changed is not one this person has to give a reason for.
+      refuseStale(p.version, enquiry.updatedAt)
       if (!(STAFF_SETTABLE_STATUSES as readonly string[]).includes(p.status))
         throw new BusinessRuleError("Quoted and Work Confirmed are set by quotations; closed enquiries are reopened with a reason.")
       if (["Quoted", "Work Confirmed", "Closed - No Response"].includes(enquiry.status))
@@ -409,6 +414,7 @@ async function _updateEnquiry(input: z.input<typeof enquiryUpdateInput>) {
     }
     const changes = diff(enquiry as unknown as Record<string, unknown>, next)
     if (!Object.keys(changes).length) return { changed: false }
+    refuseStale(p.version, enquiry.updatedAt)
     const set = Object.fromEntries(Object.keys(changes).map((k) => [k, next[k]]))
     if (p.reason?.trim()) changes.reason = { from: null, to: p.reason.trim().slice(0, 500) }
     await tx

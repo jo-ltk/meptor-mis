@@ -5,10 +5,12 @@ import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { ENQUIRY_STATUSES } from "@/lib/business-development/rules"
 import { MailIcon, PhoneIcon } from "lucide-react"
 import { reopenEnquiryAction, updateEnquiryAction } from "../../business-development/actions"
+import { VersionInput } from "@/components/business-development/version-input"
 
 type Item = { id: string | number; name: string }
 type Enquiry = {
   id: string
+  updatedAt: Date
   contact: string | null
   phone: string | null
   email: string | null
@@ -37,6 +39,7 @@ export function EditEnquiryForm({
   return (
     <ValidatedForm action={updateEnquiryAction} errorTitle="Enquiry not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       <input type="hidden" name="enquiryId" value={enquiry.id} />
+      <VersionInput value={enquiry.updatedAt} />
       {staff && (
         <>
           <SelectField
