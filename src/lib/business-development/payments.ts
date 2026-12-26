@@ -389,7 +389,8 @@ async function _paymentRegister(opts: { search?: string; page?: number; companyI
           .select({ allocation: s.bdPaymentAllocations, invoiceNumber: s.bdInvoices.invoiceNumber })
           .from(s.bdPaymentAllocations)
           .innerJoin(s.bdInvoices, eq(s.bdInvoices.id, s.bdPaymentAllocations.invoiceId))
-          .where(and(inArray(s.bdPaymentAllocations.paymentId, ids), notArchived(s.bdInvoices.archivedAt))),
+          .where(and(inArray(s.bdPaymentAllocations.paymentId, ids), notArchived(s.bdInvoices.archivedAt)))
+          .orderBy(asc(s.bdPaymentAllocations.createdAt), asc(s.bdInvoices.invoiceNumber), asc(s.bdPaymentAllocations.id)),
         db
           .select(paymentCols)
           .from(s.bdPayments)

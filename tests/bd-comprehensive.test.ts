@@ -877,21 +877,31 @@ describe("BD Complete Workflows A-E", () => {
     const bal1 = await invoiceBalance(invoice1.id)
     expect(bal1!.outstandingMinor).toBe(2000000)
 
-    await recordPayment({
+    const split = await recordPayment({
       companyId: company.id,
       paymentDate: "2026-11-20",
       amount: "80000.00",
       currency: "INR",
       idempotencyKey: `qa-wf-d-2-${Date.now()}`,
       allocations: [
-        { invoiceId: invoice1.id, amount: "20000.00" },
         { invoiceId: invoice2.id, amount: "60000.00" },
+        { invoiceId: invoice1.id, amount: "20000.00" },
       ],
     })
     const bal1Final = await invoiceBalance(invoice1.id)
     const bal2Final = await invoiceBalance(invoice2.id)
     expect(bal1Final!.outstandingMinor).toBe(0)
     expect(bal2Final!.outstandingMinor).toBe(0)
+
+    // The Payments list shows the lines of one payment by invoice number, and what was reversed after that, whatever order they are stored in.
+    await reversePayment(split.id, "Cheque bounced")
+    const lines = (await paymentRegister({ all: true })).rows.find((r) => r.payment.id === split.id)!.allocations
+    expect(lines.map((l) => [l.invoiceNumber, Boolean(l.allocation.reversesAllocationId)])).toEqual([
+      [invoice1.invoiceNumber, false],
+      [invoice2.invoiceNumber, false],
+      [invoice1.invoiceNumber, true],
+      [invoice2.invoiceNumber, true],
+    ])
   })
 
   it("Workflow E: Company → Work Order → Invoice → Overdue Payment → Payment Follow-up", async () => {
