@@ -12,10 +12,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { StepButton, StepHost } from "@/components/business-development/steps"
 import { OverdueBadge } from "@/components/sdk/overdue-badge"
-import { BdStatus } from "@/components/business-development/bd-list"
-import { StageBadge } from "@/components/sdk/stage-badge"
 import { Notice, SectionHeading } from "@/components/sdk/surface"
-import { RecordAvatar } from "@/components/records/record-parts"
 import { buttonVariants } from "@/components/ui/button"
 import { addDays, daysBetween, formatDate } from "@/lib/dates"
 import { LEAD_TYPE_LABEL, PLATFORM_LABEL } from "@/lib/domain"
@@ -30,8 +27,8 @@ import { formatInt } from "@/lib/format"
 import { clientProfile } from "@/lib/client-profile"
 import { can, leadPermission } from "@/lib/permissions"
 import { bdFollowUpKey, leadFollowUpKey } from "@/lib/follow-up-figures"
-import { CompleteFollowUpButton } from "./complete-follow-up-button"
-import { FollowUpCount, FollowUpGate, FollowUpPager, FollowUpSection, FollowUpsLeft, FollowUpsLive } from "./follow-ups-live"
+import { DayList, type FollowUpItem } from "./day-list"
+import { FollowUpCount, FollowUpPager, FollowUpSection, FollowUpsLive } from "./follow-ups-live"
 import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 
 export const metadata: Metadata = { title: "Follow-ups" }
@@ -44,6 +41,8 @@ const CARD = "grid gap-4 rounded-2xl border border-border bg-card p-4 shadow-car
 
 type Bucket = "overdue" | "today" | "week"
 type Show = Bucket | "money"
+
+const byDay = (items: FollowUpItem[]) => [...Map.groupBy(items, (x) => x.date)]
 
 /** A follow-up was just moved into a section the server had sent empty: the refreshed page lists it. */
 const UPDATING = <p className="text-body-sm text-muted-foreground">Updating the list…</p>
@@ -151,7 +150,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     ),
   })
 
-  const leadItems = (list: RLead[]): Item[] =>
+  const leadItems = (list: RLead[]): FollowUpItem[] =>
     list.map((l) => {
       const stage = m?.currentStage(l)
       return {
@@ -160,38 +159,30 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         name: l.name,
         phone: l.phone,
         href: `${LEAD_PATH[l.type]}?scope=all&lead=${l.id}`,
-        about: [LEAD_TYPE_LABEL[l.type], l.jobRole, l.sourceName ?? PLATFORM_LABEL[l.platform]],
-        state: <StageBadge label={stage?.label ?? "?"} category={stage?.category} />,
+        about: [LEAD_TYPE_LABEL[l.type], l.jobRole, l.sourceName ?? PLATFORM_LABEL[l.platform]].filter(Boolean).join(" · "),
+        stage: { label: stage?.label ?? "?", category: stage?.category },
         owner: l.assignedTo,
-        action: canComplete && (
-          <CompleteFollowUpButton key={l.nextFollowUp} target={{ kind: "lead", id: l.id, date: l.nextFollowUp! }} name={l.name} today={today} />
-        ),
+        target: canComplete && { kind: "lead", id: l.id, date: l.nextFollowUp! },
       }
     })
   const canCompleteBd = can(user.role, "bd:assigned:write")
-  const bdItems = (list: BdTask[]): Item[] =>
+  const bdItems = (list: BdTask[]): FollowUpItem[] =>
     list.map(({ task, enquiry, company, assignee }) => ({
       key: bdFollowUpKey(task.id),
       date: task.scheduledDate,
       name: company.name,
       phone: company.phone,
       href: `/dashboard/enquiries/${enquiry.id}`,
-      about: [task.nextAction || "No next action written"],
-      state: <BdStatus status={enquiry.status} />,
+      about: task.nextAction || "No next action written",
+      status: enquiry.status,
       owner: assignee,
-      action: canCompleteBd && (
-        <CompleteFollowUpButton
-          target={{ kind: "bd", enquiryId: enquiry.id, taskId: task.id, date: task.scheduledDate }}
-          name={company.name}
-          today={today}
-        />
-      ),
+      target: canCompleteBd && { kind: "bd", enquiryId: enquiry.id, taskId: task.id, date: task.scheduledDate },
     }))
   const pager = { params: sp as Record<string, string | string[] | undefined>, path: "/dashboard/follow-ups" }
 
   const rows = (page: typeof duePage, cursorParam: string) => (
     <>
-      <DayList items={leadItems(page.rows)} today={today} />
+      <DayList days={byDay(leadItems(page.rows))} today={today} />
       <FollowUpPager
         {...pager}
         keys={page.rows.map(leadKey)}
@@ -206,7 +197,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   )
   const bdRows = (list: NonNullable<NonNullable<typeof bd>["dueList"]>, total: number, cursorParam: string) => (
     <>
-      <DayList items={bdItems(list.rows)} today={today} />
+      <DayList days={byDay(bdItems(list.rows))} today={today} />
       <FollowUpPager
         {...pager}
         keys={list.rows.map((r) => bdFollowUpKey(r.task.id))}
@@ -417,80 +408,3 @@ function MoneyToCollect({ rows, total, today }: Awaited<ReturnType<typeof moneyT
 }
 
 type BdTask = NonNullable<Awaited<ReturnType<typeof followUpsOverview>>["dueList"]>["rows"][number]
-
-type Item = {
-  key: string
-  date: string
-  name: string
-  phone: string | null | undefined
-  href: string
-  about: (string | null | undefined)[]
-  state: React.ReactNode
-  owner: string | null | undefined
-  action: React.ReactNode
-}
-
-/** Follow-ups under the day they are for. */
-function DayList({ items, today }: { items: Item[]; today: string }) {
-  const days = Map.groupBy(items, (x) => x.date)
-  return (
-    <div className="grid gap-4">
-      {[...days].map(([date, list]) => {
-        const keys = list.map((x) => x.key)
-        return (
-          <FollowUpGate key={date} keys={keys}>
-            <div>
-              <p className="flex items-center gap-2 pb-1 text-caption text-muted-foreground">
-                <span className="font-medium text-foreground">{date === today ? "Today" : formatDate(date)}</span>
-                <FollowUpsLeft keys={keys} />
-                {date < today && <OverdueBadge days={daysBetween(date, today)} />}
-              </p>
-              <ul className="divide-y divide-border border-y border-border">
-                {list.map((x) => (
-                  <FollowUpGate key={x.key} keys={[x.key]}>
-                    <li className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 text-sm transition-colors hover:bg-accent/40 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,.8fr)_minmax(0,.8fr)_minmax(17rem,auto)]">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <RecordAvatar name={x.name} />
-                        <div className="min-w-0">
-                          <HoverLink
-                            href={x.href}
-                            className="font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
-                          >
-                            {x.name}
-                          </HoverLink>
-                          <p className="text-body-sm text-muted-foreground [overflow-wrap:anywhere]">
-                            {x.about.filter(Boolean).join(" · ")}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="min-w-0 max-lg:order-3">{x.state}</div>
-                      <p className="min-w-0 truncate text-muted-foreground max-lg:order-4 max-lg:col-span-2">
-                        <span className="lg:hidden">For </span>
-                        {x.owner || "Not assigned"}
-                      </p>
-                      <div className="relative z-10 flex items-center justify-end gap-2 max-lg:order-5 max-lg:col-span-2 max-lg:justify-start">
-                        {x.phone ? (
-                          <a
-                            href={`tel:${x.phone.replace(/[^\d+]/g, "")}`}
-                            aria-label={`Call ${x.name}, ${x.phone}`}
-                            className={buttonVariants({ size: "sm", className: "tabular-nums max-lg:h-11 max-lg:flex-1 max-lg:text-base" })}
-                          >
-                            <PhoneIcon />
-                            {x.phone}
-                          </a>
-                        ) : (
-                          <span className="text-caption text-muted-foreground max-lg:flex-1">No phone number</span>
-                        )}
-                        {x.action}
-                      </div>
-                    </li>
-                  </FollowUpGate>
-                ))}
-              </ul>
-            </div>
-          </FollowUpGate>
-        )
-      })}
-    </div>
-  )
-}
