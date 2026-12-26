@@ -246,13 +246,16 @@ function RoundIcon(props: { name: string; pending: boolean }) {
 /** The daily pages, always on screen, then "More" with everything else, then the scene in the room that is left. One list is open at a time, so the menu stays short. */
 export function SidebarNav({ badges = {}, ...access }: NavProps) {
   const nav = useNav(access)
-  const rows = sidebarRows(nav.groups)
+  const rows = sidebarRows(nav.groups, access.role)
   const { isMobile, state, setOpen, setOpenMobile, drawerPathRef } = useSidebar()
   const rail = state === "collapsed" && !isMobile
-  // The section of the current page is open. Opening another one closes it; moving to another section starts afresh.
-  const home = rows.find((r) => r.items.length && [r, ...r.items].some((i) => i.href === nav.currentHref))?.title ?? null
-  const [section, setSection] = useState({ home, open: home })
-  if (section.home !== home) setSection({ home, open: home })
+  // The list with the current page is open, unless the row is a page itself: Business Development shows the others as tabs. Opening
+  // another list closes it; moving to another section starts afresh.
+  const around = rows.find((r) => r.items.length && [r, ...r.items].some((i) => i.href === nav.currentHref))
+  const home = around?.title ?? null
+  const start = around?.href ? null : home
+  const [section, setSection] = useState({ home, open: start })
+  if (section.home !== home) setSection({ home, open: start })
   const openTitle = rail ? null : section.open
 
   // Close the phone drawer once navigation lands, not on the click itself: closing (unmounting the drawer) in the link's onClick could
@@ -431,7 +434,7 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
 /** Below 1024px: the five daily pages under the thumb, on every page. The menu button at the top opens the full list. */
 export function PhoneTabs({ badges = {}, ...access }: NavProps) {
   const nav = useNav(access)
-  const tabs = phoneTabs(nav.groups)
+  const tabs = phoneTabs(nav.groups, access.role)
   // A page inside Business Development lights up BD, unless it has a tab of its own.
   const current = tabs.find((t) => t.href === nav.currentHref) ?? tabs.find((t) => t.items.some((i) => i.href === nav.currentHref))
   return (

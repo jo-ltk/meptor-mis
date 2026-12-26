@@ -128,19 +128,24 @@ describe("short sidebar and phone tabs", () => {
   const titles = (rows: NavRow[]) => rows.map((r) => r.title)
   const everyPage = (rows: NavRow[]) => rows.flatMap((r) => [...(r.href ? [r.href] : []), ...r.items.map((i) => i.href)])
 
-  it("shows an administrator seven lines: the daily pages, then More under three headings", () => {
-    const rows = sidebarRows(pagesForRole("admin", { canViewOrganisation: true }))
-    expect(titles(rows)).toEqual([
-      "Dashboard",
-      "Candidates",
-      "Employers",
+  it("shows the daily pages in order, then More under three headings", () => {
+    const rows = sidebarRows(pagesForRole("admin", { canViewOrganisation: true }), "admin")
+    const daily = ["Dashboard", "Candidates", "Employers", "Vacancies", "Follow-ups", "Business Development"]
+    expect(titles(rows)).toEqual([...daily, "Finance", "More"])
+    expect(new Set(rows.at(-1)!.items.map((i) => i.section))).toEqual(new Set(["Services and ads", "Reports and Excel", "Admin"]))
+  })
+
+  it("gives Finance a line of its own only to those who make invoices, and puts a single other page under More too", () => {
+    const viewer = sidebarRows(pagesForRole("viewer"), "viewer")
+    expect(titles(viewer)).not.toContain("Finance")
+    expect(viewer.at(-1)).toMatchObject({ title: "More" })
+    expect(viewer.at(-1)!.items.find((i) => i.href === "/dashboard/income")).toMatchObject({ section: "Finance" })
+    expect(titles(sidebarRows(pagesForRole("employee", { canViewOrganisation: true }), "employee"))).toEqual([
       "Follow-ups",
       "Business Development",
-      "Income and targets",
       "More",
     ])
-    expect(rows[2].items.map((i) => i.title)).toEqual(["Vacancies"])
-    expect(new Set(rows.at(-1)!.items.map((i) => i.section))).toEqual(new Set(["Services and ads", "Reports and Excel", "Admin"]))
+    expect(titles(sidebarRows(pagesForRole("recruiter"), "recruiter"))).toEqual(["Candidates", "Employers", "Vacancies", "Follow-ups"])
   })
 
   it("keeps every page of every role, profile and module choice, once (tabs of a page are on that page)", () => {
@@ -152,22 +157,18 @@ describe("short sidebar and phone tabs", () => {
             .filter((g) => g !== ACCOUNT_NAV)
             .flatMap((g) => g.items.filter((i) => !i.tabOf).map((i) => i.href))
             .sort()
-          expect(everyPage(sidebarRows(groups)).sort(), `${role} ${profile} ${enabled}`).toEqual(wanted)
-          for (const t of phoneTabs(groups)) expect(hrefs(groups)).toContain(t.href)
+          expect(everyPage(sidebarRows(groups, role)).sort(), `${role} ${profile} ${enabled}`).toEqual(wanted)
+          for (const t of phoneTabs(groups, role)) expect(hrefs(groups)).toContain(t.href)
         }
   })
 
   it("gives a group nobody placed a heading of its own", () => {
     const item = { href: "/dashboard/x", icon: "users", permission: "reports:view" as const }
-    const rows = sidebarRows([
-      {
-        label: "New area",
-        items: [
-          { ...item, title: "X" },
-          { ...item, title: "Y", href: "/dashboard/y" },
-        ],
-      },
-    ])
+    const items = [
+      { ...item, title: "X" },
+      { ...item, title: "Y", href: "/dashboard/y" },
+    ]
+    const rows = sidebarRows([{ label: "New area", items }], "admin")
     expect(rows).toMatchObject([
       {
         title: "More",
@@ -180,12 +181,12 @@ describe("short sidebar and phone tabs", () => {
   })
 
   it("puts the five daily words on a phone, topped up for a role or organisation that has fewer", () => {
-    expect(titles(phoneTabs(pagesForRole("admin")))).toEqual(["Candidates", "Employers", "Follow-ups", "BD", "Income"])
-    expect(titles(phoneTabs(pagesForRole("employee")))).toEqual(["Follow-ups", "BD", "Companies", "Enquiries", "Quotations"])
-    expect(titles(phoneTabs(pagesForRole("admin", { enabled: ["recruitment"] })))).toEqual([
+    expect(titles(phoneTabs(pagesForRole("admin"), "admin"))).toEqual(["Candidates", "Employers", "Follow-ups", "BD", "Finance"])
+    expect(titles(phoneTabs(pagesForRole("employee"), "employee"))).toEqual(["Follow-ups", "BD", "Companies", "Enquiries", "Quotations"])
+    expect(titles(phoneTabs(pagesForRole("admin", { enabled: ["recruitment"] }), "admin"))).toEqual([
       "Candidates",
       "Employers",
-      "Income",
+      "Finance",
       "Dashboard",
       "Vacancies",
     ])

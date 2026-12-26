@@ -577,6 +577,8 @@ export function pagesForRole(role: Role, filter: PageFilter = {}): NavGroup[] {
 }
 
 const BD_HOME = "/dashboard/business-development"
+/** The main lines of the sidebar. Everything else is in "More" or inside Business Development. */
+const DAILY = ["/dashboard", "/dashboard/candidates", "/dashboard/employers", "/dashboard/vacancies", "/dashboard/follow-ups", BD_HOME]
 
 /** The five pages staff open all day, by the word they use for them: the tabs at the bottom of a phone, in this order. */
 const TAB_WORD: Record<string, string> = {
@@ -584,10 +586,8 @@ const TAB_WORD: Record<string, string> = {
   "/dashboard/employers": "Employers",
   "/dashboard/follow-ups": "Follow-ups",
   [BD_HOME]: "BD",
-  "/dashboard/income": "Income",
+  "/dashboard/income": "Finance",
 }
-/** Listed under another page's row: a vacancy belongs to an employer. */
-const INSIDE: Record<string, string> = { "/dashboard/vacancies": "/dashboard/employers" }
 
 /** The headings inside "More", by menu group. A group nobody placed keeps its own name, so no page can go missing. */
 const HEADING: Record<string, string> = {
@@ -599,14 +599,15 @@ const HEADING: Record<string, string> = {
   Administration: "Admin",
 }
 
-/** One line of the sidebar: a page (`href`), a list that opens (`items`), or both (Employers, Business Development). */
+/** One line of the sidebar: a page (`href`), a list that opens (`items`), or both (Business Development). */
 export type NavRow = { title: string; icon: string; href?: string; items: (NavItem & { section?: string })[] }
 
 /**
  * The sidebar's layout of the pages a user may open (`pagesForRole`): the daily ones, then "More" with all the others under headings.
- * A page that is a tab of another one (`tabOf`) is left to that page; Account security is under the user's name.
+ * Finance is a main line only for those who make invoices. A page that is a tab of another one (`tabOf`) is left to that page; Account
+ * security is under the user's name.
  */
-export function sidebarRows(groups: NavGroup[]): NavRow[] {
+export function sidebarRows(groups: NavGroup[], role: Role): NavRow[] {
   const rows: NavRow[] = []
   const more = new Map<string, NavItem[]>()
   for (const g of groups) {
@@ -615,11 +616,10 @@ export function sidebarRows(groups: NavGroup[]): NavRow[] {
     for (const item of g.items) {
       const { title, icon, href } = item
       if (item.tabOf) continue
-      const parent = rows.find((r) => r.href === (INSIDE[href] ?? (isBd ? BD_HOME : undefined)) && r.href)
-      if (href === "/dashboard" || href in TAB_WORD) rows.push({ title: href === BD_HOME ? g.label : title, icon, href, items: [] })
-      else if (parent) parent.items.push(item)
-      // Its parent page is switched off for this user or organisation: it stands on its own.
-      else if (href in INSIDE) rows.push({ title, icon, href, items: [] })
+      const bd = isBd && rows.find((r) => r.href === BD_HOME)
+      if (DAILY.includes(href) || (href === "/dashboard/income" && can(role, "bd:finance")))
+        rows.push({ title: href === BD_HOME || g.label === "Finance" ? g.label : title, icon, href, items: [] })
+      else if (bd) bd.items.push(item)
       else {
         const heading = HEADING[g.label] ?? g.label
         more.set(heading, [...(more.get(heading) ?? []), item])
@@ -627,14 +627,13 @@ export function sidebarRows(groups: NavGroup[]): NavRow[] {
     }
   }
   const pages = [...more].flatMap(([section, items]) => items.map((i) => ({ ...i, section })))
-  if (pages.length === 1) rows.push({ ...pages[0], items: [] })
-  else if (pages.length) rows.push({ title: "More", icon: "ellipsis", items: pages })
+  if (pages.length) rows.push({ title: "More", icon: "ellipsis", items: pages })
   return rows
 }
 
 /** The phone's bottom tabs: the five daily words, topped up with the next pages for a role or organisation that has fewer. */
-export function phoneTabs(groups: NavGroup[]): NavRow[] {
-  const rows = sidebarRows(groups)
+export function phoneTabs(groups: NavGroup[], role: Role): NavRow[] {
+  const rows = sidebarRows(groups, role)
   const words = Object.entries(TAB_WORD).flatMap(([href, title]) => rows.filter((r) => r.href === href).map((r) => ({ ...r, title })))
   const spare = rows.filter((r) => r.href && !(r.href in TAB_WORD))
   const rare = rows.flatMap((r) => r.items.map((i) => ({ ...i, items: [] })))
