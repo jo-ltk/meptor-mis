@@ -18,7 +18,8 @@ export function useReached(code: OnDemand<unknown>) {
     const show = () => {
       const has = document.activeElement
       // A press counts, also when the code arrives after it, but not once the user has moved on to something else.
-      if (pressed.current && (!late || has === at || has === document.body)) setReached("open")
+      // Safari gives the focus to what is around a pressed button, not to the button.
+      if (pressed.current && (!late || !has || has.contains(at))) setReached("open")
       else setReached(has === at ? "focus" : "pointer")
     }
     // Only a press deserves a message when the code does not come.
