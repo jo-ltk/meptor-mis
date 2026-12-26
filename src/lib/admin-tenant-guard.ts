@@ -1,7 +1,9 @@
 import "server-only"
 import { and, eq, sql } from "drizzle-orm"
 import { getDb } from "@/db"
-import { organisationMembers } from "@/db/schema"
+import { organisationMembers, user } from "@/db/schema"
+import { executeRows } from "@/db/schema-requirements"
+import { isPreviewEmail } from "@/lib/demo-roles"
 import { withOrganisationContext } from "@/lib/organisation-context"
 
 /**
@@ -75,17 +77,31 @@ export async function isMemberOfOrganisation(userId: string, organisationId: str
   return rows[0]?.ok === true
 }
 
-export type TargetFacts = { role: string | null; organisations: number }
+export type TargetFacts = { role: string | null; email: string | null; organisations: number }
 export type TargetLookup = (targetId: string, organisationId: string, callerId: string) => Promise<TargetFacts>
 
-/** The target's role in the caller's organisation, and how many active organisations their account opens. */
+/**
+ * The target's role in the caller's organisation, their address, and how many active organisations their account opens. The runtime role
+ * may only read the caller's own membership row (RLS), so the list function of the Team page answers; it answers owners/administrators
+ * only. The direct read is for the local database, where that function has no verified identity and returns nothing.
+ */
 async function targetFacts(targetId: string, organisationId: string, callerId: string): Promise<TargetFacts> {
   return withOrganisationContext(callerId, organisationId, async (tx) => {
-    const [row] = await tx
-      .select({ role: organisationMembers.role, organisations: sql<number>`public.app_member_organisation_count(${targetId})` })
-      .from(organisationMembers)
-      .where(and(eq(organisationMembers.organisationId, organisationId), eq(organisationMembers.userId, targetId)))
-    return { role: row?.role ?? null, organisations: Number(row?.organisations ?? 0) }
+    type Row = { role: string; email: string }
+    const [listed] = executeRows<Row>(
+      await tx.execute(
+        sql`SELECT member_role AS role, member_email AS email FROM public.app_list_organisation_members(${organisationId}::uuid, NULL) WHERE user_id = ${targetId}`,
+      ),
+    )
+    const [row] = listed
+      ? [listed]
+      : await tx
+          .select({ role: organisationMembers.role, email: user.email })
+          .from(organisationMembers)
+          .innerJoin(user, eq(user.id, organisationMembers.userId))
+          .where(and(eq(organisationMembers.organisationId, organisationId), eq(organisationMembers.userId, targetId)))
+    const [count] = executeRows<{ n: number }>(await tx.execute(sql`SELECT public.app_member_organisation_count(${targetId}) AS n`))
+    return { role: row?.role ?? null, email: row?.email ?? null, organisations: Number(count?.n ?? 0) }
   })
 }
 
@@ -113,10 +129,16 @@ export async function assertAdminCallAllowed(
   if (!callerInOrg || !targetInOrg) throw new AdminGuardError(403, "You can only manage people in your own organisation.")
   if (input.callerOrgRole !== "owner" && input.callerOrgRole !== "admin")
     throw new AdminGuardError(403, "Only an owner or administrator of this organisation can do this.")
+  // "View as role" accounts are left out of the team list and the seats: nobody may be given such an address.
+  const data = path === "/admin/update-user" ? ((input.body as { data?: Record<string, unknown> | null }).data ?? {}) : {}
+  if ("email" in data && (typeof data.email !== "string" || isPreviewEmail(data.email.trim())))
+    throw new AdminGuardError(400, "Use a different email address.")
   if (target === input.callerId) return
-  const { role, organisations } = await lookup(target, orgId, input.callerId)
-  if (!role || (role === "owner" && input.callerOrgRole !== "owner"))
+  const { role, email, organisations } = await lookup(target, orgId, input.callerId)
+  // Nor may such an account get a password: whoever set it could come back after leaving the company.
+  if (!role || !email || isPreviewEmail(email)) throw new AdminGuardError(403, "You can only manage people in your own organisation.")
+  if (role === "owner" && input.callerOrgRole !== "owner")
     throw new AdminGuardError(403, "Only an organisation owner can do this for another owner.")
   if (organisations > 1)
-    throw new AdminGuardError(403, "This person also belongs to another organisation. They can use \"Forgot password\" on the sign-in page.")
+    throw new AdminGuardError(403, "This person also belongs to another organisation. They can use “Forgot password” on the sign-in page.")
 }

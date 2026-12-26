@@ -8,7 +8,7 @@ import { assertAdminCallAllowed, AdminGuardError } from "@/lib/admin-tenant-guar
 const ORG_A = "11111111-1111-4111-8111-111111111111"
 // Membership oracle: user "a1", "a2" belong to org A; "b1" belongs to another organisation only.
 const isMember = async (u: string, org: string) => org === ORG_A && ["a1", "a2"].includes(u)
-const call = (path: string, over: Record<string, unknown> = {}, target = { role: "employee", organisations: 1 }) =>
+const call = (path: string, over: Record<string, unknown> = {}, target = { role: "employee", email: "a2@example.com", organisations: 1 }) =>
   assertAdminCallAllowed(
     { path, body: { userId: "a2" }, callerId: "a1", callerActiveOrganisationId: ORG_A, callerOrgRole: "admin", ...over },
     isMember,
@@ -66,10 +66,20 @@ describe("admin-plugin tenant guard (cross-tenant account takeover regression)",
   it("needs the owner or administrator role in this organisation, protects owners, and people who work elsewhere too", async () => {
     for (const callerOrgRole of ["viewer", "employee", "manager", null])
       await expect(call("/admin/set-user-password", { callerOrgRole })).rejects.toMatchObject({ status: 403 })
-    const owner = { role: "owner", organisations: 1 }
+    const owner = { role: "owner", email: "a2@example.com", organisations: 1 }
     await expect(call("/admin/set-user-password", {}, owner)).rejects.toMatchObject({ status: 403 })
     await expect(call("/admin/set-user-password", { callerOrgRole: "owner" }, owner)).resolves.toBeUndefined()
-    await expect(call("/admin/ban-user", { callerOrgRole: "owner" }, { role: "employee", organisations: 2 })).rejects.toMatchObject({ status: 403 })
+    await expect(call("/admin/ban-user", { callerOrgRole: "owner" }, { role: "employee", email: "a2@example.com", organisations: 2 })).rejects.toMatchObject({ status: 403 })
+  })
+
+  it("never touches a role preview account, and gives nobody such an address", async () => {
+    const preview = { role: "manager", email: `preview-manager-${ORG_A}@example.com`, organisations: 1 }
+    for (const p of ["/admin/set-user-password", "/admin/update-user", "/admin/impersonate-user"])
+      await expect(call(p, { callerOrgRole: "owner" }, preview)).rejects.toMatchObject({ status: 403 })
+    for (const email of ["preview-x@example.com", " Preview-X@Example.com ", ["preview-x@example.com"]])
+      for (const userId of ["a1", "a2"])
+        await expect(call("/admin/update-user", { body: { userId, data: { email } } })).rejects.toMatchObject({ status: 400 })
+    await expect(call("/admin/update-user", { body: { userId: "a2", data: { name: "New name" } } })).resolves.toBeUndefined()
   })
 
   it("refuses a caller who is no longer a member of the organisation they claim", async () => {
