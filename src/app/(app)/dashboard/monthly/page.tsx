@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
+import { unstable_rethrow } from "next/navigation"
 import { DataFreshness } from "@/components/data-freshness"
 import { MethodologyDialog } from "@/components/dashboard/sdk"
 import { NoDataEmpty } from "@/components/empty-state"
@@ -19,14 +20,16 @@ import { ExportButtons, PeriodStepper } from "@/components/report-actions"
 import { BdMISBlock } from "@/components/business-development/mis-block"
 import { PlatformHeadline } from "@/components/sdk/platform"
 import { Disclosure } from "@/components/sdk/disclosure"
+import { Notice } from "@/components/sdk/surface"
 import { organisationPageData } from "@/lib/organisation-context"
 import { bdOverview, bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
+import { safeErrorFacts } from "@/lib/db-errors"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { fiscalYearLabel, formatMonth, formatRangeShort, monthRange } from "@/lib/dates"
 import { overviewTabs } from "@/lib/nav"
 import { reportContext } from "@/lib/page-context"
-import { getCurrentUser } from "@/lib/session"
+import { getCurrentUser, PermissionError } from "@/lib/session"
 import { first, type SearchParams } from "@/lib/period"
 import { resolveMonth } from "@/lib/report-periods"
 import { clientBlocks } from "@/lib/reporting/client"
@@ -46,6 +49,14 @@ export default function MonthlyPage(props: Props) {
   )
 }
 
+/** Business Development could not be read: the rest of the report is still shown, with a note. "Not allowed" and "signed out" stay errors. */
+function bdNotRead(e: unknown): null {
+  unstable_rethrow(e)
+  if (e instanceof PermissionError) throw e
+  console.error("[monthly] business development:", safeErrorFacts(e))
+  return null
+}
+
 async function Content({ searchParams }: Props) {
   const bdModulePromise =
     clientProfile() === "recruitment"
@@ -58,20 +69,19 @@ async function Content({ searchParams }: Props) {
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads, income and consultants.
   const client = clientProfile() === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
-  const [bd, overview, budgets] = await Promise.all([
-    client ? Promise.resolve(null) : bdModulePromise.then((on) => (on ? bdReport(currentMonth.from, currentMonth.to) : null)),
+  const [bdOn, bd, overview, budgets] = await Promise.all([
+    bdModulePromise,
+    client ? Promise.resolve(null) : bdModulePromise.then((on) => (on ? bdReport(currentMonth.from, currentMonth.to).catch(bdNotRead) : null)),
     client
       ? Promise.resolve(null)
-      : bdModulePromise.then(async (on) => {
-          if (!on) return null
-          const all = await bdOverview(monthlyRanges(sel.month, ctx.settings.fyStartMonth), [null, ...monthlyOwedDates(sel.month)])
-          if (!all) throw new Error("Business Development money could not be read.") // never pass off part of the money as all of it
-          return all
-        }),
+      : bdModulePromise.then((on) =>
+          on ? bdOverview(monthlyRanges(sel.month, ctx.settings.fyStartMonth), [null, ...monthlyOwedDates(sel.month)]) : null,
+        ),
     client
       ? organisationPageData("consultant-budgets", ctx.user, [], () => loadConsultantBudgets())
       : Promise.resolve([] as Awaited<ReturnType<typeof loadConsultantBudgets>>),
   ])
+  const bdMissing = bdOn && (!bd || !overview) // said on the page: never pass off part of the money as all of it
   const rep = monthly(ctx.engine, sel.month, overview?.received, overview?.owed.slice(1))
   const summary = platformSummary(ctx.engine, rep.month, rep.previous)
   const hasBd =
@@ -106,8 +116,13 @@ async function Content({ searchParams }: Props) {
           />
         }
       />
+      {bdMissing && (
+        <Notice tone="warning">
+          Business Development could not be loaded, so its figures are missing here. Reload the page to try again.
+        </Notice>
+      )}
       {!hasRecruitment && !hasBd ? (
-        <NoDataEmpty canImport={ctx.canImport} />
+        bdMissing ? null : <NoDataEmpty canImport={ctx.canImport} />
       ) : (
         <>
           {hasRecruitment && (
@@ -117,8 +132,8 @@ async function Content({ searchParams }: Props) {
                 range={currentMonth}
                 summary={summary}
                 noun="month"
-                bd={overview ? Promise.resolve(overview.received[0]) : undefined}
-                overview={overview ? Promise.resolve(overview) : undefined}
+                bd={bdOn ? Promise.resolve(overview?.received[0] ?? null) : undefined}
+                overview={bdOn ? Promise.resolve(overview) : undefined}
               />
               <Disclosure title="Leads by source" summary={`Google, Meta and other sources, compared with ${prevName}`}>
                 <MethodologyDialog

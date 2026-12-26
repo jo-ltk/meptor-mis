@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
+import { unstable_rethrow } from "next/navigation"
 import { HoverLink as Link } from "@/components/hover-link"
 import { UsersIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
@@ -22,12 +23,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils"
 import { bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
+import { safeErrorFacts } from "@/lib/db-errors"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { addDays, formatDate, formatRangeShort, isoWeekNumber } from "@/lib/dates"
 import { formatInt, formatPct } from "@/lib/format"
 import { overviewTabs } from "@/lib/nav"
 import { reportContext } from "@/lib/page-context"
-import { getCurrentUser } from "@/lib/session"
+import { getCurrentUser, PermissionError } from "@/lib/session"
 import { first, type SearchParams } from "@/lib/period"
 import { can } from "@/lib/permissions"
 import { resolveWeek } from "@/lib/report-periods"
@@ -70,6 +72,14 @@ export default function WeeklyPage(props: Props) {
   )
 }
 
+/** Business Development could not be read: the rest of the report is still shown, with a note. "Not allowed" and "signed out" stay errors. */
+function bdNotRead(e: unknown): null {
+  unstable_rethrow(e)
+  if (e instanceof PermissionError) throw e
+  console.error("[weekly] business development:", safeErrorFacts(e))
+  return null
+}
+
 async function Content({ searchParams }: Props) {
   const bdModulePromise =
     clientProfile() === "recruitment"
@@ -82,7 +92,9 @@ async function Content({ searchParams }: Props) {
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads and income: no Business Development.
   const client = clientProfile() === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
-  const bd = client || !(await bdModulePromise) ? null : await bdReport(w.range.from, w.range.to)
+  const bdOn = !client && (await bdModulePromise)
+  const bd = bdOn ? await bdReport(w.range.from, w.range.to).catch(bdNotRead) : null
+  const bdMissing = bdOn && !bd
   const bdPaid = bd && bd.finance.map((x) => ({ currency: x.currency, minor: x.paymentsReceivedMinor }))
   const bdOwed = bd && bd.finance.map((x) => ({ currency: x.currency, minor: x.outstandingMinor }))
   const rep = weekly(ctx.engine, w.range, bdPaid, bdOwed)
@@ -117,8 +129,13 @@ async function Content({ searchParams }: Props) {
           />
         }
       />
+      {bdMissing && (
+        <Notice tone="warning">
+          Business Development could not be loaded, so its figures are missing here. Reload the page to try again.
+        </Notice>
+      )}
       {!hasRecruitment && !hasBd ? (
-        <NoDataEmpty canImport={ctx.canImport} />
+        bdMissing ? null : <NoDataEmpty canImport={ctx.canImport} />
       ) : (
         <>
           {hasRecruitment && (
@@ -128,7 +145,7 @@ async function Content({ searchParams }: Props) {
                 range={w.range}
                 summary={summary}
                 noun="week"
-                bd={bd ? Promise.resolve(bdPaid) : undefined}
+                bd={bdOn ? Promise.resolve(bdPaid) : undefined}
                 unmapped={otherHigh ? summary.otherShare : null}
               />
               <Disclosure title="Leads by source" summary="Google, Meta and other sources, then each table on its own">
