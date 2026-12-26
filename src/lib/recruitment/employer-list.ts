@@ -5,7 +5,7 @@ import * as s from "@/db/schema"
 import type { EmployerRow, EmployerView } from "./employer-view"
 import { leadList, liveLeads, remembered, type LeadListInput } from "./lead-list"
 import { teamNames } from "./team"
-import { vacanciesReady } from "./service"
+import { vacanciesReady } from "@/db/schema-requirements"
 
 export { LEAD_PAGE_SIZE as EMPLOYER_PAGE_SIZE } from "./lead-list"
 

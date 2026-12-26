@@ -7,7 +7,7 @@ import { leadList, liveLeads, remembered, type LeadListInput } from "./lead-list
 import { teamNames } from "./team"
 import { isFinished } from "./lead-view"
 import { mostUrgent } from "./next-step"
-import { vacanciesReady } from "./service"
+import { vacanciesReady } from "@/db/schema-requirements"
 
 export { LEAD_PAGE_SIZE as CANDIDATE_PAGE_SIZE } from "./lead-list"
 

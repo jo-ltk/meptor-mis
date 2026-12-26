@@ -26,7 +26,7 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import type { Db, DbOrTx, Transactions, Tx } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
-import { featureSchemaStatus } from "@/db/schema-requirements"
+import { vacanciesReady } from "@/db/schema-requirements"
 import { today as todayFn, type DateFormat, type ISODate, formatDate } from "@/lib/dates"
 import { isLeadType, normaliseKey, type DataType, type LeadType, type Platform } from "@/lib/domain"
 import { getConfig, getSettings } from "@/lib/settings"
@@ -1215,7 +1215,7 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       const to = leads.get(x.id)?.stageId
       return to && to !== x.from ? [{ ...x, to }] : []
     })
-    const withJobs = moved.length && (await featureSchemaStatus(tx)).vacancies === "ready"
+    const withJobs = moved.length && (await vacanciesReady(tx))
       ? new Set(
           (
             await tx

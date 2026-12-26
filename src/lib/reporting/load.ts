@@ -3,7 +3,7 @@ import { eq, sql, type SQL } from "drizzle-orm"
 import { getDb, type DbOrTx } from "@/db"
 import { getCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
-import { featureSchemaStatus } from "@/db/schema-requirements"
+import { vacanciesReady } from "@/db/schema-requirements"
 import { today as todayFn } from "@/lib/dates"
 import type { EventSource, IncomeStatus, IncomeType, LeadType, Platform, StageCategory } from "@/lib/domain"
 import { getDataMode, getSettings } from "@/lib/settings"
@@ -90,10 +90,9 @@ const REPORT_TABLES = [
   "vacancies",
 ] as const
 /** The vacancies table can still be missing or not granted (schema-requirements.ts): everything else is then read without it. */
-let vacanciesReady = false // asked until it is: a table that is there stays there
 const tablesOf = async (db: DbOrTx) => {
-  vacanciesReady ||= (await featureSchemaStatus(db)).vacancies === "ready"
-  return REPORT_TABLES.filter((t) => vacanciesReady || t !== "vacancies")
+  const ready = await vacanciesReady(db)
+  return REPORT_TABLES.filter((t) => ready || t !== "vacancies")
 }
 type ReportTables = Awaited<ReturnType<typeof tablesOf>>
 const ENGINE_DATA_TTL_MS = 30 * 60_000

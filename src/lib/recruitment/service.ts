@@ -9,7 +9,7 @@ import "server-only"
 import { aliasedTable, and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { DbOrTx } from "@/db"
-import { featureSchemaStatus, type FeatureSchemaStatus } from "@/db/schema-requirements"
+import { vacanciesStatus } from "@/db/schema-requirements"
 import * as s from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { BusinessRuleError } from "@/lib/business-development/rules"
@@ -224,7 +224,7 @@ export async function closeVacanciesOfEmployer(
   employerLeadId: string,
   reason: string,
 ): Promise<string[]> {
-  if ((await vacanciesSchemaStatus(db)) !== "ready") return []
+  if ((await vacanciesStatus(db)) !== "ready") return []
   const day = today()
   const rows = await db
     .update(s.vacancies)
@@ -263,7 +263,7 @@ export async function reopenVacanciesOfEmployer(
   vacancyIds: readonly string[],
 ): Promise<string[]> {
   const ids = vacancyIds.filter((x) => z.uuid().safeParse(x).success)
-  if (!ids.length || (await vacanciesSchemaStatus(db)) !== "ready") return []
+  if (!ids.length || (await vacanciesStatus(db)) !== "ready") return []
   const rows = await db
     .update(s.vacancies)
     .set({ status: "open", closedDate: null, updatedBy: actor.id, updatedAt: new Date() })
@@ -620,17 +620,6 @@ const matchCandidate = (l: {
   skillsText: skillsTextFromExtra(l.extra),
 })
 
-/**
- * Vacancies depend on migration 0052 only (never 0056): "ready" once both tables exist AND the
- * runtime role can read them, "missing" before 0052, "no_access" when 0052 is applied but the
- * grants were not (querying then would raise 42501 and poison the transaction).
- */
-async function vacanciesSchemaStatus(db: DbOrTx): Promise<FeatureSchemaStatus> {
-  return (await featureSchemaStatus(db)).vacancies
-}
-
-export const vacanciesReady = async (db: DbOrTx) => (await vacanciesSchemaStatus(db)) === "ready"
-
 /** Everything the candidate detail sheet shows: CV history, employer/vacancy choices, suitable vacancies. */
 /**
  * The candidate's own stage, milestone dates and stage history as they stand now. The share/update
@@ -675,7 +664,7 @@ async function candidateLeadSummary(db: DbOrTx, candidateLeadId: string) {
 
 export async function candidateRecruitment(db: DbOrTx, organisationId: string, candidateLeadId: string) {
   const candidate = await requireLead(db, organisationId, candidateLeadId, "candidate")
-  const schemaStatus = await vacanciesSchemaStatus(db)
+  const schemaStatus = await vacanciesStatus(db)
   if (schemaStatus !== "ready") {
     const employers = await db
       .select({ id: s.leads.id, name: s.leads.name, contactPerson: s.leads.contactPerson, location: s.leads.location })
@@ -738,7 +727,7 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
 /** Everything the employer detail sheet shows: its vacancies and the CVs received. */
 export async function employerRecruitment(db: DbOrTx, organisationId: string, employerLeadId: string) {
   await requireLead(db, organisationId, employerLeadId, "employer")
-  const schemaStatus = await vacanciesSchemaStatus(db)
+  const schemaStatus = await vacanciesStatus(db)
   if (schemaStatus !== "ready") return { vacancies: [], submissions: [], schemaMissing: true, schemaStatus }
   const vacancies = await db
     .select(vacancyRow)
@@ -899,7 +888,7 @@ export async function vacanciesPageData(
 ) {
   // Migration 0052 not applied yet (code deployed ahead of the database): employers still load
   // from the existing leads table and the page shows a friendly setup-pending state, no crash.
-  const schemaStatus = await vacanciesSchemaStatus(db)
+  const schemaStatus = await vacanciesStatus(db)
   const choices = await employerChoices(db, organisationId, { id: employerId })
   if (schemaStatus !== "ready") return { ...choices, ...NO_FIGURES, pageIds: [], vacancies: [], schemaMissing: true, schemaStatus }
   const q = search.toLowerCase()

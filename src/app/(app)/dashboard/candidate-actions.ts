@@ -20,7 +20,7 @@ import { withStaleConnectionRetry } from "@/lib/db-retry"
 import { classifyDbError, errorRef, logDbError, newRequestId } from "@/lib/db-errors"
 import { SaveDeadlineError, saveTimeLeft, withRepeatableSave } from "@/lib/save-deadline"
 import { submissionRecordId } from "@/lib/submission-id"
-import { featureSchemaStatus } from "@/db/schema-requirements"
+import { vacanciesReady } from "@/db/schema-requirements"
 import { withIndustry } from "@/lib/recruitment/employer-view"
 import { vacancyInputSchema } from "@/lib/recruitment/model"
 import { assigneeFor, NOT_IN_TEAM } from "@/lib/recruitment/team"
@@ -379,7 +379,7 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
           }
         }
       }
-      if (vacancy && (await featureSchemaStatus(tx)).vacancies !== "ready")
+      if (vacancy && !(await vacanciesReady(tx)))
         return {
           error: "Some fields need attention.",
           fields: { vacancyTitle: "Vacancies are not set up in this workspace yet. Clear this field and describe the need in the notes." },

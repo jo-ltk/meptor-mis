@@ -5,7 +5,7 @@ import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { getDb } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
-import { featureSchemaStatus } from "@/db/schema-requirements"
+import { vacanciesReady } from "@/db/schema-requirements"
 import { today } from "@/lib/dates"
 import { organisationPageData } from "@/lib/organisation-context"
 import { orgRenderContext } from "@/lib/org-render-context"
@@ -51,7 +51,7 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
       return { config, own: { type, suggestions: used } as const }
     }
     const used = await employerSuggestions(tx, scope)
-    const withVacancies = (await featureSchemaStatus(tx)).vacancies === "ready"
+    const withVacancies = await vacanciesReady(tx)
     return { config, own: { type, suggestions: used, withVacancies } as const }
   })
   const sources = config.sourceRows.filter((x) => x.isActive)

@@ -143,6 +143,19 @@ export async function featureSchemaStatus(db: DbOrTx): Promise<FeatureSchema> {
   return catalog
 }
 
+let vacanciesSeen = false
+/**
+ * Vacancies need migration 0052 and its grants: "missing" before it, "no_access" without the grants (a query would then break the whole
+ * transaction). Asked only until the answer is "ready": a table that is there stays there.
+ */
+export async function vacanciesStatus(db: DbOrTx): Promise<FeatureSchemaStatus> {
+  if (vacanciesSeen) return "ready"
+  const { vacancies } = await featureSchemaStatus(db)
+  vacanciesSeen = vacancies === "ready"
+  return vacancies
+}
+export const vacanciesReady = async (db: DbOrTx) => (await vacanciesStatus(db)) === "ready"
+
 export function classifyProbeError(err: unknown): FeatureSchemaStatus {
   const code = (err as { code?: string; cause?: { code?: string } })?.code ?? (err as { cause?: { code?: string } })?.cause?.code
   if (code === "42501") return "no_access"

@@ -7,7 +7,7 @@ import "server-only"
 import { and, eq } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
-import { featureSchemaStatus } from "@/db/schema-requirements"
+import { vacanciesReady } from "@/db/schema-requirements"
 import { audit } from "@/lib/audit"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { today } from "@/lib/dates"
@@ -128,7 +128,7 @@ export async function sharesFollowStage(
   toId: number,
   { strict = true } = {},
 ) {
-  if (fromId === toId || (await featureSchemaStatus(db)).vacancies !== "ready") return
+  if (fromId === toId || !(await vacanciesReady(db))) return
   const stages = await candidateStages(db, organisationId)
   const from = stages.find((x) => x.id === fromId)
   const to = stages.find((x) => x.id === toId)
