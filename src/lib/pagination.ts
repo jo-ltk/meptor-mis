@@ -95,9 +95,25 @@ export function parseDirCursor(raw: string | null | undefined): { dir: PageDirec
   return { dir: raw[0] === "p" ? "prev" : "next", cursor }
 }
 
+const CURSOR_ID = { uuid: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, bigint: /^\d{1,18}$/ }
+const CURSOR_KEY = {
+  date: /^\d{4}-\d\d-\d\d$/,
+  timestamptz: /^\d{4}-\d\d-\d\d[ T]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-](0\d|1[0-4])(:?[0-5]\d)?)?$/,
+}
+/** A changed cursor must not reach the ::uuid and ::date casts, where it is a database error. */
+function castable(cur: KeysetCursor, keyType: KeyType, idType: keyof typeof CURSOR_ID): boolean {
+  if (!CURSOR_ID[idType].test(cur.id)) return false
+  if (keyType === "text") return !cur.k.includes("\0")
+  if (!CURSOR_KEY[keyType].test(cur.k)) return false
+  const day = cur.k.slice(0, 10)
+  const parsed = new Date(`${day}T00:00:00Z`)
+  return day >= "0001" && !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(day) // 31 February
+}
+
 /**
  * Row-value predicate selecting the rows after (dir "next") or before (dir "prev") the cursor in the list's display order.
  * `sortDesc` is the DISPLAY order. `keyExpr`/`idExpr` are SQL fragments (columns). Values are bound parameters, never concatenated.
+ * A cursor whose values do not fit the types counts as no cursor.
  */
 export function keysetPredicate(
   keyExpr: SQL | unknown,
@@ -108,7 +124,7 @@ export function keysetPredicate(
   keyType: KeyType = "text",
   idType: "uuid" | "bigint" = "uuid",
 ): SQL | undefined {
-  if (!cur) return undefined
+  if (!cur || !castable(cur, keyType, idType)) return undefined
   const after = dir === "next"
   const less = sortDesc === after // desc + next => "<"; asc + prev => "<"
   const cast = sql.raw(keyType === "text" ? "text" : keyType)
