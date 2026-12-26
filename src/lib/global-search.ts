@@ -43,7 +43,7 @@ export type SearchScope = {
 }
 
 export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string): Promise<SearchRecord[]> {
-  const q = raw.trim().toLowerCase().slice(0, 100)
+  const q = raw.replaceAll("\0", "").trim().toLowerCase().slice(0, 100)
   if (q.length < 2) return []
   const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`
   const { email, phone } = contactSearchKeys(q)
