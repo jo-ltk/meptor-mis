@@ -17,7 +17,7 @@ const NavigationProgressContext = createContext<Ctx | null>(null)
  * Global "something is loading" feedback for the signed-in app.
  * - Any click on an internal link starts it; it ends when the URL changes.
  * - Components that navigate with router.push inside useTransition call `useNavigationPending(pending)`.
- * It appears only after SHOW_DELAY_MS, as a thin bar at the top plus a small "Loading…" pill.
+ * The clicked link itself is marked at once (`data-navigating`, globals.css); the thin bar at the top appears only after SHOW_DELAY_MS.
  */
 export function NavigationProgressProvider({ children }: { children: React.ReactNode }) {
   const [active, setActive] = useState(0)
@@ -25,6 +25,7 @@ export function NavigationProgressProvider({ children }: { children: React.React
   // Where the last click was going, once the wait is too long. The old page is still on screen then, with no placeholder to say so.
   const [slowTarget, setSlowTarget] = useState<string | null>(null)
   const linkPending = useRef<string | null>(null)
+  const clicked = useRef<Element | null>(null)
 
   const begin = useCallback(() => {
     setActive((n) => n + 1)
@@ -47,9 +48,13 @@ export function NavigationProgressProvider({ children }: { children: React.React
       if (url.origin !== location.origin) return
       // Same page (or only a #hash change): nothing will load.
       if (url.pathname === location.pathname && url.search === location.search) return
-      if (linkPending.current) return
+      clicked.current?.removeAttribute("data-navigating")
+      clicked.current = a
+      a.setAttribute("data-navigating", "")
+      const waiting = linkPending.current
+      // A second click goes to the newer page.
       linkPending.current = url.href
-      endLink.current = begin()
+      if (!waiting) endLink.current = begin()
     }
     // Capture phase: next/link calls preventDefault() in its own (bubbling) handler, which runs first otherwise.
     document.addEventListener("click", onClick, true)
@@ -58,6 +63,8 @@ export function NavigationProgressProvider({ children }: { children: React.React
 
   const onUrlChange = useCallback(() => {
     linkPending.current = null
+    clicked.current?.removeAttribute("data-navigating")
+    clicked.current = null
     endLink.current?.()
     endLink.current = null
   }, [])

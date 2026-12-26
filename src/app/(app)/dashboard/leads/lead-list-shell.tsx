@@ -45,7 +45,7 @@ const FollowUpDialog = loadOnOpen(() => import("./lead-dialogs"), (m) => m.Follo
 /** Controls on a row sit above the name's press area, which covers the whole row. */
 export const ABOVE = "relative z-10"
 /** Looks 36px, takes a 44px thumb. */
-const THUMB = "after:absolute after:-inset-y-1 after:inset-x-0"
+const THUMB = "after:absolute after:-inset-y-[5px] after:inset-x-0"
 export const LINK = "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1)
 

@@ -96,7 +96,7 @@ async function Content({ searchParams }: Props) {
                 {x.allocations.map((a) => (
                   <li key={a.allocation.id}>
                     <Link
-                      className="inline-flex rounded-full bg-muted px-3 py-1 text-caption outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                      className="inline-flex items-center rounded-full bg-muted px-3 py-1 text-caption max-sm:min-h-11 outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                       href={`/dashboard/invoices/${a.allocation.invoiceId}`}
                     >
                       {a.invoiceNumber} · {a.allocation.reversesAllocationId ? "reversed −" : ""}

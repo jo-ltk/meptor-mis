@@ -441,6 +441,11 @@
     transform: translateX(300%);
   }
 }
+/* The link that was just clicked, until its page is there (navigation-progress.tsx). */
+a[data-navigating] {
+  opacity: 0.6;
+  cursor: progress;
+}
 /* Only while it is shown: hidden, it kept the browser drawing on every page. */
 [data-visible] .nav-progress-bar {
   animation: nav-progress-sweep 1.1s ease-in-out infinite;
@@ -1042,6 +1047,12 @@ html [data-sonner-toast] [data-close-button] {
   transform: none !important;
   z-index: 2;
 }
+/* Looks 20px, takes a 44px thumb. */
+html [data-sonner-toast] [data-close-button]::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
 html [data-sonner-toast][data-styled] {
   transition-duration: 200ms;
 }
@@ -1230,6 +1241,7 @@ html {
   [data-slot="app-navbar"] a:has([data-brand-name]) {
     flex-wrap: wrap;
     height: 32px;
+    min-height: 0;
     overflow: hidden;
   }
   [data-slot="app-navbar"] a:has([data-brand-name]) > :first-child {

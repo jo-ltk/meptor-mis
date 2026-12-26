@@ -16,3 +16,11 @@ UI RULE: All new UI must use @ui-sdk/react (@ui-sdk/core) only - tables, tabs, b
 
 Before using ui-sdk, follow the ui-sdk skill if it's installed, and read `node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` by heading, and read `rendering.md` next to it.
 This app does not load `@ui-sdk/core/web.css` (it targets `data-slot` names that shadcn/ui also uses); style ui-sdk parts with Meptor tokens instead (see `src/components/dashboard/sdk.tsx`).
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

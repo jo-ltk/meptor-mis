@@ -152,7 +152,7 @@ export function IncomeKpi({
         footerInset
       />
       <Collapsible className="group/unbilled">
-        <CollapsibleTrigger className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-body-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <CollapsibleTrigger className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-body-sm max-sm:min-h-11 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
           Not billed yet
           <ChevronDownIcon
             aria-hidden

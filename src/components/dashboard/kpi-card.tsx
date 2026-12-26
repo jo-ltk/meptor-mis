@@ -93,7 +93,7 @@ export function KpiCard({
               <Link
                 href={href}
                 aria-label={`Open ${label}`}
-                className="-m-1 shrink-0 rounded-full p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="relative -m-1 shrink-0 rounded-full p-1 text-muted-foreground transition-colors max-sm:after:absolute max-sm:after:-inset-2.5 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <ArrowUpRightIcon className="size-4" />
               </Link>

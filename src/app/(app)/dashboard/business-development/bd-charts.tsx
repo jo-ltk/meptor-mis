@@ -53,7 +53,7 @@ export function BdCharts({ d }: { d: BdChartData }) {
               <TabsTab
                 key={t.value}
                 value={t.value}
-                className="inline-flex h-9 min-w-0 cursor-default items-center justify-center gap-2 rounded-full px-2 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:hover:bg-primary sm:px-4"
+                className="inline-flex h-11 min-w-0 cursor-default sm:h-9 items-center justify-center gap-2 rounded-full px-2 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:hover:bg-primary sm:px-4"
               >
                 <TabsTabIcon className="hidden sm:inline-flex">
                   <t.icon className="size-4" />

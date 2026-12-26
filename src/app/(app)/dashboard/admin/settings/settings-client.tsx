@@ -967,7 +967,7 @@ export function SettingsTabs(props: {
         aria-label="Settings groups"
       >
         {groups.map((g) => (
-          <TabsTrigger key={g.value} value={g.value} className="min-h-9 px-4">
+          <TabsTrigger key={g.value} value={g.value} className="min-h-9 px-4 max-sm:min-h-11">
             {g.label}
           </TabsTrigger>
         ))}

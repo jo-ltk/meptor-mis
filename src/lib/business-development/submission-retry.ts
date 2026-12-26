@@ -16,7 +16,7 @@
  */
 import "server-only"
 import { and, eq, gt, sql, type AnyColumn, type SQL } from "drizzle-orm"
-import type { PgTable } from "drizzle-orm/pg-core"
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
 import { getCurrentOrgId } from "@/db/rls"
 import { submissionRecordId } from "@/lib/submission-id"
@@ -34,7 +34,7 @@ export function submissionInfo(input: SubmissionInput) {
  * Whether a request of this form already stored its record, and the id to store this one under. Call it after the parent row is locked.
  * The id is undefined (the database picks one) without a key, and when the key's own id is taken: that is a record with changed details.
  */
-export async function submissionRecord(tx: Tx, table: PgTable & { id: AnyColumn }, userId: string, key: string | null) {
+export async function submissionRecord(tx: Tx, table: PgTable & { id: PgColumn }, userId: string, key: string | null) {
   const id = submissionRecordId(getCurrentOrgId()!, userId, key)
   if (!id) return { id: undefined, stored: false }
   const [row] = await tx.select({ id: table.id }).from(table).where(eq(table.id, id))

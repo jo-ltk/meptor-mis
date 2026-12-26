@@ -50,7 +50,7 @@ type Props = {
 }
 
 const TAB =
-  "h-10 shrink-0 cursor-pointer rounded-full px-4 text-label whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-primary aria-selected:text-primary-foreground sm:h-9"
+  "h-11 shrink-0 cursor-pointer rounded-full px-4 text-label whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-primary aria-selected:text-primary-foreground sm:h-9"
 const CARD = "min-w-0 rounded-2xl border border-border bg-card shadow-card"
 const ROW = "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5"
 const PLATFORM_LINKS = [

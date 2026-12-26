@@ -20,7 +20,7 @@ export function SettingsNav({ current }: { current: string }) {
       <ul className="flex w-max min-w-full gap-1.5">
         {SETTINGS_SECTIONS.filter((s) => s.key !== "data" || localBackupsOffered()).map(({ key, title, icon: Icon, href }) => {
           const base =
-            "inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-label outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            "inline-flex h-11 items-center gap-2 sm:h-9 whitespace-nowrap rounded-full border px-3.5 text-label outline-none focus-visible:ring-2 focus-visible:ring-ring"
           const active = key === current
           return (
             <li key={key} className={key === current ? "[scroll-initial-target:nearest]" : undefined}>

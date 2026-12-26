@@ -409,7 +409,7 @@ function MoneyToCollect({ rows, total, today }: Awaited<ReturnType<typeof moneyT
         <Notice icon={CircleCheckIcon}>Every invoice is paid.</Notice>
       )}
       {total > rows.length && (
-        <HoverLink href="/dashboard/invoices?status=Unpaid" className="justify-self-start text-sm font-medium text-primary underline-offset-4 hover:underline">
+        <HoverLink href="/dashboard/invoices?status=Unpaid" className="inline-flex items-center justify-self-start text-sm font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11">
           See all {formatInt(total)} unpaid invoices
         </HoverLink>
       )}

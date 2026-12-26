@@ -87,7 +87,7 @@ export const AREA_ICON: Record<Area, LucideIcon> = {
 }
 
 /** The round buttons look 36px and take a 44px thumb on phones. */
-const THUMB = "relative max-sm:after:absolute max-sm:after:-inset-1 max-sm:after:content-['']"
+const THUMB = "relative max-sm:after:absolute max-sm:after:-inset-[5px] max-sm:after:content-['']"
 
 export function iconFor(name: string): LucideIcon {
   return ICONS[name] ?? LayoutDashboardIcon
@@ -312,6 +312,7 @@ export function AppNavbar({
               title: user.name,
               className: cn(
                 "flex h-9 w-9 shrink-0 items-center justify-center gap-0.5 rounded-full p-0 transition-colors hover:bg-accent data-open:bg-accent sm:w-auto sm:px-1",
+                THUMB,
                 FOCUS,
               ),
               children: (
@@ -335,7 +336,7 @@ function Logo() {
       href="/dashboard"
       prefetch={false}
       aria-label="Meptor MIS home"
-      className={cn("flex shrink-0 items-center gap-2 rounded-md lg:hidden", FOCUS)}
+      className={cn("flex shrink-0 items-center gap-2 rounded-md max-sm:min-h-11 lg:hidden", FOCUS)}
     >
       <BrandMark />
       <span className="text-[15px] leading-none tracking-tight whitespace-nowrap text-foreground">
