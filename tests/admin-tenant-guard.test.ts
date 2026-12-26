@@ -8,8 +8,12 @@ import { assertAdminCallAllowed, AdminGuardError } from "@/lib/admin-tenant-guar
 const ORG_A = "11111111-1111-4111-8111-111111111111"
 // Membership oracle: user "a1", "a2" belong to org A; "b1" belongs to another organisation only.
 const isMember = async (u: string, org: string) => org === ORG_A && ["a1", "a2"].includes(u)
-const call = (path: string, over: Record<string, unknown> = {}) =>
-  assertAdminCallAllowed({ path, body: { userId: "a2" }, callerId: "a1", callerActiveOrganisationId: ORG_A, ...over }, isMember)
+const call = (path: string, over: Record<string, unknown> = {}, target = { role: "employee", organisations: 1 }) =>
+  assertAdminCallAllowed(
+    { path, body: { userId: "a2" }, callerId: "a1", callerActiveOrganisationId: ORG_A, callerOrgRole: "admin", ...over },
+    isMember,
+    async () => target,
+  )
 
 describe("admin-plugin tenant guard (cross-tenant account takeover regression)", () => {
   it("lets an administrator act on people in the same organisation", async () => {
@@ -57,6 +61,15 @@ describe("admin-plugin tenant guard (cross-tenant account takeover regression)",
       await expect(call("/admin/set-user-password", { body: { userId }, query: { userId: "a1", id: "a1" } })).rejects.toMatchObject({ status: 400 })
     await expect(call("/admin/get-user", { body: { userId: "a1" }, query: { id: "b1", userId: "a1" } })).rejects.toMatchObject({ status: 403 })
     await expect(call("/admin/get-user", { body: undefined, query: { id: "a2" } })).resolves.toBeUndefined()
+  })
+
+  it("needs the owner or administrator role in this organisation, protects owners, and people who work elsewhere too", async () => {
+    for (const callerOrgRole of ["viewer", "employee", "manager", null])
+      await expect(call("/admin/set-user-password", { callerOrgRole })).rejects.toMatchObject({ status: 403 })
+    const owner = { role: "owner", organisations: 1 }
+    await expect(call("/admin/set-user-password", {}, owner)).rejects.toMatchObject({ status: 403 })
+    await expect(call("/admin/set-user-password", { callerOrgRole: "owner" }, owner)).resolves.toBeUndefined()
+    await expect(call("/admin/ban-user", { callerOrgRole: "owner" }, { role: "employee", organisations: 2 })).rejects.toMatchObject({ status: 403 })
   })
 
   it("refuses a caller who is no longer a member of the organisation they claim", async () => {

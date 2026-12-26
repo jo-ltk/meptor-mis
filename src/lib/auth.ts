@@ -289,6 +289,7 @@ function createAuth() {
             query: ctx.query,
             callerId,
             callerActiveOrganisationId: orgId,
+            callerOrgRole: caller?.orgRole ?? null,
             viaHttp: Boolean(ctx.request),
           })
         } catch (e) {

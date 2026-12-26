@@ -1,6 +1,6 @@
 /**
  * Better Auth's /admin/* endpoints authorise by the platform-wide account role only, so src/lib/admin-tenant-guard.ts is the company
- * boundary. The guard must look at exactly the user the endpoint will act on. Real sign-ins, real Better Auth handler.
+ * boundary. The guard must look at exactly the user the endpoint will act on, and at the caller's role in this company. Real sign-ins, real Better Auth handler.
  */
 import { PGlite } from "@electric-sql/pglite"
 import { eq, sql } from "drizzle-orm"
@@ -47,7 +47,7 @@ async function signIn(email: string, password = PASSWORD, organisationId?: strin
 const add = (boss: string, org: string, email: string, role: "admin" | "viewer" | "employee" | "owner") =>
   addMemberWithSignIn({ id: boss, name: boss, email: `${boss}@example.com`, role: "admin" } as CurrentUser, org, { name: email, email, role, password: PASSWORD }).then((r) => r.userId)
 
-let strangerB: string, staffA: string
+let ownerB: string, strangerB: string, staffA: string, both: string
 
 beforeAll(async () => {
   client = new PGlite()
@@ -63,6 +63,11 @@ beforeAll(async () => {
   await add("root-a", ORG_A, "admin-a@example.com", "admin")
   staffA = await add("root-a", ORG_A, "staff-a@example.com", "employee")
   strangerB = await add("root-b", ORG_B, "stranger-b@example.com", "owner")
+  ownerB = await add("root-b", ORG_B, "owner-b@example.com", "owner")
+  // The administrator of A is an ordinary viewer in B; "both" is staff in A and an administrator in B.
+  await db.execute(sql`insert into organisation_members (organisation_id, user_id, role) select ${ORG_B}::uuid, id, 'viewer' from "user" where email = 'admin-a@example.com'`)
+  both = await add("root-b", ORG_B, "both@example.com", "admin")
+  await db.execute(sql`insert into organisation_members (organisation_id, user_id, role) values (${ORG_A}::uuid, ${both}, 'employee')`)
 })
 afterAll(async () => {
   setDbForTests(undefined)
@@ -73,6 +78,27 @@ beforeEach(async () => {
 })
 
 describe("admin endpoints over HTTP", () => {
+  it("a viewer in Org B who is an administrator elsewhere cannot take over Org B's owner", async () => {
+    const cookie = (await signIn("admin-a@example.com", PASSWORD, ORG_B))!
+    const r = await auth("/admin/set-user-password", { userId: ownerB, newPassword: STOLEN }, cookie)
+    expect(r.status).toBe(403)
+    expect(await signIn("owner-b@example.com", STOLEN)).toBeNull()
+    expect(await signIn("owner-b@example.com")).not.toBeNull()
+  })
+
+  it("an administrator of Org A cannot take over a member whose account also opens Org B", async () => {
+    const cookie = (await signIn("admin-a@example.com", PASSWORD, ORG_A))!
+    for (const [path, body] of [
+      ["/admin/set-user-password", { userId: both, newPassword: STOLEN }],
+      ["/admin/update-user", { userId: both, data: { email: "mine@example.com" } }],
+      ["/admin/ban-user", { userId: both }],
+      ["/admin/remove-user", { userId: both }],
+    ] as const)
+      expect((await auth(path, body, cookie)).status, path).toBe(403)
+    expect(await signIn("both@example.com", STOLEN)).toBeNull()
+    expect(await signIn("both@example.com")).not.toBeNull()
+  })
+
   it("cannot be pointed at another company's person by naming two different users in one request", async () => {
     const cookie = (await signIn("admin-a@example.com", PASSWORD, ORG_A))!
     const [me] = await db.select().from(s.user).where(eq(s.user.email, "admin-a@example.com"))

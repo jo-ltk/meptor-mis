@@ -1,12 +1,16 @@
 import "server-only"
-import { sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { getDb } from "@/db"
+import { organisationMembers } from "@/db/schema"
+import { withOrganisationContext } from "@/lib/organisation-context"
 
 /**
  * Better Auth's admin plugin authorises by the GLOBAL user.role only. Left alone, an administrator of organisation A could call
  * /api/auth/admin/* (or the same server API) with another tenant's user id and change that person's role, password or ban state,
  * list every user of the platform, or impersonate them. This guard runs before every admin-plugin endpoint (see src/lib/auth.ts).
- *  - endpoints that act on one user: allowed only when the target belongs to the caller's verified active organisation;
+ *  - endpoints that act on one user: allowed only when the target belongs to the caller's verified active organisation, the caller is
+ *    owner/administrator THERE (the account role may come from another company), only an owner acts on an owner, and the target belongs
+ *    to no other organisation: a password, ban or address counts for the whole account, so for every company the person works in;
  *  - create-user: refused over HTTP (it would create a sign-in that bypasses organisation invitations); allowed only for server-side callers
  *    (setup, the Add user action which also creates the invitation) or when the test-only E2E_ALLOW_HTTP_CREATE_USER=1 is set;
  *  - everything else under /admin/ (notably list-users, which reads the platform-wide table): refused.
@@ -32,6 +36,8 @@ export type AdminGuardInput = {
   query?: unknown
   callerId: string | null
   callerActiveOrganisationId: string | null
+  /** The caller's role in that organisation. */
+  callerOrgRole: string | null
   /** True when the call arrived as an HTTP request to /api/auth (not a server-side auth.api call). */
   viaHttp?: boolean
 }
@@ -69,8 +75,26 @@ export async function isMemberOfOrganisation(userId: string, organisationId: str
   return rows[0]?.ok === true
 }
 
+export type TargetFacts = { role: string | null; organisations: number }
+export type TargetLookup = (targetId: string, organisationId: string, callerId: string) => Promise<TargetFacts>
+
+/** The target's role in the caller's organisation, and how many active organisations their account opens. */
+async function targetFacts(targetId: string, organisationId: string, callerId: string): Promise<TargetFacts> {
+  return withOrganisationContext(callerId, organisationId, async (tx) => {
+    const [row] = await tx
+      .select({ role: organisationMembers.role, organisations: sql<number>`public.app_member_organisation_count(${targetId})` })
+      .from(organisationMembers)
+      .where(and(eq(organisationMembers.organisationId, organisationId), eq(organisationMembers.userId, targetId)))
+    return { role: row?.role ?? null, organisations: Number(row?.organisations ?? 0) }
+  })
+}
+
 /** Throws AdminGuardError when the call must not proceed. Paths outside /admin/ are ignored. */
-export async function assertAdminCallAllowed(input: AdminGuardInput, isMember: MembershipCheck = isMemberOfOrganisation): Promise<void> {
+export async function assertAdminCallAllowed(
+  input: AdminGuardInput,
+  isMember: MembershipCheck = isMemberOfOrganisation,
+  lookup: TargetLookup = targetFacts,
+): Promise<void> {
   const path = input.path.replace(/\/+$/, "")
   if (!path.startsWith("/admin/")) return
   if (path === "/admin/create-user" && input.viaHttp && !httpCreateUserAllowedForTests()) {
@@ -87,4 +111,12 @@ export async function assertAdminCallAllowed(input: AdminGuardInput, isMember: M
   const callerInOrg = await isMember(input.callerId, orgId)
   const targetInOrg = target === input.callerId ? callerInOrg : await isMember(target, orgId)
   if (!callerInOrg || !targetInOrg) throw new AdminGuardError(403, "You can only manage people in your own organisation.")
+  if (input.callerOrgRole !== "owner" && input.callerOrgRole !== "admin")
+    throw new AdminGuardError(403, "Only an owner or administrator of this organisation can do this.")
+  if (target === input.callerId) return
+  const { role, organisations } = await lookup(target, orgId, input.callerId)
+  if (!role || (role === "owner" && input.callerOrgRole !== "owner"))
+    throw new AdminGuardError(403, "Only an organisation owner can do this for another owner.")
+  if (organisations > 1)
+    throw new AdminGuardError(403, "This person also belongs to another organisation. They can use \"Forgot password\" on the sign-in page.")
 }
