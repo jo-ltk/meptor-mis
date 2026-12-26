@@ -5,6 +5,7 @@ import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import type { Range } from "@/lib/dates"
 import { followableCategories, type LeadType, type Platform, type StageCategory } from "@/lib/domain"
+import { jsonRows } from "@/db/json-rows"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetCursor, type PageDirection } from "@/lib/pagination"
 import { UNASSIGNED, type LeadRow, type LeadSort, type LeadStage } from "./lead-view"
 
@@ -107,16 +108,6 @@ export function remembered<T>(read: (db: DbOrTx, scope: LeadScope) => Promise<T>
   }
 }
 
-/** The names on the records, for the filter only: older imports can hold people who are not in the team. */
-async function leadOwners(db: DbOrTx, live: SQL | undefined) {
-  const rows = await db
-    .selectDistinct({ name: s.leads.assignedTo })
-    .from(s.leads)
-    .where(and(live, isNotNull(s.leads.assignedTo)))
-    .orderBy(asc(s.leads.assignedTo))
-  return rows.map((x) => x.name!.trim()).filter(Boolean)
-}
-
 /** One page of records with the counts of every view, read by plain queries (the reporting engine loads the whole history). */
 export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, spec: LeadListSpec<V>, input: LeadListInput<V>) {
   const category = s.stageDefinitions.category
@@ -206,49 +197,61 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
       (r) => r.id,
     )
   }
-  const count = async (extra?: SQL) => {
-    const [row] = await db
+  const count = (extra?: SQL) =>
+    db
       .select({ n: sql<number>`count(*)::int` })
       .from(s.leads)
       .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
       .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
       .where(and(where, extra))
-    return row.n
-  }
 
   // One after the other: these share the transaction's single connection.
   let page = await read(input.cursor ?? null)
   // A cursor from before a change can point past every row that is left: show the first page, not an empty one.
   if (!page.rows.length && input.cursor) page = await read(null)
   const top = page.rows[0]
-  const offset =
-    page.prevCursor && top
-      ? await count(beyond({ k: top.ck, id: top.id }, "prev"))
-      : 0
+  const filtered = view !== "all" || search || input.stageId || input.owner || input.period
 
-  const perStage = (await db
+  const perStageRows = db
     .select({
-      id: s.leads.stageId,
-      all: sql<number>`count(*)::int`,
-      ...Object.fromEntries(Object.entries(conditions).map(([k, c]) => [k, sql<number>`(count(*) FILTER (WHERE ${c}))::int`])),
+      id: sql`${s.leads.stageId}`.as("id"),
+      all: sql`count(*)`.as("all"),
+      ...Object.fromEntries(Object.entries(conditions).map(([k, c]) => [k, sql`count(*) FILTER (WHERE ${c})`.as(k)])),
     })
     .from(s.leads)
     .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
     .where(live)
-    .groupBy(s.leads.stageId)) as ({ id: number; all: number } & Record<string, number>)[]
-  const stages = await db
+    .groupBy(s.leads.stageId)
+  const stageRows = db
     .select({
       id: s.stageDefinitions.id,
       key: s.stageDefinitions.key,
       label: s.stageDefinitions.label,
       category,
       rank: s.stageDefinitions.rank,
-      isActive: s.stageDefinitions.isActive,
+      isActive: sql`${s.stageDefinitions.isActive}`.as("isActive"),
     })
     .from(s.stageDefinitions)
     .where(and(eq(s.stageDefinitions.organisationId, input.organisationId), eq(s.stageDefinitions.leadType, spec.type)))
     .orderBy(asc(s.stageDefinitions.sortOrder), asc(s.stageDefinitions.id))
-  const owners = await leadOwners(db, live)
+  // The names on the records, for the filter only: older imports can hold people who are not in the team.
+  const ownerRows = db
+    .selectDistinct({ name: sql`${s.leads.assignedTo}`.as("name") })
+    .from(s.leads)
+    .where(and(live, isNotNull(s.leads.assignedTo)))
+    .orderBy(asc(s.leads.assignedTo))
+  // Everything around the rows, in one statement.
+  const [around] = await db
+    .select({
+      perStage: jsonRows<{ id: number; all: number } & Record<string, number>>(perStageRows),
+      stages: jsonRows<Omit<LeadStage, "count"> & { isActive: boolean }>(stageRows),
+      owners: jsonRows<{ name: string }>(ownerRows),
+      total: filtered ? sql<number | null>`${count()}` : sql<null>`NULL`,
+      offset: page.prevCursor && top ? sql<number>`${count(beyond({ k: top.ck, id: top.id }, "prev"))}` : sql<number>`0`,
+    })
+    .from(sql`(SELECT 1) AS one`)
+  const { perStage, stages, offset } = around
+  const owners = around.owners.map((x) => x.name.trim()).filter(Boolean)
 
   const inStage = new Map(perStage.map((x) => [x.id, x.all]))
   const counts = Object.fromEntries([
@@ -259,8 +262,7 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
     ]),
   ]) as Record<V, number>
 
-  const filtered = view !== "all" || search || input.stageId || input.owner || input.period
-  const total = filtered ? await count() : counts["all" as V]
+  const total = around.total ?? counts["all" as V]
 
   // Someone searching for an archived record must be able to tell that it exists.
   const archived = search
