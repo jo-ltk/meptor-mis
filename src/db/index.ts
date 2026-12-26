@@ -319,7 +319,8 @@ export async function firstAnswer<T>(kind: "app" | "auth", start: () => Promise<
   else holder()
   const key: HolderKey = kind === "auth" && g.__misAuthDb ? "__misAuthDb" : "__misDb"
   const used = g[key]
-  const work = start()
+  // In an async function on purpose: a Drizzle query runs again each time it is awaited, and `work` is used more than once below.
+  const work = (async () => start())()
   if (!used?.discard) return work
   let timer: ReturnType<typeof setTimeout> | undefined
   const stalled = new Promise<never>((_, reject) => {

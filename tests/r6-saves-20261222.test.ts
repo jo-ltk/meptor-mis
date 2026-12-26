@@ -319,6 +319,15 @@ describe("R6-03 a database connection that died while the server slept", () => {
       expect(getDb()).not.toBe(dead.db)
     })
   })
+  it("runs the query it watches once", async () => {
+    let runs = 0
+    // Like a Drizzle query: every time somebody waits for it, it runs.
+    const query = { then: (ok: (n: number) => void) => ok(++runs), catch: () => ++runs }
+    await withHolder(holderOf({}), async () => {
+      expect(await firstAnswer("app", () => query as unknown as Promise<number>, 50)).toBe(1)
+      expect(runs).toBe(1)
+    })
+  })
   it("sign-in keeps working after its connection was replaced", async () => {
     const first = holderOf({ db: { name: "first", who() { return (this as { name: string }).name } } })
     await withHolder(first, () => {
