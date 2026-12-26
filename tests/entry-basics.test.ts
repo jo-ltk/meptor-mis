@@ -480,6 +480,24 @@ describe("income and target entry", () => {
     }
   })
 
+  it("edit: a form opened before a payment is refused, the same save sent again is not", async () => {
+    actAs(admin)
+    const input = income({ amount: 100, status: "invoiced" })
+    expect((await saveIncomeRecord(input)).ok).toBe(true)
+    const [row] = await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.externalId, input.externalId))
+    const { externalId, incomeDate, incomeType, status, amount, currency } = input
+    const seen = { externalId, incomeDate, incomeType, status, amount, currency, invoiceDate: null, consultantId: null, notes: null }
+    const edit = { ...input, id: row.id, seen, notes: "Sent by  post" }
+    expect((await saveIncomeRecord(edit)).ok).toBe(true)
+    expect((await saveIncomeRecord(edit)).ok).toBe(true)
+    expect((await recordIncomePayment({ incomeEntryId: row.id, paymentDate: today, amount: 100, reference: "" })).ok).toBe(true)
+    const stale = await saveIncomeRecord({ ...edit, seen: { ...seen, notes: "Sent by  post" }, notes: "Corrected" })
+    expect(stale.ok).toBe(false)
+    if (!stale.ok) expect(stale.error).toMatch(/changed by someone else/)
+    const [after] = await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.id, row.id))
+    expect(after).toMatchObject({ status: "paid", notes: "Sent by post" })
+  })
+
   it("edit: proposed -> cancelled saves, tidies the spaces in notes, and is audited", async () => {
     actAs(admin)
     const input = income({ status: "proposed", notes: "" })

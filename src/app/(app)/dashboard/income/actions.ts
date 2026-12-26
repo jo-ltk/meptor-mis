@@ -1,6 +1,6 @@
 "use server"
 
-import { BusinessRuleError } from "@/lib/business-development/rules"
+import { BusinessRuleError, CHANGED_SINCE_OPENED } from "@/lib/business-development/rules"
 import { and, eq, ne } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
@@ -159,12 +159,39 @@ export async function deleteTarget(id: string) {
   })
 }
 
+/** The record as the edit form showed it when it was opened. Without it nothing is checked. */
+const incomeEditSchema = incomeRecordSchema.extend({
+  seen: z
+    .object({
+      externalId: z.string(),
+      incomeDate: z.string(),
+      incomeType: z.string(),
+      status: z.string(),
+      amount: z.number(),
+      currency: z.string(),
+      invoiceDate: z.string().nullable(),
+      consultantId: z.string().nullable(),
+      notes: z.string().nullable(),
+    })
+    .optional(),
+})
+type SeenIncome = NonNullable<z.output<typeof incomeEditSchema>["seen"]>
+/** Spaces are tidied on save, so they are no difference. */
+const sameIncome = (a: SeenIncome, b: SeenIncome) => {
+  const key = (x: SeenIncome) =>
+    [x.externalId, x.incomeDate, x.incomeType, x.status, Math.round(x.amount * 100), x.currency, x.invoiceDate, x.consultantId, x.notes].map((v) =>
+      String(v ?? "").replace(/\s+/g, " ").trim(),
+    )
+  const other = key(b)
+  return key(a).every((v, i) => v === other[i])
+}
+
 /** Create or edit a recruitment income record. Receipts remain append-only in the import/payment ledger. */
-export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>) {
+export async function saveIncomeRecord(input: z.input<typeof incomeEditSchema>) {
   const timer = entryTimer("income")
   return runCreateAction(input?.id || input?.submissionKey, async (tx) => {
     const user = await requirePermission("imports:manage")
-    const p = parseEntry(incomeRecordSchema, input)
+    const p = parseEntry(incomeEditSchema, input)
     const organisationId = requireCurrentOrgId()
     const db = tx
     const submissionId = p.id ? null : submissionRecordId(organisationId, user.id, p.submissionKey)
@@ -251,6 +278,12 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
         // Locked before the payments are read: a payment being recorded right now must be counted, not added a second time.
         .for("update")
       if (!old) throw new BusinessRuleError("Income record not found.")
+      if (p.seen) {
+        // An imported record without an ID is shown with the start of its own id.
+        const now = { ...old, externalId: old.externalId ?? old.id.slice(0, 8), amount: Number(old.amount) }
+        // The same save sent again finds its own values stored: that is no conflict.
+        if (!sameIncome(p.seen, now) && !sameIncome(values, now)) throw new BusinessRuleError(CHANGED_SINCE_OPENED)
+      }
       const received = await db.select().from(s.incomePayments).where(eq(s.incomePayments.incomeEntryId, p.id))
       const total = received.reduce((sum, x) => sum + Number(x.amount), 0)
       receivedCents = Math.round(total * 100)

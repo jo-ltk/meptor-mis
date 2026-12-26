@@ -285,6 +285,19 @@ export function IncomeTable({
     try {
       res = await saveIncomeRecord({
         id: record?.id,
+        seen: record
+          ? {
+              externalId: record.externalId,
+              incomeDate: record.incomeDate,
+              incomeType: record.type,
+              status: record.status,
+              amount: record.amount,
+              currency: record.currency,
+              invoiceDate: record.invoiceDate,
+              consultantId: record.consultantId ?? null,
+              notes: record.notes ?? null,
+            }
+          : undefined,
         submissionKey: value("submissionKey") || undefined,
         externalId: value("externalId"),
         incomeDate: value("incomeDate"),
