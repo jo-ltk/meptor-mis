@@ -3,12 +3,17 @@
 import { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { FloatingSlowNotice, LOADING_TIMEOUT_MS } from "@/components/loading-timeout"
+import { onDemand, whenLoaded } from "@/lib/on-demand"
 import { cn } from "@/lib/utils"
 
 /** Only show the indicator when a navigation takes longer than this – fast clicks never flash it. */
 export const SHOW_DELAY_MS = 150
 /** After the retry notice has been up this long the click is forgotten (e.g. a navigation that was cancelled). */
 const FORGET_MS = 60_000
+
+const files = onDemand(() => import("@/lib/download"))
+/** Links to a file this app makes itself. An original import file and a receipt are opened by the browser: they may live on another server. */
+const OWN_FILE = /^\/api\/(exports\/|template$|imports\/[^/]+\/rejected$|business-development\/.+\/pdf$)/
 
 type Ctx = { begin: () => () => void }
 const NavigationProgressContext = createContext<Ctx | null>(null)
@@ -17,6 +22,7 @@ const NavigationProgressContext = createContext<Ctx | null>(null)
  * Global "something is loading" feedback for the signed-in app.
  * - Any click on an internal link starts it; it ends when the URL changes.
  * - Components that navigate with router.push inside useTransition call `useNavigationPending(pending)`.
+ * - A link to a file is no navigation: the address never changes, so it is downloaded with its own messages (lib/download.ts).
  * The clicked link itself is marked at once (`data-navigating`, globals.css); the thin bar at the top appears only after SHOW_DELAY_MS.
  */
 export function NavigationProgressProvider({ children }: { children: React.ReactNode }) {
@@ -43,9 +49,14 @@ export function NavigationProgressProvider({ children }: { children: React.React
     function onClick(e: MouseEvent) {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null
-      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return
+      if (!a || (a.target && a.target !== "_self")) return
       const url = new URL(a.href, location.href)
       if (url.origin !== location.origin) return
+      if (OWN_FILE.test(url.pathname)) {
+        e.preventDefault()
+        whenLoaded(files, () => void files.now!.downloadFile(url.href))
+      }
+      if (a.hasAttribute("download") || url.pathname.startsWith("/api/")) return
       // Same page (or only a #hash change): nothing will load.
       if (url.pathname === location.pathname && url.search === location.search) return
       clicked.current?.removeAttribute("data-navigating")
