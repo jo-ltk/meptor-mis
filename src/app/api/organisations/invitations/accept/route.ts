@@ -51,10 +51,12 @@ export async function POST(req: NextRequest) {
 
   if (user.sessionId) {
     // The session table is owned by Better Auth and has no policy for the runtime role.
+    // The invitation is used up by now, so a failure here must not look like a failed accept: the person can still switch organisation.
     await getAuthDb()
       .update(session)
       .set({ activeOrganisationId: accepted.organisation_id, updatedAt: new Date() })
       .where(and(eq(session.id, user.sessionId), eq(session.userId, user.id)))
+      .catch((e: unknown) => console.error("[invitations] session update failed:", e instanceof Error ? e.name : "UnknownError"))
   }
 
   await audit({

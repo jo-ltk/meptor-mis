@@ -338,7 +338,11 @@ export async function createOrganisationForUser(input: {
 
   const org = rows[0]
   if (!org) throw new Error("Failed to create organisation.")
-  await ensureOrganisationSettings(input.userId, org.organisation_id)
+  // The organisation is saved from here on: an error now would make people create it a second time. Missing settings are repaired by
+  // ensureOrganisationSeeded, and without an active organisation on the session the membership decides.
+  const notSaved = (step: string) => (e: unknown) =>
+    console.error(`[organisations] ${step} failed after create:`, e instanceof Error ? e.name : "UnknownError")
+  await ensureOrganisationSettings(input.userId, org.organisation_id).catch(notSaved("settings"))
 
   if (input.sessionId) {
     // The session table is owned by Better Auth and has no policy for the runtime role.
@@ -346,6 +350,7 @@ export async function createOrganisationForUser(input: {
       .update(session)
       .set({ activeOrganisationId: org.organisation_id, updatedAt: new Date() })
       .where(and(eq(session.id, input.sessionId), eq(session.userId, input.userId)))
+      .catch(notSaved("session"))
   }
 
   return {
