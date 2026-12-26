@@ -43,6 +43,10 @@ export function showTip(next: Tip): boolean {
 export function closeTip(about?: string) {
   if (tip && (about === undefined || tip.about === about)) set(null)
 }
+/** Opening the page a tip leads to in some other way is the same step. */
+export function arrivedAt(pathname: string) {
+  if (tip?.action.href === pathname) set(null)
+}
 export function neverAgain() {
   if (!tip) return
   try {

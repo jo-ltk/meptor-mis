@@ -38,6 +38,7 @@ import {
 } from "@/lib/nav"
 import type { ModuleId, PartId } from "@/lib/modules/registry"
 import type { Role } from "@/lib/permissions"
+import { arrivedAt, tipsFor } from "@/lib/next-step-tip"
 import { onDemand, whenLoaded } from "@/lib/on-demand"
 import { initials } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -247,7 +248,10 @@ export function AppNavbar({
     () => false,
   )
   const recent = useRecentPages(recentKey(user.email))
+  // A new organisation or person starts without the next-step tip of the one before.
+  useEffect(() => tipsFor(user.email), [user.email, organisationId])
   const pathname = usePathname()
+  useEffect(() => arrivedAt(pathname), [pathname])
   // The page you are on is not "recent" – show the others.
   const others = recent.list.filter((r) => r.href !== pathname)
   const actions = actionsForRole(user.role, profile, enabledModules, disabledParts)

@@ -142,12 +142,6 @@ async function Assistant() {
   return <AssistantWidget userName={user.name} profile={clientProfile()} />
 }
 
-/** A new organisation or person starts without the tip of the one before. */
-async function NextSteps() {
-  const user = await getCurrentUser()
-  return user && <NextStepTip key={`${user.id}:${user.activeOrganisationId ?? ""}`} email={user.email} />
-}
-
 function NavFallback() {
   return (
     <div className="flex-1 space-y-3 p-4" aria-hidden>
@@ -262,9 +256,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <DemoWorkspaceBanner />
             </Suspense>
             {children}
-            <Suspense fallback={null}>
-              <NextSteps />
-            </Suspense>
+            <NextStepTip />
             {/* Room below the content so the phone tabs and the floating assistant button never cover the last controls. */}
             <div aria-hidden className="mb-(--app-tabs-h) h-24 shrink-0 print:hidden sm:h-20" />
           </SidebarInset>
