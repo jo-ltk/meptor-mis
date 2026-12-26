@@ -1,10 +1,13 @@
 /**
  * Report exports: /api/exports/weekly?week=…, /monthly?month=…, /leads?type=…, /income, /bd-balances
  * format=xlsx (default) | csv. Requires the reports:export permission. Every export is audit-logged.
+ * The file is written while it is being sent, after the transaction has closed. Leads are also read meanwhile, page by page.
  */
-import { and, asc, count, eq, gte, inArray, isNull, lte, or, type SQL } from "drizzle-orm"
+import { and, asc, count, eq, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm"
+import type { Tx } from "@/db"
+import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
-import { apiError } from "@/lib/api"
+import { apiError, safeErrorFacts } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { formatDate, formatDateTime, formatMonth, formatRangeShort, monthRange, today as todayFn } from "@/lib/dates"
 import {
@@ -19,7 +22,7 @@ import {
   type IncomeType,
   type Platform,
 } from "@/lib/domain"
-import { fileResponse, toCsv, toXlsx, type SheetSpec } from "@/lib/export"
+import { fileResponse, fileStream, type OpenSheet } from "@/lib/export"
 import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import { clientProfile } from "@/lib/client-profile"
@@ -32,9 +35,21 @@ import { requireLeadTypeModule, requirePermission } from "@/lib/session"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { rateLimitedResponse } from "@/lib/rate-limit"
 import { getDataMode, getSettings } from "@/lib/settings"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { withActiveOrganisationContext, withOrganisationContext } from "@/lib/organisation-context"
 import { withRequestUser } from "@/lib/session"
-import { EXPORT_MAX_ROWS, exportTooLarge, parseExportRange } from "@/lib/export-limits"
+import { EXPORT_MAX_ROWS, EXPORT_PAGE, exportTooLarge, parseExportRange } from "@/lib/export-limits"
+import { SaveTimeoutError, withSaveTimeout } from "@/lib/save-timeout"
+
+/** Nobody waits longer than this for a file to begin. */
+const PREPARE_MS = 40_000
+
+/** The first page is read before the answer starts, so a failure there is still a plain message and not a broken file. */
+async function begun<T>(pages: AsyncGenerator<T[]>): Promise<AsyncGenerator<T[]>> {
+  const first = await pages.next()
+  return (async function* () {
+    for (let page = first; !page.done; page = await pages.next()) yield page.value
+  })()
+}
 
 export async function GET(req: Request, { params }: { params: Promise<{ report: string }> }) {
   try {
@@ -42,11 +57,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
     // Whole-period workbooks are expensive to build: cap per user and organisation.
     const limited = await rateLimitedResponse(`export:user:${user.id}:org:${user.activeOrganisationId ?? "none"}`, 30, 60)
     if (limited) return limited
-    const generated = await withRequestUser(user, () =>
+    const prepared = withRequestUser(user, () =>
       withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
         const { report } = await params
         const url = new URL(req.url)
-        const format = url.searchParams.get("format") === "csv" ? "csv" : "xlsx"
+        const format: "csv" | "xlsx" = url.searchParams.get("format") === "csv" ? "csv" : "xlsx"
         const settings = await getSettings()
         const today = todayFn(settings.timeZone)
         const demo = (await getDataMode()) === "demo"
@@ -55,7 +70,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
           return Response.json({ error: "Only an administrator can open the separate demo-record export." }, { status: 403 })
         const demoFilter = demo || includeDemo
         const stamp = `Generated ${formatDateTime(new Date(), settings.timeZone)} by ${user.name}${demo ? " – DEMO DATA (synthetic)" : ""}`
-        let sheets: SheetSpec[]
+        let sheets: OpenSheet[]
         let name: string
         // Recruitment-client profile: no Business Development content in any export.
         const client = clientProfile() === "recruitment"
@@ -128,14 +143,87 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
           // Count first: an export above the safe size is refused with a clear message instead of exhausting memory.
           const [{ n: leadCount }] = await tx.select({ n: count() }).from(s.leads).where(leadWhere)
           if (leadCount > EXPORT_MAX_ROWS) return exportTooLarge(leadCount, "leads", "enquiry dates")
-          const rows = await tx
-            .select({ l: s.leads, stage: s.stageDefinitions.label, source: s.leadSources.name, hr: s.hrServiceLeads })
-            .from(s.leads)
-            .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
-            .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
-            .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
-            .where(leadWhere)
-            .orderBy(asc(s.leads.enquiryDate), asc(s.leads.id))
+          const readPage = (db: Tx, after: { enquiryDate: string; id: string } | undefined) =>
+            db
+              .select({
+                l: {
+                  id: s.leads.id,
+                  externalId: s.leads.externalId,
+                  name: s.leads.name,
+                  enquiryDate: s.leads.enquiryDate,
+                  sourceRaw: s.leads.sourceRaw,
+                  platform: s.leads.platform,
+                  assignedTo: s.leads.assignedTo,
+                  location: s.leads.location,
+                  jobRole: s.leads.jobRole,
+                  positionsRequired: s.leads.positionsRequired,
+                  nonConversionReason: s.leads.nonConversionReason,
+                  nextFollowUpDate: s.leads.nextFollowUpDate,
+                  recruitmentStatus: s.leads.recruitmentStatus,
+                  placementStatus: s.leads.placementStatus,
+                  milestoneDates: s.leads.milestoneDates,
+                  notes: s.leads.notes,
+                },
+                stage: s.stageDefinitions.label,
+                source: s.leadSources.name,
+                hr: s.hrServiceLeads,
+              })
+              .from(s.leads)
+              .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
+              .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
+              .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
+              .where(and(leadWhere, after && sql`(${s.leads.enquiryDate}, ${s.leads.id}) > (${after.enquiryDate}::date, ${after.id}::uuid)`))
+              .orderBy(asc(s.leads.enquiryDate), asc(s.leads.id))
+              .limit(EXPORT_PAGE)
+          const toRow = ({ l, stage, source, hr }: Awaited<ReturnType<typeof readPage>>[number]) => ({
+            externalId: l.externalId,
+            name: l.name,
+            enquiryDate: formatDate(l.enquiryDate),
+            source: source ?? l.sourceRaw,
+            platform: PLATFORM_LABEL[l.platform as Platform],
+            stage,
+            assignedTo: l.assignedTo,
+            location: l.location,
+            jobRole: l.jobRole,
+            positions: l.positionsRequired,
+            service: hr?.serviceType ?? null,
+            conversion: hr?.conversionStatus ?? null,
+            reason: l.nonConversionReason,
+            followUp: (l.nextFollowUpDate ?? hr?.followUpDate) ? formatDate(l.nextFollowUpDate ?? hr?.followUpDate) : null,
+            recruitmentStatus: l.recruitmentStatus,
+            placementStatus: l.placementStatus,
+            consultationStatus: hr?.consultationStatus ?? null,
+            commercialDetails: hr?.commercialDetails ?? null,
+            proposalAgreementStatus: hr?.proposalAgreementStatus ?? null,
+            followUpStatus: hr?.followUpStatus ?? null,
+            ...Object.fromEntries(
+              LEAD_DATE_FIELDS[type].map((f) => {
+                const v =
+                  type === "hr_service"
+                    ? (
+                        {
+                          consultation_date: hr?.consultationDate,
+                          commercial_discussion_date: hr?.commercialDiscussionDate,
+                          proposal_date: hr?.proposalDate,
+                          agreement_date: hr?.agreementDate,
+                        } as Record<string, string | null | undefined>
+                      )[f.key]
+                    : l.milestoneDates?.[f.key]
+                return [f.key, v ? formatDate(v) : null]
+              }),
+            ),
+            notes: l.notes,
+          })
+          const organisationId = requireCurrentOrgId()
+          // Runs after this transaction, one short transaction for each page: a slow download never keeps the connection from others.
+          const pages = async function* () {
+            let page: Awaited<ReturnType<typeof readPage>> = []
+            do {
+              const last = page.at(-1)?.l
+              page = await withOrganisationContext(user.id, organisationId, (db) => readPage(db, last))
+              yield page.map(toRow)
+            } while (page.length === EXPORT_PAGE)
+          }
           sheets = [
             {
               name: LEAD_TYPE_LABEL[type],
@@ -165,45 +253,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
                 ...LEAD_DATE_FIELDS[type].map((f) => ({ key: f.key, header: `${f.label} date` })),
                 { key: "notes", header: type === "hr_service" ? "Remarks" : "Other / notes", width: 36 },
               ],
-              rows: rows.map(({ l, stage, source, hr }) => ({
-                externalId: l.externalId,
-                name: l.name,
-                enquiryDate: formatDate(l.enquiryDate),
-                source: source ?? l.sourceRaw,
-                platform: PLATFORM_LABEL[l.platform as Platform],
-                stage,
-                assignedTo: l.assignedTo,
-                location: l.location,
-                jobRole: l.jobRole,
-                positions: l.positionsRequired,
-                service: hr?.serviceType ?? null,
-                conversion: hr?.conversionStatus ?? null,
-                reason: l.nonConversionReason,
-                followUp: (l.nextFollowUpDate ?? hr?.followUpDate) ? formatDate(l.nextFollowUpDate ?? hr?.followUpDate) : null,
-                recruitmentStatus: l.recruitmentStatus,
-                placementStatus: l.placementStatus,
-                consultationStatus: hr?.consultationStatus ?? null,
-                commercialDetails: hr?.commercialDetails ?? null,
-                proposalAgreementStatus: hr?.proposalAgreementStatus ?? null,
-                followUpStatus: hr?.followUpStatus ?? null,
-                ...Object.fromEntries(
-                  LEAD_DATE_FIELDS[type].map((f) => {
-                    const v =
-                      type === "hr_service"
-                        ? (
-                            {
-                              consultation_date: hr?.consultationDate,
-                              commercial_discussion_date: hr?.commercialDiscussionDate,
-                              proposal_date: hr?.proposalDate,
-                              agreement_date: hr?.agreementDate,
-                            } as Record<string, string | null | undefined>
-                          )[f.key]
-                        : l.milestoneDates?.[f.key]
-                    return [f.key, v ? formatDate(v) : null]
-                  }),
-                ),
-                notes: l.notes,
-              })),
+              rows: pages(),
             },
           ]
           name = `Meptor ${platform ? `${PAID_PLATFORM_LABEL[platform]} ` : ""}${LEAD_TYPE_LABEL[type]} leads ${today}`
@@ -356,7 +406,21 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
         } else if (report === "recruitment-balances") {
           const db = tx
           const entries = await db
-            .select({ entry: s.incomeEntries, lead: s.leads, hr: s.hrServiceLeads })
+            .select({
+              entry: {
+                id: s.incomeEntries.id,
+                externalId: s.incomeEntries.externalId,
+                incomeType: s.incomeEntries.incomeType,
+                status: s.incomeEntries.status,
+                amount: s.incomeEntries.amount,
+                currency: s.incomeEntries.currency,
+                invoiceDate: s.incomeEntries.invoiceDate,
+                incomeDate: s.incomeEntries.incomeDate,
+                relatedExternalId: s.incomeEntries.relatedExternalId,
+              },
+              lead: { name: s.leads.name, externalId: s.leads.externalId },
+              hr: { serviceType: s.hrServiceLeads.serviceType },
+            })
             .from(s.incomeEntries)
             .leftJoin(s.leads, eq(s.leads.id, s.incomeEntries.relatedLeadId))
             .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
@@ -552,13 +616,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
         return { sheets, name, format }
       }),
     )
-    // Assemble the workbook/CSV after the verified transaction closes: ExcelJS is CPU-heavy and must not pin a pooled
-    // connection while it builds the file.
+    const generated = await withSaveTimeout(prepared, PREPARE_MS)
     if (generated instanceof Response) return generated
-    if (generated.format === "csv")
-      return fileResponse(toCsv(generated.sheets[0].columns, generated.sheets[0].rows), `${generated.name}.csv`, "csv")
-    return fileResponse(await toXlsx(generated.sheets), `${generated.name}.xlsx`, "xlsx")
+    const { name, format } = generated
+    const sheets = await withRequestUser(user, () =>
+      withSaveTimeout(
+        Promise.all(generated.sheets.map(async (x) => (Array.isArray(x.rows) ? x : { ...x, rows: await begun(x.rows as AsyncGenerator<Record<string, unknown>[]>) }))),
+        PREPARE_MS,
+      ),
+    )
+    const body = fileStream(sheets, format, (e) => console.error("[export] stopped half way", name.split(" ").slice(0, 3).join(" "), safeErrorFacts(e)))
+    return fileResponse(body, `${name}.${format}`, format)
   } catch (e) {
+    if (e instanceof SaveTimeoutError) return Response.json({ error: "The file took too long to prepare. Please try again in a moment." }, { status: 503 })
     return apiError(e)
   }
 }

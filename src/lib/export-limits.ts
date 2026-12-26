@@ -1,15 +1,15 @@
 /**
- * Safe-size rules for record exports. A workbook is built in memory (ExcelJS), so an export above EXPORT_MAX_ROWS rows per
- * sheet is refused with a clear message and a way to split it (a date range). Rows are never silently dropped.
+ * Safe-size rules for record exports. Files are written while they are sent (export.ts), so the limit is about the waiting time and about
+ * what a spreadsheet program can still open. Above it the export is refused with a clear message and a way to split it (a date range).
+ * Rows are never silently dropped.
  */
 import { formatInt } from "@/lib/format"
 
-/**
- * Most rows one export sheet may hold. Measured locally on 2026-12-12 (EXPORT_BENCH=1 tests/export-limits.test.ts,
- * 20 columns): 1,000 rows 0.9 s, 10,000 rows 4.4 s / ~100 MB heap, 50,000 rows 19 s / ~165 MB heap. 25,000 keeps one
- * workbook to roughly 10 s of CPU; larger exports are split by date range.
- */
-export const EXPORT_MAX_ROWS = 25_000
+/** Most rows one export sheet may hold. Excel itself stops at 1,048,576. */
+export const EXPORT_MAX_ROWS = 200_000
+
+/** Leads read from the database at a time while their file is being sent. */
+export const EXPORT_PAGE = 4_000
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 const isRealDay = (v: string) =>
