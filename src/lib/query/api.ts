@@ -64,7 +64,6 @@ export function makeQueryClient() {
         // that are in flight together are shared. Money, billing and permission answers are therefore never served stale
         // without a refetch; the gain is deduplication and instant repaint, not skipped requests.
         staleTime: 0,
-        gcTime: 5 * 60_000,
         // Coming back to the tab asks nothing again by itself; the bell and RefreshOnReturn do, when what they show is old.
         refetchOnWindowFocus: false,
         // No automatic retries, as before: a failing server is not asked twice, and 4xx answers (sign-in, permission,

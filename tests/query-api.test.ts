@@ -46,6 +46,15 @@ describe("TanStack Query helpers", () => {
     expect(d.retry).toBe(false)
   })
 
+  // On the server a timer would keep the whole finished request in memory until it fires.
+  it("leaves no clean-up timer behind on the server", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(200, { ok: 1 })))
+    const timer = vi.spyOn(globalThis, "setTimeout")
+    await makeQueryClient().fetchQuery(apiQuery("/once"))
+    expect(timer.mock.calls.filter(([, ms]) => (ms ?? 0) >= 60_000)).toEqual([])
+    timer.mockRestore()
+  })
+
   it("shares one request between identical concurrent queries", async () => {
     const fetchMock = vi.fn().mockImplementation(async () => json(200, { ok: 1 }))
     vi.stubGlobal("fetch", fetchMock)
