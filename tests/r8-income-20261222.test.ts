@@ -48,7 +48,7 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import {
-  archiveBdRecord, bdPaymentsReceived, bdReport, createCompany, createEnquiry, createInvoice, createQuotation, dashboardData, decideQuotation,
+  archiveBdRecord, bdOverview, bdPaymentsReceived, bdReport, createCompany, createEnquiry, createInvoice, createQuotation, dashboardData, decideQuotation,
   enquiryPage, recordPayment, reversePayment, updateWorkStatus,
 } from "@/lib/business-development/service"
 import { addDays, monthRange, today, weekRange } from "@/lib/dates"
@@ -111,7 +111,7 @@ async function everywhere() {
   const weekCsv = (await csv("weekly", `week=${T}`)).find((r) => r["Metric"].trim().startsWith(INCOME_BASIS.all))!
   const monthCsv = (await csv("monthly", `month=${T.slice(0, 7)}`)).find((r) => r["Metric"].trim() === `${INCOME_BASIS.all} (INR)`)!
   const d = dashboardSummary(m, month)
-  const card = renderToStaticMarkup(await CombinedIncome({ range: month, own: d.money, base: "INR" })).replace(/<[^>]+>/g, " ")
+  const card = renderToStaticMarkup(await CombinedIncome({ overview: bdOverview([month], [null]), own: d.money, base: "INR" })).replace(/<[^>]+>/g, " ")
   return { weekly: weekRow.total, monthly: monthRow.current, qtd: monthRow.qtd, ytd: monthRow.ytd, weekCsv: Number(weekCsv["Total"]), monthCsv: Number(Object.values(monthCsv)[1]), card, m, w, mo }
 }
 

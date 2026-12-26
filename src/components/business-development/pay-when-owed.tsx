@@ -1,10 +1,13 @@
 import "server-only"
 import { hasUnpaidInvoice } from "@/lib/business-development/service"
+import { anyInvoiceUnpaid } from "@/lib/follow-up-badge"
+import { getCurrentUser } from "@/lib/session"
 import { RecordPaymentButton } from "./steps"
 
 /** Record payment, only once there is an invoice to pay: the company's own, or any invoice on a list page. */
 export async function PayWhenOwed({ company }: { company?: { id: string; name: string } }) {
-  const owed = await hasUnpaidInvoice(company?.id).catch((e: unknown) => {
+  const user = await getCurrentUser()
+  const owed = await (company || !user ? hasUnpaidInvoice(company?.id) : anyInvoiceUnpaid(user)).catch((e: unknown) => {
     console.error("[bd] unpaid invoices:", e instanceof Error ? e.message : e)
     return false
   })

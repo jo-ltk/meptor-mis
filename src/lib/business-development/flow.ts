@@ -121,7 +121,11 @@ async function _dealTrack(enquiryId: string): Promise<Track | null> {
 /** What the "New enquiry" popup offers. */
 async function _enquiryDefaults() {
   await manage()
-  const [lookups, employees, companies] = await inTurn(() => bdLookups(), () => assignableEmployees(), () => listCompanies())
+  const [lookups, employees, companies] = await inTurn(
+    () => bdLookups(),
+    () => assignableEmployees(),
+    () => listCompanies(),
+  )
   return {
     today: isoToday(),
     services: lookups.services.map((x) => ({ id: String(x.id), name: x.name })),
@@ -144,7 +148,10 @@ async function _quotationDefaults(enquiryId: string) {
     .from(s.bdEnquiries)
     .where(eq(s.bdEnquiries.id, z.uuid().parse(enquiryId)))
   if (!enquiry) return null
-  const [{ services }, settings] = await inTurn(() => bdLookups(), () => getSettings(getUserDb()))
+  const [{ services }, settings] = await inTurn(
+    () => bdLookups(),
+    () => getSettings(getUserDb()),
+  )
   return {
     today: isoToday(),
     description: enquiry.description ?? "",
@@ -175,7 +182,9 @@ async function _invoiceDefaults(workId: string) {
   )
   const wanted = invoiceNumberCandidates(last.number, today)
   const taken = new Set(
-    (await db.select({ n: s.bdInvoices.invoiceNumber }).from(s.bdInvoices).where(inArray(s.bdInvoices.invoiceNumber, wanted))).map((x) => x.n),
+    (await db.select({ n: s.bdInvoices.invoiceNumber }).from(s.bdInvoices).where(inArray(s.bdInvoices.invoiceNumber, wanted))).map(
+      (x) => x.n,
+    ),
   )
   return {
     today,
@@ -199,7 +208,13 @@ async function _paymentDefaults(companyId?: string) {
       id
         ? (
             await db
-              .select({ id: s.bdCompanies.id, name: s.bdCompanies.name, contact: s.bdCompanies.contact, phone: s.bdCompanies.phone, email: s.bdCompanies.email })
+              .select({
+                id: s.bdCompanies.id,
+                name: s.bdCompanies.name,
+                contact: s.bdCompanies.contact,
+                phone: s.bdCompanies.phone,
+                email: s.bdCompanies.email,
+              })
               .from(s.bdCompanies)
               .where(eq(s.bdCompanies.id, id))
           ).map(companyChoice)
@@ -235,15 +250,14 @@ async function _paymentDefaults(companyId?: string) {
 /** Is there an invoice to pay: of this company, or of any company. */
 async function _hasUnpaidInvoice(companyId?: string) {
   await finance()
-  const [row] = executeRows<{ owed: boolean }>(
-    await getUserDb().execute(sql`
-      SELECT EXISTS (
-        SELECT 1 FROM bd_invoices i JOIN bd_work_orders w ON w.id = i.work_order_id
-        WHERE i.amount_minor > ${paid(isoToday())}${companyId ? sql` AND i.company_id = ${z.uuid().parse(companyId)}` : sql``}${notArchivedSql("i")}${notArchivedSql("w")}
-      ) AS owed`),
-  )
+  const [row] = executeRows<{ owed: boolean }>(await getUserDb().execute(unpaidRead(companyId)))
   return !!row?.owed
 }
+export const unpaidRead = (companyId?: string) => sql<{ owed: boolean }>`
+  SELECT EXISTS (
+    SELECT 1 FROM bd_invoices i JOIN bd_work_orders w ON w.id = i.work_order_id
+    WHERE i.amount_minor > ${paid(isoToday())}${companyId ? sql` AND i.company_id = ${z.uuid().parse(companyId)}` : sql``}${notArchivedSql("i")}${notArchivedSql("w")}
+  ) AS owed`
 
 /**
  * An enquiry from a company that may be new. The name decides: one that exists (letter case, spacing and "Pvt Ltd" aside) is used as

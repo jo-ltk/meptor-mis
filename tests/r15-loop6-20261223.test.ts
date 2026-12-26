@@ -14,8 +14,8 @@ describe("loop 6 minor fixes", () => {
 
   it("sidebar Follow-ups carries an overdue/due-today badge", () => {
     expect(read("src/components/app-sidebar.tsx")).toContain("SidebarMenuBadge")
-    expect(read("src/lib/follow-up-badge.ts")).toContain("const calls = leads + tasks")
-    expect(read("src/lib/follow-up-badge.ts")).toContain("bdWaiting(day)")
+    expect(read("src/lib/follow-up-badge.ts")).toContain("const calls = rest.reduce((sum, r) => sum + r.n, tasks)")
+    expect(read("src/lib/follow-up-badge.ts")).toContain("bdWaitingAnd(day, leads)")
     expect(read("src/app/(app)/dashboard/layout.tsx")).toContain("navBadges(user)")
   })
 

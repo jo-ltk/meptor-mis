@@ -1,18 +1,18 @@
 /** Business Development: dashboard, MIS report and notification feed. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, count, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql, type AnyColumn } from "drizzle-orm"
+import { and, count, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql, type AnyColumn, type SQL } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import * as s from "@/db/schema"
 import { can } from "@/lib/permissions"
 import { ENQUIRY_STATUSES, outstandingAsOf } from "./rules"
 import { archiveSchemaReady, isoToday, bd, bdRead, requirePermission, lastMonths, localDate, notArchived, notArchivedSql } from "./shared"
 import { bdMoneyExtras } from "./money-summary"
-import { bdReceived } from "./received"
+import { bdReceived, receivedIn } from "./received"
 import type { Range } from "@/lib/dates"
 import { lookupsOf, lookupsRead } from "./settings"
 import { executeRows } from "@/db/schema-requirements"
 import { together } from "@/db/together"
-import { boardSql, type Board } from "./flow"
+import { boardSql, unpaidRead, type Board } from "./flow"
 import { TO_QUOTE } from "./next-step"
 
 /*
@@ -560,16 +560,14 @@ async function _bdReport(from: string, to: string) {
 }
 
 /** BD payments received in each range (see bdReceived), limited like bdReport: an employee only sees the companies of their own records. */
-async function _bdPaymentsReceived(ranges: Range[]) {
-  const me = await requirePermission("bd:view")
-  const own =
-    me.role === "employee"
-      ? sql`AND (EXISTS (SELECT 1 FROM bd_enquiries e WHERE e.company_id = p.company_id AND e.assignee_id = ${me.id} AND e.archived_at IS NULL)
+const _bdPaymentsReceived = async (ranges: Range[]) => bdReceived(getUserDb(), ranges, ownPayments(await requirePermission("bd:view")))
+const ownPayments = (me: Me) =>
+  me.role === "employee"
+    ? sql`AND (EXISTS (SELECT 1 FROM bd_enquiries e WHERE e.company_id = p.company_id AND e.assignee_id = ${me.id} AND e.archived_at IS NULL)
           OR EXISTS (SELECT 1 FROM bd_work_orders w WHERE w.company_id = p.company_id AND w.assignee_id = ${me.id} AND w.archived_at IS NULL))`
-      : undefined
-  return bdReceived(getUserDb(), ranges, own)
-}
+    : undefined
 
+type Me = { id: string; role: string }
 export type BdOwed = { currency: string; minor: number }[]
 
 /**
@@ -586,7 +584,7 @@ async function _bdOutstanding(dates: (string | null)[]): Promise<BdOwed[]> {
 }
 type OwedRow = Record<string, string | number>
 /** The same as a query and the reading of its answer, for the period report. */
-function owedOn(me: { id: string; role: string }, dates: (string | null)[]) {
+function owedOn(me: Me, dates: (string | null)[]) {
   const now = isoToday()
   const points = dates.map((d) => (d && d < now ? { asOf: d, past: true } : { asOf: now, past: false }))
   const paid = points.map(({ asOf }, i) => {
@@ -625,12 +623,22 @@ const allocatedToInvoice = () =>
  * Business Development work waiting today: calls due and overdue (an employee's own only), and overdue invoices for finance roles.
  * `callsDay`: the organisation's own day, for the menu badge.
  */
-async function _bdWaiting(callsDay = isoToday()) {
+const _bdWaiting = async (callsDay?: string) => (await waitingRead(await requirePermission("bd:view"), callsDay))[0]
+/** The same for the menu badges, in one statement with the calls that are not Business Development and whether any invoice can be paid. */
+async function _bdWaitingAnd<T>(day: string, other: SQL<T>) {
   const me = await requirePermission("bd:view")
+  const [[waiting], rest, [unpaid]] = await together(
+    getUserDb(),
+    waitingRead(me, day),
+    other,
+    can(me.role, "bd:finance") ? unpaidRead() : sql<{ owed: boolean }>`SELECT false AS owed`,
+  )
+  return { waiting, rest: rest as T[], owed: unpaid.owed }
+}
+function waitingRead(me: Me, callsDay = isoToday()) {
   const db = getUserDb(),
     todayDate = isoToday()
   const mine = me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined
-  // One statement: it runs with the menu badges and the notification bell, so on every page.
   const calls = db
     .select({
       tasksDue: sql<number>`count(*) filter (where ${s.bdFollowUpTasks.scheduledDate} = ${callsDay})::int`.as("tasks_due"),
@@ -648,7 +656,6 @@ async function _bdWaiting(callsDay = isoToday()) {
       ),
     )
     .as("calls")
-  if (!can(me.role, "bd:finance")) return { ...(await db.select().from(calls))[0], invoicesOverdue: 0, invoicesDue: 0 }
   // Overdue = past its due date with something still unpaid (allocations minus reversed allocations).
   // `invoicesDue`: to collect now, that is late, due today, or without a date to wait for.
   const late = db
@@ -662,10 +669,11 @@ async function _bdWaiting(callsDay = isoToday()) {
         notArchived(s.bdInvoices.archivedAt),
         or(isNull(s.bdInvoices.dueDate), lte(s.bdInvoices.dueDate, todayDate)),
         sql`${s.bdInvoices.amountMinor} > ${allocatedToInvoice()}`,
+        financeOnly(me),
       ),
     )
     .as("late")
-  const [row] = await db
+  return db
     .select({
       tasksDue: calls.tasksDue,
       tasksOverdue: calls.tasksOverdue,
@@ -674,15 +682,16 @@ async function _bdWaiting(callsDay = isoToday()) {
     })
     .from(calls)
     .crossJoin(late)
-  return row
 }
+/** Money counts are for finance roles; for the others they are 0 and no invoice is read. */
+const financeOnly = (me: Me) => (can(me.role, "bd:finance") ? undefined : sql`false`)
 
 /**
  * What is still open without being late: enquiries nobody has quoted or planned a call for, and invoices not paid yet. For the
  * dashboard's "Do this next" only; the bell and the menu badges count what is due.
  */
-async function _bdOpenWork() {
-  const me = await requirePermission("bd:view")
+const _bdOpenWork = async () => (await openWorkRead(await requirePermission("bd:view")))[0]
+function openWorkRead(me: Me) {
   const db = getUserDb()
   const toQuote = db
     .select({ enquiries: count().as("enquiries") })
@@ -697,7 +706,6 @@ async function _bdOpenWork() {
       ),
     )
     .as("to_quote")
-  if (!can(me.role, "bd:finance")) return { ...(await db.select().from(toQuote))[0], invoices: 0 }
   const unpaid = db
     .select({ invoices: count().as("invoices") })
     .from(s.bdInvoices)
@@ -706,21 +714,22 @@ async function _bdOpenWork() {
         notArchived(s.bdInvoices.archivedAt),
         or(isNull(s.bdInvoices.dueDate), gte(s.bdInvoices.dueDate, isoToday())),
         sql`${s.bdInvoices.amountMinor} > ${allocatedToInvoice()}`,
+        financeOnly(me),
       ),
     )
     .as("unpaid")
-  const [row] = await db.select({ enquiries: toQuote.enquiries, invoices: unpaid.invoices }).from(toQuote).crossJoin(unpaid)
-  return row
+  return db.select({ enquiries: toQuote.enquiries, invoices: unpaid.invoices }).from(toQuote).crossJoin(unpaid)
 }
 
 /**
- * What the first screen of the Dashboard, Weekly and Monthly MIS asks of Business Development, in one transaction. Each part used to open
- * its own, and they queue for the same single connection. `received` and `owed` have one entry per range and date asked for.
+ * What the first screen of the Dashboard, Weekly and Monthly MIS asks of Business Development, in one statement. `received` and `owed` have one entry per range and date asked for.
  */
 async function _bdOverview(ranges: Range[], dates: (string | null)[]) {
-  const received = await _bdPaymentsReceived(ranges)
-  const owed = await _bdOutstanding(dates)
-  return { received, owed, waiting: await _bdWaiting(), open: await _bdOpenWork() }
+  const me = await requirePermission("bd:view")
+  const received = receivedIn(ranges, ownPayments(me)),
+    owed = owedOn(me, dates)
+  const [paid, due, [waiting], [open]] = await together(getUserDb(), received.read, owed.read, waitingRead(me), openWorkRead(me))
+  return { received: received.of(paid), owed: owed.of(due), waiting, open }
 }
 export type BdOverview = Awaited<ReturnType<typeof _bdOverview>>
 
@@ -735,7 +744,7 @@ async function _notificationFeed(days = 7) {
     todayDate = isoToday()
   const since = new Date(Date.now() - days * 86_400_000)
   const mine = me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined
-  const quotes = await db
+  const quotesRead = db
     .select({
       id: s.bdQuotations.id,
       number: s.bdQuotations.quoteNumber,
@@ -760,16 +769,8 @@ async function _notificationFeed(days = 7) {
     )
     .orderBy(desc(s.bdQuotations.updatedAt))
     .limit(10)
-  const waiting = await _bdWaiting()
-  if (!can(me.role, "bd:finance"))
-    return {
-      today: todayDate,
-      quotes,
-      payments: [],
-      ...waiting,
-    }
   // Someone else's payments only: your own entry is not news to you. Reversals are not "received".
-  const payments = await db
+  const paymentsRead = db
     .select({
       id: s.bdPayments.id,
       amountMinor: s.bdPayments.amountMinor,
@@ -786,10 +787,12 @@ async function _notificationFeed(days = 7) {
         gte(s.bdPayments.createdAt, since),
         isNull(s.bdPayments.reversesPaymentId),
         or(isNull(s.bdPayments.recordedBy), ne(s.bdPayments.recordedBy, me.id)),
+        financeOnly(me),
       ),
     )
     .orderBy(desc(s.bdPayments.createdAt))
     .limit(10)
+  const [quotes, [waiting], payments] = await together(db, quotesRead, waitingRead(me), paymentsRead)
   return {
     today: todayDate,
     quotes,
@@ -803,6 +806,7 @@ export const bdReport = bdRead("bdReport", _bdReport)
 export const bdOutstanding = bdRead("bdOutstanding", _bdOutstanding)
 export const bdPaymentsReceived = bdRead("bdPaymentsReceived", _bdPaymentsReceived)
 export const bdWaiting = bdRead("bdWaiting", _bdWaiting)
+export const bdWaitingAnd = bd(_bdWaitingAnd)
 export const bdOpenWork = bdRead("bdOpenWork", _bdOpenWork)
 const readOverview = bdRead("bdOverview", _bdOverview)
 /** null: could not be read. The page then says so instead of showing part of the money as all of it. */

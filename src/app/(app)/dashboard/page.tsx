@@ -396,7 +396,7 @@ async function Dashboard({ searchParams }: Props) {
             }
           />
         </div>
-        {bdOn && <AllIncomeCard range={ctx.range} own={d.money} base={d.baseCurrency} />}
+        {overview && <AllIncomeCard overview={overview} own={d.money} base={d.baseCurrency} />}
       </Disclosure>
     ),
     analysis: resolved.visible.includes("analysis") ? (
