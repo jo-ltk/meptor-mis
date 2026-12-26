@@ -7,6 +7,7 @@ import { RecordDialog } from "@/components/records/record-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { showTip, tipAfterSave } from "@/lib/next-step-tip"
+import { usePageDrawn } from "@/lib/page-drawn"
 import { SAVED } from "@/lib/saved-message"
 import { answerOf } from "@/lib/use-action"
 import { useRedraw } from "./use-redraw"
@@ -80,6 +81,19 @@ export function Popup({
   )
 }
 
+const FormWait = () => (
+  <div role="status" aria-label="Getting everything ready" className="wait-in grid gap-4">
+    <Skeleton className="h-11 rounded-xl" />
+    <Skeleton className="h-24 rounded-xl" />
+    <Skeleton className="h-11 rounded-xl" />
+  </div>
+)
+
+/** A form filled in by the page behind it. Opened right after a save, it waits until that page shows what was saved. */
+function FromPage({ children }: { children: React.ReactNode }) {
+  return usePageDrawn() ? children : <FormWait />
+}
+
 /** A button that opens a form in a popup. */
 export function PopupButton({
   label,
@@ -87,6 +101,7 @@ export function PopupButton({
   variant = "outline",
   buttonSize,
   className,
+  children,
   ...popup
 }: Omit<React.ComponentProps<typeof Popup>, "onClose"> & {
   label: React.ReactNode
@@ -102,7 +117,11 @@ export function PopupButton({
         {icon}
         {label}
       </Button>
-      {open && <Popup {...popup} onClose={() => setOpen(false)} />}
+      {open && (
+        <Popup {...popup} onClose={() => setOpen(false)}>
+          <FromPage>{children}</FromPage>
+        </Popup>
+      )}
     </>
   )
 }
@@ -121,14 +140,7 @@ export function Loaded<T>({ load, children }: { load: () => Promise<Answer<T | n
     void answerOf(first).then((a) => current && setAnswer(a))
     return () => void (current = false)
   }, [first, attempt])
-  if (!answer)
-    return (
-      <div role="status" aria-label="Getting everything ready" className="wait-in grid gap-4">
-        <Skeleton className="h-11 rounded-xl" />
-        <Skeleton className="h-24 rounded-xl" />
-        <Skeleton className="h-11 rounded-xl" />
-      </div>
-    )
+  if (!answer) return <FormWait />
   if (answer.ok && answer.data) return <>{children(answer.data)}</>
   return (
     <div role="alert" className="grid justify-items-start gap-3">

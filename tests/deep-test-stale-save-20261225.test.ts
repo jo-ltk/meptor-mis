@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { requiredText } from "@/components/form/form-kit"
-import { REDRAW_GRACE_MS, refreshUnlessDrawn } from "@/lib/page-drawn"
+import { REDRAW_GRACE_MS, isPageDrawn, notePageDrawn, refreshUnlessDrawn } from "@/lib/page-drawn"
 
 const files = readdirSync("src", { recursive: true, encoding: "utf8" })
   .map((f) => join("src", f).replaceAll("\\", "/"))
@@ -67,6 +67,18 @@ describe("refreshUnlessDrawn", () => {
     expect(refresh).not.toHaveBeenCalled()
     vi.advanceTimersByTime(REDRAW_GRACE_MS * 5)
     expect(refresh).toHaveBeenCalledTimes(2)
+  })
+
+  it("tells a form opened right after a save to wait until the page shows that save", () => {
+    notePageDrawn()
+    expect(isPageDrawn()).toBe(true)
+    vi.advanceTimersByTime(1_000)
+    refreshUnlessDrawn(vi.fn(), performance.now() + 1)
+    expect(isPageDrawn()).toBe(false)
+    vi.advanceTimersByTime(400)
+    notePageDrawn()
+    expect(isPageDrawn()).toBe(true)
+    expect(read("src/components/business-development/popup.tsx")).toContain("<FromPage>{children}</FromPage>")
   })
 
   it("does nothing once staff have gone to another page", () => {
