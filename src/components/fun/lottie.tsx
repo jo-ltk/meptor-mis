@@ -17,7 +17,8 @@ export function LottieAnimation({ name, className, label }: { name: string; clas
     if (!el) return
     let cancelled = false
     let anim: { play(): void; pause(): void; destroy(): void } | null = null
-    let visible = true
+    let visible = false
+    let started = false
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     const sync = () => {
       if (!anim || still) return
@@ -25,7 +26,9 @@ export function LottieAnimation({ name, className, label }: { name: string; clas
       else anim.pause()
     }
 
-    import("lottie-web/build/player/lottie_light").then(({ default: lottie }) => {
+    const start = async () => {
+      started = true
+      const { default: lottie } = await import("lottie-web/build/player/lottie_light")
       if (cancelled) return
       anim = lottie.loadAnimation({
         container: el,
@@ -36,10 +39,12 @@ export function LottieAnimation({ name, className, label }: { name: string; clas
         rendererSettings: { preserveAspectRatio: "xMidYMid meet" },
       })
       sync()
-    })
+    }
 
     const io = new IntersectionObserver(([entry]) => {
       visible = entry?.isIntersecting ?? true
+      // Not before it is seen: the bell's list drew dozens at once, and took seconds to open.
+      if (visible && !started) void start()
       sync()
     })
     io.observe(el)
