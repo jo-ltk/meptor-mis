@@ -35,7 +35,8 @@ const TX_IDLE_TIMEOUT = "30s"
 export function sessionIdleTimeout(env: Record<string, string | undefined> = process.env) {
   return onVercel(env) ? "45s" : "0"
 }
-const als = new AsyncLocalStorage<Store>()
+/** Shared by every bundle, for the same reason as the open transaction in ./index.ts. */
+const als = ((globalThis as unknown as { __misUserContext?: AsyncLocalStorage<Store> }).__misUserContext ??= new AsyncLocalStorage<Store>())
 
 /** Same throw-away key as the demo/e2e/pg profiles in scripts/with-env.mjs. Never valid for a real PostgreSQL database. */
 const LOCAL_PGLITE_IDENTITY_KEY = "79c6625a68e0230944f4e2d95eed936a7579091d66ee67cb66923e398baf09c1"

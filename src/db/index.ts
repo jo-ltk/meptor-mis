@@ -40,7 +40,14 @@ type Holder = {
 }
 
 type OutsideRequest = <T>(fn: () => T) => T
-const g = globalThis as unknown as { __misDb?: Holder; __misAuthDb?: Holder; __misWebhookDb?: Holder; __misOutside?: OutsideRequest }
+const g = globalThis as unknown as {
+  __misDb?: Holder
+  __misAuthDb?: Holder
+  __misWebhookDb?: Holder
+  __misOutside?: OutsideRequest
+  __misScopedTransaction?: AsyncLocalStorage<Tx>
+  __misTransactionOwner?: AsyncLocalStorage<Holder>
+}
 /**
  * The wall clock, for deciding whether a socket is still good. Read outside the render: Next.js counts a Date.now() inside one as page
  * content that changes, and gives up prerendering that page's shell. This module is first loaded when the server starts
@@ -49,9 +56,13 @@ const g = globalThis as unknown as { __misDb?: Holder; __misAuthDb?: Holder; __m
  */
 g.__misOutside ??= AsyncLocalStorage.snapshot() as OutsideRequest
 const wallClock = () => g.__misOutside!(() => Date.now())
-const scopedTransaction = new AsyncLocalStorage<Tx>()
+/**
+ * The open transaction, shared by every bundle like the connection itself. getAuth() is shared too and may come from another bundle: with
+ * a store of its own that code did not see the caller's transaction and waited for ever for the one connection the caller was holding.
+ */
+const scopedTransaction = (g.__misScopedTransaction ??= new AsyncLocalStorage<Tx>())
 /** The client whose open transaction the running code belongs to: a statement sent from there proves the one before it was answered. */
-const transactionOwner = new AsyncLocalStorage<Holder>()
+const transactionOwner = (g.__misTransactionOwner ??= new AsyncLocalStorage<Holder>())
 
 /** Run all getDb() calls in the callback on the already-authenticated transaction. */
 export function withScopedTransaction<T>(tx: Tx, fn: () => Promise<T>): Promise<T> {
