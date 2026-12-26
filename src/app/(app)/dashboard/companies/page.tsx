@@ -3,7 +3,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import { BdList } from "@/components/business-development/bd-list"
 import { BdPage } from "@/components/business-development/bd-page"
 import { BdCursorPager, BdSaved, str } from "@/components/business-development/shared"
-import { NewCompanyButton, NewEnquiryButton, OpenOnArrival } from "@/components/business-development/steps"
+import { BdMoreActions, NewEnquiryButton, OpenOnArrival } from "@/components/business-development/steps"
 import { bdAccess } from "@/lib/business-development/access"
 import { companyPage } from "@/lib/business-development/service"
 import { foundIn } from "@/lib/search-match"
@@ -37,7 +37,7 @@ async function Content({ searchParams }: Props) {
       action={
         manage ? (
           <>
-            <NewCompanyButton />
+            <BdMoreActions add="company" />
             {enquiries && <NewEnquiryButton />}
           </>
         ) : undefined
@@ -61,11 +61,13 @@ async function Content({ searchParams }: Props) {
           ),
           action: enquiries && <NewEnquiryButton company={c} size="sm" variant="secondary" />,
         }))}
-        empty={
-          str(sp.q) || str(sp.cursor)
-            ? { title: "No match", description: "No companies match this search." }
-            : { title: "No companies yet", description: "Press New enquiry when someone asks for something: the company is added for you." }
-        }
+        clear={str(sp.q) ? PATH : undefined}
+        narrowed={!!str(sp.cursor)}
+        empty={{
+          title: "No companies yet",
+          description: "Add an enquiry, and its company is added for you.",
+          action: enquiries && <NewEnquiryButton />,
+        }}
       >
         <BdCursorPager
           total={result.total}

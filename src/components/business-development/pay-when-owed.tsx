@@ -2,7 +2,7 @@ import "server-only"
 import { hasUnpaidInvoice } from "@/lib/business-development/service"
 import { anyInvoiceUnpaid } from "@/lib/follow-up-badge"
 import { getCurrentUser } from "@/lib/session"
-import { RecordPaymentButton } from "./steps"
+import { BdMoreActions } from "./steps"
 
 /** Record payment, only once there is an invoice to pay: the company's own, or any invoice on a list page. */
 export async function PayWhenOwed({ company }: { company?: { id: string; name: string } }) {
@@ -11,5 +11,5 @@ export async function PayWhenOwed({ company }: { company?: { id: string; name: s
     console.error("[bd] unpaid invoices:", e instanceof Error ? e.message : e)
     return false
   })
-  return owed ? <RecordPaymentButton company={company} /> : null
+  return owed ? <BdMoreActions add={{ paymentFrom: company }} /> : null
 }

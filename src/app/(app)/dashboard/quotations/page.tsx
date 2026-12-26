@@ -27,14 +27,16 @@ async function Content({ searchParams }: Props) {
   const status = (QUOTATION_STATUSES as readonly string[]).includes(str(sp.status)) ? str(sp.status) : ""
   const q = str(sp.q).trim()
   const [access, result] = await Promise.all([bdAccess(user), quotePage({ search: q || undefined, status: status || undefined, cursor: str(sp.cursor) || undefined })])
-  const canAdd = access.can.manage && access.tabs.some((t) => t.href === "/dashboard/enquiries")
+  const add = access.can.manage && access.tabs.some((t) => t.href === "/dashboard/enquiries") && (
+    <BdAddAction href="/dashboard/enquiries?intent=quotation">New quotation</BdAddAction>
+  )
   return (
     <BdPage
       title="Quotations"
       subtitle="The prices you gave, and what the client said"
       access={access}
       section={PATH}
-      action={canAdd ? <BdAddAction href="/dashboard/enquiries?intent=quotation">New quotation</BdAddAction> : undefined}
+      action={add}
     >
       {str(sp.intent) === "work" && (
         <BdIntentHint>
@@ -56,13 +58,9 @@ async function Content({ searchParams }: Props) {
           amount: money(q.amountMinor, q.currency),
           action: <QuotationStepButton id={q.id} number={q.quoteNumber} status={q.status} can={access.can} />,
         }))}
-        empty={
-          q
-            ? { title: "No match", description: "No quotations match this search." }
-            : status || str(sp.cursor)
-            ? { title: "No quotations here", description: "No quotations match this filter." }
-            : { title: "No quotations yet", description: "Open an enquiry and press Make quotation." }
-        }
+        clear={q ? (status ? `${PATH}?status=${encodeURIComponent(status)}` : PATH) : undefined}
+        narrowed={!!(status || str(sp.cursor))}
+        empty={{ title: "No quotations yet", description: "Open an enquiry and press Make quotation.", action: add }}
       >
         <BdCursorPager
           total={result.total}

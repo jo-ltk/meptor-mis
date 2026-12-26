@@ -64,13 +64,9 @@ async function Content({ searchParams }: Props) {
             action: step && <StepButton step={step} size="sm" variant="secondary" />,
           }
         })}
-        empty={
-          q
-            ? { title: "No match", description: "No work orders match this search." }
-            : status || str(sp.cursor)
-            ? { title: "No work orders here", description: "No work orders with this status." }
-            : { title: "No work yet", description: "A work order is made by itself when the client says yes to a quotation." }
-        }
+        clear={q ? (status ? `${PATH}?status=${encodeURIComponent(status)}` : PATH) : undefined}
+        narrowed={!!(status || str(sp.cursor))}
+        empty={{ title: "No work yet", description: "A work order is made by itself when the client says yes to a quotation." }}
       >
         <BdCursorPager
           total={result.total}

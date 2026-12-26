@@ -4,6 +4,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { BdList, BdStatus } from "@/components/business-development/bd-list"
 import { BdPage } from "@/components/business-development/bd-page"
+import { RecordPaymentButton } from "@/components/business-development/steps"
 import { BdCursorPager, BdSaved, money, str } from "@/components/business-development/shared"
 import { bdAccess } from "@/lib/business-development/access"
 import { bdArchiveSchemaReady, paymentRegister, unpaidInvoicesByCompany } from "@/lib/business-development/service"
@@ -107,11 +108,9 @@ async function Content({ searchParams }: Props) {
             ),
           }
         })}
-        empty={
-          q
-            ? { title: "No match", description: "No payments match this search." }
-            : { title: "No payments yet", description: "When money comes in, press Record payment at the top of this page." }
-        }
+        clear={q ? PATH : undefined}
+        narrowed={!!str(sp.cursor)}
+        empty={{ title: "No payments yet", description: "Record money when it comes in.", action: finance && <RecordPaymentButton /> }}
       >
         <BdCursorPager
           total={result.total}

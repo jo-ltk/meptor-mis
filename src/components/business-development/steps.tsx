@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { PlusIcon, WalletIcon } from "lucide-react"
 import { MarkSentButton } from "@/app/(app)/dashboard/quotations/mark-sent-button"
+import { MoreActions } from "@/components/records/action-menu"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { loadOnOpen } from "@/components/ui/on-reach"
 import type { CompanyChoice } from "@/lib/business-development/flow"
@@ -55,11 +56,11 @@ export function StepButton({ step, stay, variant, size, className }: Look & { st
   )
 }
 
-/** Money came in, from whom is asked inside. In the header of every Business Development page. */
-export function RecordPaymentButton({ company }: { company?: { id: string; name: string } }) {
+/** Money came in, from whom is asked inside. The main button of Payments; other pages have it under "More actions". */
+export function RecordPaymentButton() {
   const open = useOpenPopup()
   return (
-    <Button {...warm} variant="outline" onClick={() => open({ payment: true, company })}>
+    <Button {...warm} onClick={() => open({ payment: true })}>
       <WalletIcon />
       {STEP_LABEL.pay}
     </Button>
@@ -76,13 +77,19 @@ export function NewEnquiryButton({ company, children = "New enquiry", ...look }:
   )
 }
 
-export function NewCompanyButton() {
+/** What a Business Development page needs now and then, beside its one main button. */
+export function BdMoreActions({ add }: { add: "company" | { paymentFrom?: { id: string; name: string } } }) {
   const open = useOpenPopup()
   return (
-    <Button {...warm} variant="outline" onClick={() => open({ company: true })}>
-      <PlusIcon />
-      New company
-    </Button>
+    <span {...warm}>
+      <MoreActions
+        actions={
+          add === "company"
+            ? [["New company", PlusIcon, () => open({ company: true })]]
+            : [[STEP_LABEL.pay, WalletIcon, () => open({ payment: true, company: add.paymentFrom })]]
+        }
+      />
+    </span>
   )
 }
 

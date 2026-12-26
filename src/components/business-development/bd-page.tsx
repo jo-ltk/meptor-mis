@@ -51,7 +51,7 @@ export function BdPage({
                 {pay &&
                   // The Payments page always offers it: money can also come in before any invoice, as an advance.
                   (section === PAYMENTS ? (
-                    <RecordPaymentButton company={payFrom} />
+                    <RecordPaymentButton />
                   ) : (
                     <Suspense fallback={null}>
                       <PayWhenOwed company={payFrom} />

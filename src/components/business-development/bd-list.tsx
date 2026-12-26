@@ -83,6 +83,8 @@ export function BdList({
   tabs,
   search,
   filters,
+  clear,
+  narrowed,
   empty,
   children,
 }: {
@@ -91,10 +93,24 @@ export function BdList({
   tabs?: { value: string; items: ViewTab[] }
   search?: { label: string; placeholder: string; value: string }
   filters?: React.ReactNode
+  /** Set while a search or a filter is on: the same list without them. */
+  clear?: string
+  /** A tab or a later page is open, so an empty list does not mean there is nothing at all. */
+  narrowed?: boolean
   empty: { title: string; description?: React.ReactNode; action?: React.ReactNode }
   /** The pager. */
   children?: React.ReactNode
 }) {
+  const clearLink = clear && (
+    <HoverLink
+      href={clear}
+      scroll={false}
+      className="rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      Clear filters
+    </HoverLink>
+  )
+  const what = label.toLowerCase()
   return (
     <section aria-label={label} className="min-w-0 rounded-2xl border border-border bg-card shadow-card">
       {(tabs || search || filters) && (
@@ -105,7 +121,12 @@ export function BdList({
               {filters}
             </div>
           )}
-          {tabs && <ViewTabs label={`Which ${label.toLowerCase()} to show`} value={tabs.value} items={tabs.items} />}
+          {(tabs || (clearLink && rows.length > 0)) && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              {tabs && <ViewTabs label={`Which ${what} to show`} value={tabs.value} items={tabs.items} />}
+              {rows.length > 0 && clearLink}
+            </div>
+          )}
         </div>
       )}
       {rows.length ? (
@@ -141,7 +162,14 @@ export function BdList({
           ))}
         </ul>
       ) : (
-        <EmptyState bordered={false} {...empty} />
+        <EmptyState
+          bordered={false}
+          {...(clearLink
+            ? { title: "No matches", description: `No ${what} match your search or filters.`, action: clearLink }
+            : narrowed
+              ? { title: `No ${what} here`, description: "Nothing is in this list now." }
+              : empty)}
+        />
       )}
       {children && <div className="px-4 pb-4 empty:hidden sm:px-5">{children}</div>}
     </section>

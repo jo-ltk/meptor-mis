@@ -33,14 +33,16 @@ async function Content({ searchParams }: Props) {
   const tabs = OTHER_STATUSES.includes(status) ? [...TABS, status] : TABS
   const q = str(sp.q).trim()
   const [access, result] = await Promise.all([bdAccess(user), invoicePage({ search: q || undefined, status: status || undefined, cursor: str(sp.cursor) || undefined })])
-  const canAdd = access.can.finance && access.tabs.some((t) => t.href === "/dashboard/work")
+  const add = access.can.finance && access.tabs.some((t) => t.href === "/dashboard/work") && (
+    <BdAddAction href="/dashboard/work?intent=invoice">New invoice</BdAddAction>
+  )
   return (
     <BdPage
       title="Invoices"
       subtitle="What clients owe you"
       access={access}
       section={PATH}
-      action={canAdd ? <BdAddAction href="/dashboard/work?intent=invoice">New invoice</BdAddAction> : undefined}
+      action={add}
     >
       <BdSaved saved={sp.saved} />
       <BdList
@@ -66,13 +68,9 @@ async function Content({ searchParams }: Props) {
             action: step && <StepButton step={step} size="sm" variant="secondary" />,
           }
         })}
-        empty={
-          q
-            ? { title: "No match", description: "No invoices match this search." }
-            : status || str(sp.cursor)
-            ? { title: "No invoices here", description: "No invoices with this status." }
-            : { title: "No invoices yet", description: "Finish a job under Work, and its invoice is filled in for you." }
-        }
+        clear={q ? (status ? `${PATH}?status=${encodeURIComponent(status)}` : PATH) : undefined}
+        narrowed={!!(status || str(sp.cursor))}
+        empty={{ title: "No invoices yet", description: "Finish a job under Work orders, and its invoice is filled in for you.", action: add }}
       >
         <BdCursorPager
           total={result.total}

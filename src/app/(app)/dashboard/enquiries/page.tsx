@@ -144,11 +144,9 @@ async function Content({ searchParams }: Props) {
                 action: step && <StepButton step={step} size="sm" variant="secondary" />,
               }
             })}
-            empty={
-              q || status || assignee || str(sp.cursor)
-                ? { title: "No match", description: "No enquiries match these filters." }
-                : { title: "No enquiries yet", description: "Someone asked for something? Press New enquiry." }
-            }
+            clear={q || status || assignee ? PATH : undefined}
+            narrowed={!!str(sp.cursor)}
+            empty={{ title: "No enquiries yet", description: "Write down who asked for what.", action: canAdd && <NewEnquiryButton /> }}
           >
             <BdCursorPager
               total={result.total}
