@@ -2,8 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query"
 import { apiQuery, isDenied } from "@/lib/query/api"
-import { CreditCard, DollarSign, Loader2, ShieldAlert, ShieldCheck, TrendingUp, Users, AlertCircle } from "lucide-react"
+import { CreditCard, DollarSign, Loader2, ShieldCheck, TrendingUp, Users, AlertCircle } from "lucide-react"
 import { PAGE_LOADING } from "@/components/loading-timeout"
+import { PlatformDenied } from "@/components/platform-denied"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { HoverLink as Link } from "@/components/hover-link"
@@ -59,21 +60,7 @@ export default function PlatformBillingPage() {
     )
   }
 
-  if (denied) {
-    return (
-      <div className="mx-auto max-w-lg p-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2 text-destructive">
-              <ShieldAlert className="h-5 w-5" />
-              <CardTitle>Platform administrator access required</CardTitle>
-            </div>
-            <CardDescription>Organisation owners and regular users cannot access platform-level billing controls.</CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
-    )
-  }
+  if (denied) return <PlatformDenied what="billing controls" />
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">

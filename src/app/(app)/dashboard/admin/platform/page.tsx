@@ -4,8 +4,9 @@ import { useState } from "react"
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query"
 import { apiRequest } from "@/lib/api-client"
 import { apiPagedQuery, isDenied } from "@/lib/query/api"
-import { Building2, CreditCard, Loader2, Mail, ShieldAlert, ShieldCheck } from "lucide-react"
+import { Building2, CreditCard, Loader2, Mail, ShieldCheck } from "lucide-react"
 import { PAGE_LOADING } from "@/components/loading-timeout"
+import { PlatformDenied } from "@/components/platform-denied"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -76,21 +77,7 @@ export default function PlatformAdminPage() {
     )
   }
 
-  if (denied) {
-    return (
-      <div className="mx-auto max-w-lg p-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2 text-destructive">
-              <ShieldAlert className="h-5 w-5" />
-              <CardTitle>Platform administrator access required</CardTitle>
-            </div>
-            <CardDescription>Organisation owners and regular users cannot access platform-level controls.</CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
-    )
-  }
+  if (denied) return <PlatformDenied />
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">

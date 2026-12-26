@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react"
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query"
 import { apiPagedQuery, isDenied } from "@/lib/query/api"
-import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
+import { Loader2, ShieldCheck } from "lucide-react"
 import { PAGE_LOADING } from "@/components/loading-timeout"
+import { PlatformDenied } from "@/components/platform-denied"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -70,21 +71,7 @@ export default function PlatformBillingInvoicesPage() {
     )
   }
 
-  if (denied) {
-    return (
-      <div className="mx-auto max-w-lg p-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2 text-destructive">
-              <ShieldAlert className="h-5 w-5" />
-              <CardTitle>Platform administrator access required</CardTitle>
-            </div>
-            <CardDescription>Organisation owners and regular users cannot access platform-level billing controls.</CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
-    )
-  }
+  if (denied) return <PlatformDenied what="billing controls" />
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">

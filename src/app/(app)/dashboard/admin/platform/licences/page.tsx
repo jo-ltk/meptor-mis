@@ -3,9 +3,11 @@ import type { Metadata } from "next"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
+import { PlatformDenied } from "@/components/platform-denied"
 import { getDb } from "@/db"
 import { listPlatformLicences } from "@/lib/licence/service"
-import { listPlatformOrganisations, requirePlatformAdmin, runPlatformQuery } from "@/lib/platform-admin"
+import { isPlatformAdmin, listPlatformOrganisations, requirePlatformAdmin, runPlatformQuery } from "@/lib/platform-admin"
+import { getCurrentUser } from "@/lib/session"
 import { LicencesAdmin, type PlatformLicenceView } from "./licences-admin"
 
 export const metadata: Metadata = { title: "Licences" }
@@ -19,6 +21,7 @@ export default function PlatformLicencesPage() {
 }
 
 async function Content() {
+  if (!isPlatformAdmin(await getCurrentUser())) return <PlatformDenied />
   const admin = await requirePlatformAdmin()
   const [orgs, licences] = await Promise.all([
     listPlatformOrganisations(admin.id),
