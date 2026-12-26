@@ -32,7 +32,8 @@ test.describe("API Actions via UI", () => {
   test("BD Money: Admin creates company; Viewer cannot", async ({ page }) => {
     await login(page, VIEWER)
     await page.goto(`${BASE}/companies`)
-    await expect(page.getByRole("button", { name: "New company" })).toHaveCount(0)
+    // New company is the only entry of that menu.
+    await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0)
     await page.context().clearCookies()
 
     await login(page, ADMIN)

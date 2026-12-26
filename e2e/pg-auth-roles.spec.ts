@@ -586,7 +586,7 @@ test("employee sees only assigned Business Development records (UI and direct UR
     await expect(page.getByText(`${other} fictional enquiry`)).toHaveCount(0)
     // Employees cannot create companies / enquiries (no manage permission): form absent + API refused.
     await page.goto("/dashboard/companies")
-    await expect(page.getByRole("button", { name: "New company" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0)
     // But they can record a follow-up on their own enquiry.
     const otherBefore = (await owner`select count(*)::int n from bd_follow_ups where enquiry_id=${ids[`${other}:enquiry`]}`)[0].n
     await page.goto(`/dashboard/enquiries/${ids[`${mine}:enquiry`]}`)
