@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/nextjs"
 import { afterAll, expect, it, vi } from "vitest"
 
 import { sanitizeSentrySpan } from "@/lib/sentry-privacy"
+import { sanitizeSentryEvent } from "@/lib/sentry-sanitize"
 
 const { sent } = vi.hoisted(() => {
   process.env.NEXT_PUBLIC_SENTRY_DSN = "http://abc@127.0.0.1:9/1"
@@ -73,4 +74,23 @@ it("is not slowed down by a very long address", () => {
     sanitizeSentrySpan({ name: target, attributes: { "http.target": target } })
     expect(performance.now() - start).toBeLessThan(150)
   }
+})
+
+it("cleans page addresses in the stack and values quoted by PostgreSQL, and keeps the trace link", () => {
+  const trace = { trace_id: "0123456789abcdef0123456789abcdef", span_id: "0123456789abcdef" }
+  const event = sanitizeSentryEvent({
+    exception: {
+      values: [
+        {
+          value: `invalid input syntax for type integer: "${secret.name} ${secret.phone}"`,
+          stacktrace: { frames: [{ filename: `https://app.example/dashboard/leads?q=${secret.name}`, lineno: 1 }, { filename: "app:///chunks/a.js" }] },
+        },
+      ],
+    },
+    contexts: { trace },
+  })
+  expect(JSON.stringify(event)).not.toContain(secret.name)
+  expect(event.exception.values[0].value).toContain("invalid input syntax for type integer")
+  expect(event.exception.values[0].stacktrace.frames.map((f) => f.filename)).toEqual(["https://app.example/dashboard/leads", "app:///chunks/a.js"])
+  expect(event.contexts.trace).toEqual(trace)
 })

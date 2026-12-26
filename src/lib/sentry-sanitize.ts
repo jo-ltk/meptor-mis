@@ -12,6 +12,7 @@ const REDACTED = "[redacted]"
 // value patterns to redact anywhere in strings
 const PATTERNS: Array<[RegExp, string]> = [
   [/[?#][^\s"'=?#]{1,100}=[^\s"']*/g, ""], // "/leads?q=Asha", "https://x/accept?token=1": only the address stays
+  [/(invalid input (?:syntax|value) for [^:"]{1,80}: )"[\s\S]*"/gi, `$1${REDACTED}`], // PostgreSQL quotes the value itself
   [/\b(token|q|search|phone|email|name)=[^\s&"']+/gi, `$1=${REDACTED}`],
   [/\[(aria-label|title|alt|name|placeholder|value)="[\s\S]{0,500}?"\]/g, "[$1]"], // a clicked button is described by its label: "Call Asha, 98470…"
   [/(\bparams:)[\s\S]*$/i, `$1 ${REDACTED}`], // "Failed query: … params: <names, phone numbers>"
@@ -85,10 +86,19 @@ export function sanitizeSentryEvent<T>(event: T): T {
     if (ex && Array.isArray((ex as AnyObj).values))
       for (const v of (ex as AnyObj).values as AnyObj[]) {
         if (typeof v.value === "string") v.value = redactString(v.value)
-        if (v.stacktrace) v.stacktrace = v.stacktrace
+        // An error in the page itself names the page address, with the search text, as its file.
+        for (const frame of ((v.stacktrace as { frames?: AnyObj[] } | undefined)?.frames ?? []) as AnyObj[])
+          for (const k of ["filename", "abs_path"]) if (typeof frame[k] === "string") frame[k] = redactString(frame[k] as string)
       }
     if (e.extra && typeof e.extra === "object") e.extra = scrubObject(e.extra as AnyObj)
-    if (e.contexts && typeof e.contexts === "object") e.contexts = scrubObject(e.contexts as AnyObj)
+    if (e.contexts && typeof e.contexts === "object") {
+      // The trace ids are random and link an error to its request: keep them (they look like a secret key to the patterns).
+      const trace = (e.contexts as { trace?: AnyObj }).trace
+      const clean: AnyObj = scrubObject(e.contexts as AnyObj)
+      if (trace && clean.trace)
+        for (const k of ["trace_id", "span_id", "parent_span_id"]) if (trace[k]) (clean.trace as AnyObj)[k] = trace[k]
+      e.contexts = clean
+    }
     if (e.breadcrumbs && Array.isArray(e.breadcrumbs))
       e.breadcrumbs = (e.breadcrumbs as AnyObj[]).map((b) => scrubValue("breadcrumb", b, 0)) as unknown[]
     // remove sensitive top-level keys
