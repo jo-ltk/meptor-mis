@@ -3,6 +3,7 @@
  * with a page of raw text, and the page-loading bar, which waits for a new address, reported a busy server after a perfect download.
  */
 import { toast } from "sonner"
+import { TOAST_LOADING_MAX_MS, TOAST_MAX_MS } from "@/lib/toast-lifetime"
 
 /** Without a new piece of the file for this long, the server is not coming back. Longer than the server itself may prepare (exports route). */
 const SILENCE_MS = 45_000
@@ -30,7 +31,7 @@ export async function downloadFile(href: string): Promise<void> {
   if (running.has(href)) return
   running.add(href)
   const id = `download:${href}`
-  const failed = (message: string) => void toast.error(message, { id, duration: 12_000, action: { label: "Try again", onClick: () => void downloadFile(href) } })
+  const failed = (message: string) => void toast.error(message, { id, duration: TOAST_MAX_MS, action: { label: "Try again", onClick: () => void downloadFile(href) } })
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const alive = () => {
@@ -38,7 +39,7 @@ export async function downloadFile(href: string): Promise<void> {
     timer = setTimeout(() => controller.abort(), SILENCE_MS)
   }
   try {
-    toast.loading("Preparing your file…", { id, duration: Infinity })
+    toast.loading("Preparing your file…", { id, duration: TOAST_LOADING_MAX_MS })
     alive()
     const res = await fetch(href, { signal: controller.signal, credentials: "same-origin" })
     if (!res.ok) return failed(await failure(res))
@@ -54,7 +55,7 @@ export async function downloadFile(href: string): Promise<void> {
       size += value.length
       if (Date.now() - shown > 700) {
         shown = Date.now()
-        toast.loading(`Downloading… ${(size / 1_048_576).toFixed(1)} MB`, { id, duration: Infinity })
+        toast.loading(`Downloading… ${(size / 1_048_576).toFixed(1)} MB`, { id, duration: TOAST_LOADING_MAX_MS })
       }
     }
     const url = URL.createObjectURL(new Blob(parts, { type: res.headers.get("content-type") ?? "application/octet-stream" }))
