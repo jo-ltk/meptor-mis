@@ -25,11 +25,13 @@ const MAX_THROUGH_SERVER = 4 * 1024 * 1024
 
 // ───────────────────────────── 1. upload
 export async function requestUpload(input: { filename: string; size: number; contentType: string }) {
-  return runAction(async (tx) => {
+  return runLongAction(async (steps) => {
     const user = await requirePermission("imports:manage")
-    const organisationId = await requireCurrentOrgId()
-    await enforceRateLimit(`upload:user:${user.id}:org:${organisationId}`, 30, 600)
-    const settings = await getSettings(tx)
+    const { organisationId, settings } = await steps.transaction(async (tx) => {
+      const organisationId = requireCurrentOrgId()
+      await enforceRateLimit(`upload:user:${user.id}:org:${organisationId}`, 30, 600)
+      return { organisationId, settings: await getSettings(tx) }
+    })
     const name = String(input.filename ?? "").slice(0, 255)
     const lower = name.toLowerCase()
     const ext = lower.endsWith(".xlsx") ? "xlsx" : lower.endsWith(".csv") ? "csv" : null
@@ -58,7 +60,7 @@ export async function requestUpload(input: { filename: string; size: number; con
       headers: { "content-type": CANONICAL_MIME[ext], "x-upload-token": token } as Record<string, string>,
     }
     return { key, expiresAt, token, upload }
-  }, { deadlineMs: null })
+  })
 }
 
 async function readUpload(key: string, token: string, expiresAt: number, userId: string, maxUploadMb: number) {

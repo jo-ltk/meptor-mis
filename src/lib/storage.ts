@@ -15,6 +15,7 @@ import "server-only"
 import crypto from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
+import { BusinessRuleError } from "@/lib/business-development/rules"
 import { onVercel } from "@/lib/hosting"
 
 export interface Storage {
@@ -28,6 +29,16 @@ export interface Storage {
 }
 
 const SIGNED_TTL_SECONDS = 300
+/** How long the storage service may take for a small answer, and for a whole file (20 MB at most). */
+const SIGN_MS = 8_000
+const FILE_MS = 45_000
+
+export class StorageUnavailableError extends BusinessRuleError {
+  constructor(message = "The file storage did not answer. Nothing was changed. Please try again in a moment.") {
+    super(message)
+    this.name = "StorageUnavailableError"
+  }
+}
 
 function secret() {
   const s = process.env.BETTER_AUTH_SECRET
@@ -121,46 +132,62 @@ class SupabaseStorage implements Storage {
     return `${encodeURIComponent(this.bucket)}/${key}`
   }
 
+  /**
+   * One request to the storage service, always with an end: a silent service used to keep the request waiting until the host cut it off.
+   * `again` = safe to send twice, so a dropped connection or a failing server gets one more try. `missing` = the answer when there is no
+   * such file.
+   */
+  private async call<T>(
+    what: string,
+    path: string,
+    { ms, again = true, missing, ...init }: RequestInit & { ms: number; again?: boolean; missing?: () => T },
+    use: (res: Response) => Promise<T>,
+  ): Promise<T> {
+    let why: string | number
+    try {
+      const res = await fetch(`${this.url}/storage/v1/object/${path}`, { ...init, signal: AbortSignal.timeout(ms) })
+      if (res.ok) return await use(res)
+      why = res.status
+    } catch (e) {
+      why = e instanceof Error ? e.name : "UnknownError"
+    }
+    // The service answers 400 or 404 for a file that is not there.
+    if (missing && (why === 404 || why === 400)) return missing()
+    console.error(`[storage] ${what} failed`, why)
+    if (again && why !== "TimeoutError" && (typeof why === "string" || why >= 500)) return this.call(what, path, { ...init, ms, missing, again: false }, use)
+    throw new StorageUnavailableError()
+  }
+
   async write(key: string, data: Uint8Array, contentType: string) {
-    const res = await fetch(`${this.url}/storage/v1/object/${this.objectPath(key)}`, {
-      method: "POST",
-      headers: this.headers({ "content-type": contentType, "x-upsert": "false" }),
-      body: Buffer.from(data),
-    })
-    if (!res.ok) throw new Error(`Supabase upload failed (${res.status})`)
+    const headers = this.headers({ "content-type": contentType, "x-upsert": "false" })
+    await this.call("upload", this.objectPath(key), { ms: FILE_MS, again: false, method: "POST", headers, body: Buffer.from(data) }, async () => {})
   }
 
-  async read(key: string) {
-    const res = await fetch(`${this.url}/storage/v1/object/authenticated/${this.objectPath(key)}`, { headers: this.headers() })
-    if (!res.ok) throw new Error(`Supabase download failed (${res.status})`)
-    return new Uint8Array(await res.arrayBuffer())
+  read(key: string) {
+    const missing = () => {
+      throw new StorageUnavailableError("The uploaded file is no longer in storage. Please choose the file again.")
+    }
+    return this.call("download", `authenticated/${this.objectPath(key)}`, { ms: FILE_MS, headers: this.headers(), missing }, async (res) => new Uint8Array(await res.arrayBuffer()))
   }
 
-  async exists(key: string) {
-    const res = await fetch(`${this.url}/storage/v1/object/info/authenticated/${this.objectPath(key)}`, { headers: this.headers() })
-    return res.ok
+  /** False only when the service says so: when it does not answer, "the file is gone" would be a guess. */
+  exists(key: string) {
+    return this.call("check", `info/authenticated/${this.objectPath(key)}`, { ms: SIGN_MS, headers: this.headers(), missing: () => false }, async () => true)
+  }
+
+  private sign<T>(what: string, path: string, body: unknown) {
+    const headers = this.headers({ "content-type": "application/json" })
+    return this.call(what, path, { ms: SIGN_MS, method: "POST", headers, body: JSON.stringify(body) }, (res) => res.json() as Promise<T>)
   }
 
   async createSignedDownload(key: string, filename: string) {
-    const res = await fetch(`${this.url}/storage/v1/object/sign/${this.objectPath(key)}`, {
-      method: "POST",
-      headers: this.headers({ "content-type": "application/json" }),
-      body: JSON.stringify({ expiresIn: SIGNED_TTL_SECONDS }),
-    })
-    if (!res.ok) throw new Error(`Supabase signed download failed (${res.status})`)
-    const body = (await res.json()) as { signedURL: string }
-    return `${this.url}/storage/v1${body.signedURL}&download=${encodeURIComponent(filename)}`
+    const { signedURL } = await this.sign<{ signedURL: string }>("signed download", `sign/${this.objectPath(key)}`, { expiresIn: SIGNED_TTL_SECONDS })
+    return `${this.url}/storage/v1${signedURL}&download=${encodeURIComponent(filename)}`
   }
 
   async createSignedUpload(key: string) {
-    const res = await fetch(`${this.url}/storage/v1/object/upload/sign/${this.objectPath(key)}`, {
-      method: "POST",
-      headers: this.headers({ "content-type": "application/json" }),
-      body: "{}",
-    })
-    if (!res.ok) throw new Error(`Supabase signed upload failed (${res.status})`)
-    const body = (await res.json()) as { url: string }
-    return `${this.url}/storage/v1${body.url}`
+    const { url } = await this.sign<{ url: string }>("signed upload", `upload/sign/${this.objectPath(key)}`, {})
+    return `${this.url}/storage/v1${url}`
   }
 }
 
