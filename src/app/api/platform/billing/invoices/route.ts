@@ -3,8 +3,8 @@
  * Uses narrow SECURITY DEFINER platform function (0029) which independently verifies platform-admin identity.
  */
 import { connection, NextRequest, NextResponse } from "next/server"
-import { InvalidCursorError, requirePlatformAdmin, listPlatformInvoices } from "@/lib/platform-admin"
-import { safeErrorFacts } from "@/lib/api"
+import { requirePlatformAdmin, listPlatformInvoices } from "@/lib/platform-admin"
+import { routeError } from "@/lib/api"
 
 export async function GET(request: NextRequest) {
   // Per-request (platform administrator session): stop build-time prerendering before any work.
@@ -44,11 +44,6 @@ export async function GET(request: NextRequest) {
       { headers: { "Cache-Control": "private, no-store" } },
     )
   } catch (error) {
-    if (error instanceof InvalidCursorError) return NextResponse.json({ error: error.message }, { status: 400 })
-    if (error instanceof Error && error.message.includes("Platform administrator")) {
-      return NextResponse.json({ error: error.message }, { status: 403 })
-    }
-    console.error("Failed to list invoices:", safeErrorFacts(error))
-    return NextResponse.json({ error: "Failed to list invoices" }, { status: 500 })
+    return routeError(error, "Failed to list invoices")
   }
 }

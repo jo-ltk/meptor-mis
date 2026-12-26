@@ -6,7 +6,7 @@
  */
 import { connection, NextResponse } from "next/server"
 import { requirePlatformAdmin, getPlatformBillingOverview } from "@/lib/platform-admin"
-import { safeErrorFacts } from "@/lib/api"
+import { routeError } from "@/lib/api"
 
 export async function GET() {
   // Per-request (session + organisation): stop build-time prerendering before any work, so the session lookup never
@@ -45,10 +45,6 @@ export async function GET() {
       _freeCount: freeCount,
     })
   } catch (error) {
-    if (error instanceof Error && error.message.includes("Platform administrator")) {
-      return NextResponse.json({ error: error.message }, { status: 403 })
-    }
-    console.error("Failed to fetch billing overview:", safeErrorFacts(error))
-    return NextResponse.json({ error: "Failed to fetch billing overview" }, { status: 500 })
+    return routeError(error, "Failed to fetch billing overview")
   }
 }

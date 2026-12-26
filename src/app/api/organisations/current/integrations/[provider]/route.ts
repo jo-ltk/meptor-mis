@@ -3,7 +3,7 @@ import { integrationsOffered } from "@/lib/feature-availability"
 import { deleteOrganisationIntegration, isIntegrationProvider } from "@/lib/integrations"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
-import { PermissionError, SessionEndedError } from "@/lib/session"
+import { routeError } from "@/lib/api"
 
 /** Integrations are not offered in this release (src/lib/feature-availability.ts): no credential is read, stored or removed. */
 function notOffered() {
@@ -35,12 +35,6 @@ export async function DELETE(_req: NextRequest, context: { params: Promise<{ pro
 
     return NextResponse.json({ ok: true })
   } catch (err) {
-    if (err instanceof SessionEndedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 })
-    }
-    if (err instanceof PermissionError) {
-      return NextResponse.json({ error: err.message }, { status: 403 })
-    }
-    return NextResponse.json({ error: "Failed to delete integration." }, { status: 500 })
+    return routeError(err, "Failed to delete integration.")
   }
 }

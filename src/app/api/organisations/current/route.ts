@@ -5,19 +5,10 @@ import { organisations, organisationSettings } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { RENAME_PENDING, renameOrganisation, withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
-import { PermissionError, SessionEndedError } from "@/lib/session"
+import { PermissionError } from "@/lib/session"
 import { readJsonBody } from "@/lib/json-body"
 import { inTurn } from "@/lib/in-turn"
-
-function handleError(err: unknown) {
-  if (err instanceof SessionEndedError) {
-    return NextResponse.json({ error: err.message }, { status: 401 })
-  }
-  if (err instanceof PermissionError) {
-    return NextResponse.json({ error: err.message }, { status: 403 })
-  }
-  return NextResponse.json({ error: "Internal server error." }, { status: 500 })
-}
+import { routeError } from "@/lib/api"
 
 export async function GET() {
   try {
@@ -57,7 +48,7 @@ export async function GET() {
       role: membership.role,
     })
   } catch (err) {
-    return handleError(err)
+    return routeError(err)
   }
 }
 
@@ -143,6 +134,6 @@ export async function PATCH(req: NextRequest) {
     revalidatePath("/dashboard", "layout")
     return NextResponse.json({ ok: true })
   } catch (err) {
-    return handleError(err)
+    return routeError(err)
   }
 }

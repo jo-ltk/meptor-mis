@@ -3,18 +3,8 @@ import { integrationsOffered } from "@/lib/feature-availability"
 import { isIntegrationProvider, listOrganisationIntegrations, upsertOrganisationIntegration } from "@/lib/integrations"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
-import { PermissionError, SessionEndedError } from "@/lib/session"
 import { readJsonBody } from "@/lib/json-body"
-
-function handleError(err: unknown) {
-  if (err instanceof SessionEndedError) {
-    return NextResponse.json({ error: err.message }, { status: 401 })
-  }
-  if (err instanceof PermissionError) {
-    return NextResponse.json({ error: err.message }, { status: 403 })
-  }
-  return NextResponse.json({ error: "Internal server error." }, { status: 500 })
-}
+import { routeError } from "@/lib/api"
 
 /** Integrations are not offered in this release (src/lib/feature-availability.ts): no credential is read, stored or removed. */
 function notOffered() {
@@ -32,7 +22,7 @@ export async function GET() {
     )
     return NextResponse.json({ integrations })
   } catch (err) {
-    return handleError(err)
+    return routeError(err)
   }
 }
 
@@ -79,6 +69,6 @@ export async function PUT(req: NextRequest) {
 
     return NextResponse.json({ integration })
   } catch (err) {
-    return handleError(err)
+    return routeError(err)
   }
 }

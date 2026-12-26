@@ -3,17 +3,11 @@ import { revalidatePath } from "next/cache"
 import { audit } from "@/lib/audit"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { isOrgRole, requireOrganisationPermission } from "@/lib/organisation-permissions"
-import { PermissionError, SessionEndedError } from "@/lib/session"
 import { changeMemberRole, removeMember } from "@/lib/team/service"
 import { readJsonBody } from "@/lib/json-body"
+import { routeError } from "@/lib/api"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-function handleError(err: unknown) {
-  if (err instanceof SessionEndedError) return NextResponse.json({ error: err.message }, { status: 401 })
-  if (err instanceof PermissionError) return NextResponse.json({ error: err.message }, { status: 403 })
-  return NextResponse.json({ error: "Internal server error." }, { status: 500 })
-}
 
 /** Change a member's role through the database boundary using verified organisation claims. */
 export async function PATCH(req: NextRequest, context: { params: Promise<{ memberId: string }> }) {
@@ -50,7 +44,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ membe
     revalidatePath("/dashboard", "layout")
     return NextResponse.json({ ok: true, role: newRole })
   } catch (err) {
-    return handleError(err)
+    return routeError(err)
   }
 }
 
@@ -81,6 +75,6 @@ export async function DELETE(_req: NextRequest, context: { params: Promise<{ mem
     revalidatePath("/dashboard", "layout")
     return NextResponse.json({ ok: true })
   } catch (err) {
-    return handleError(err)
+    return routeError(err)
   }
 }

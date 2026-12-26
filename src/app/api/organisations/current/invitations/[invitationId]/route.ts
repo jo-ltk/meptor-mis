@@ -4,7 +4,7 @@ import { organisationInvitations } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
-import { PermissionError, SessionEndedError } from "@/lib/session"
+import { routeError } from "@/lib/api"
 
 export async function DELETE(_req: NextRequest, context: { params: Promise<{ invitationId: string }> }) {
   try {
@@ -41,12 +41,6 @@ export async function DELETE(_req: NextRequest, context: { params: Promise<{ inv
 
     return NextResponse.json({ ok: true })
   } catch (err) {
-    if (err instanceof SessionEndedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 })
-    }
-    if (err instanceof PermissionError) {
-      return NextResponse.json({ error: err.message }, { status: 403 })
-    }
-    return NextResponse.json({ error: "Failed to revoke invitation." }, { status: 500 })
+    return routeError(err, "Failed to revoke invitation.")
   }
 }

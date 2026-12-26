@@ -168,6 +168,7 @@ export async function getPlatformBillingOverview(adminUserId: string) {
 export class InvalidCursorError extends Error {
   constructor() {
     super("The page cursor is invalid. Reload the list.")
+    this.name = "InvalidCursorError"
   }
 }
 export type PlatformPageRequest = { cursor?: string | null; limit?: string | number | null }

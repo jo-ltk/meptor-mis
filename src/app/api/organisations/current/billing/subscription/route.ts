@@ -12,7 +12,7 @@ import { canOrg } from "@/lib/organisation-permissions"
 import { enforceRateLimit, RateLimitedError } from "@/lib/rate-limit"
 import { resolveActiveOrganisation, withOrganisationContext } from "@/lib/organisation-context"
 import { getActiveSubscription, createSubscription, cancelSubscription, getSubscriptionStatus } from "@/lib/billing"
-import { safeErrorFacts } from "@/lib/api"
+import { routeError } from "@/lib/api"
 import { z } from "zod"
 import { readJsonBody } from "@/lib/json-body"
 
@@ -44,8 +44,7 @@ export async function GET() {
 
     return NextResponse.json({ subscription, status })
   } catch (error) {
-    console.error("Failed to get subscription:", safeErrorFacts(error))
-    return NextResponse.json({ error: "Failed to get subscription" }, { status: 500 })
+    return routeError(error, "Failed to get subscription")
   }
 }
 
@@ -97,7 +96,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ subscription }, { status: 201 })
   } catch (error) {
-    console.error("Failed to manage subscription:", safeErrorFacts(error))
-    return NextResponse.json({ error: "Failed to manage subscription" }, { status: 500 })
+    return routeError(error, "Failed to manage subscription")
   }
 }

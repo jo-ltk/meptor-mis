@@ -9,9 +9,9 @@ import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { createOrganisationInvitation, normaliseInvitationEmail, parseInvitationRole } from "@/lib/organisation-invitations"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { rateLimitedResponse } from "@/lib/rate-limit"
-import { PermissionError, SessionEndedError } from "@/lib/session"
 import { clampPageSize, decodeCursor, splitCursorPage } from "@/lib/pagination"
 import { readJsonBody } from "@/lib/json-body"
+import { routeError } from "@/lib/api"
 
 function escapeHtml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;")
@@ -19,16 +19,6 @@ function escapeHtml(value: string): string {
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex")
-}
-
-function handleError(err: unknown) {
-  if (err instanceof SessionEndedError) {
-    return NextResponse.json({ error: err.message }, { status: 401 })
-  }
-  if (err instanceof PermissionError) {
-    return NextResponse.json({ error: err.message }, { status: 403 })
-  }
-  return NextResponse.json({ error: "Internal server error." }, { status: 500 })
 }
 
 /** Newest invitations first (id breaks ties), at most 100 per page (default 50). `cursor` = the previous page's nextCursor. */
@@ -85,7 +75,7 @@ export async function GET(request: NextRequest) {
       { headers: { "Cache-Control": "private, no-store" } },
     )
   } catch (err) {
-    return handleError(err)
+    return routeError(err)
   }
 }
 
@@ -176,6 +166,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ invitation: created, emailSent, acceptUrl }, { status: 201 })
   } catch (err) {
-    return handleError(err)
+    return routeError(err)
   }
 }

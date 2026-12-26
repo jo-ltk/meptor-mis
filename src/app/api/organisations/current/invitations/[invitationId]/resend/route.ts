@@ -2,10 +2,10 @@ import { createHash, randomBytes } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { audit } from "@/lib/audit"
 import { sendEmail } from "@/lib/email"
+import { routeError } from "@/lib/api"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { rateLimitedResponse } from "@/lib/rate-limit"
-import { PermissionError, SessionEndedError } from "@/lib/session"
 import { reissueInvitation } from "@/lib/team/service"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -55,8 +55,6 @@ export async function POST(req: NextRequest, context: { params: Promise<{ invita
 
     return NextResponse.json({ ok: true, emailSent, acceptUrl, expiresAt: result.expiresAt })
   } catch (err) {
-    if (err instanceof SessionEndedError) return NextResponse.json({ error: err.message }, { status: 401 })
-    if (err instanceof PermissionError) return NextResponse.json({ error: err.message }, { status: 403 })
-    return NextResponse.json({ error: "Internal server error." }, { status: 500 })
+    return routeError(err)
   }
 }

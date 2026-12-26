@@ -3,8 +3,8 @@ import { and, asc, eq, sql } from "drizzle-orm"
 import { organisationMembers, user } from "@/db/schema"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
-import { PermissionError, SessionEndedError } from "@/lib/session"
 import { clampPageSize, decodeCursor, splitCursorPage } from "@/lib/pagination"
+import { routeError } from "@/lib/api"
 
 /** Members by name (id breaks ties), at most 100 per page (default 50). `cursor` = the previous page's nextCursor. */
 export async function GET(request: NextRequest) {
@@ -49,12 +49,6 @@ export async function GET(request: NextRequest) {
       { headers: { "Cache-Control": "private, no-store" } },
     )
   } catch (err) {
-    if (err instanceof SessionEndedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 })
-    }
-    if (err instanceof PermissionError) {
-      return NextResponse.json({ error: err.message }, { status: 403 })
-    }
-    return NextResponse.json({ error: "Failed to load members." }, { status: 500 })
+    return routeError(err, "Failed to load members.")
   }
 }

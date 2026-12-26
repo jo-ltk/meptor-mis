@@ -107,6 +107,20 @@ export function apiError(e: unknown) {
   return NextResponse.json({ error: friendlyError(e) }, { status })
 }
 
+/**
+ * The answer of a route that failed: signed out (401), not allowed (403) and a bad page cursor (400) say so themselves. For everything else
+ * the caller gets `message` and the reason only goes to the log.
+ */
+export function routeError(e: unknown, message = "Internal server error.") {
+  const own = e instanceof Error ? e.message : ""
+  if ((e as { name?: string } | null)?.name === "SessionEndedError") return NextResponse.json({ error: own }, { status: 401 })
+  // The database checks the platform administrator once more, and then the error is its own.
+  if (e instanceof PermissionError || own.includes("Platform administrator")) return NextResponse.json({ error: own }, { status: 403 })
+  if ((e as { name?: string } | null)?.name === "InvalidCursorError") return NextResponse.json({ error: own }, { status: 400 })
+  console.error(`[api] ${message}`, safeErrorFacts(e))
+  return NextResponse.json({ error: message }, { status: 500 })
+}
+
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string; fields?: FieldErrors }
 
 /**
