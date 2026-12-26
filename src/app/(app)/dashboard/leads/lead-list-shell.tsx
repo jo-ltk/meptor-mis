@@ -167,7 +167,7 @@ export function LeadListShell<R extends LeadRow, S>({
                 </Link>
               )}
               {tip && !filtered && <p className="ms-auto text-caption text-muted-foreground max-lg:hidden">{tip}</p>}
-              {filtered && (
+              {rows.length > 0 && (filtered || query.sort !== "newest") && (
                 <Link
                   href={links.clear}
                   scroll={false}
@@ -202,13 +202,13 @@ export function LeadListShell<R extends LeadRow, S>({
           ) : (
             <EmptyState
               bordered={false}
-              title={empty ? `Add your first ${one}` : `No ${many} found`}
+              title={empty ? `Add your first ${one}` : "No matches"}
               description={
                 empty
                   ? canEdit
                     ? emptyHint
                     : `${upper(many)} appear here as soon as a manager adds them.`
-                  : "Try another name or number, or clear the filters to see everyone."
+                  : "Try another name or number, or clear the filters."
               }
               action={
                 empty ? (
@@ -226,7 +226,7 @@ export function LeadListShell<R extends LeadRow, S>({
                   )
                 ) : (
                   <Link href={links.clear} scroll={false} className={buttonVariants({ variant: "outline" })}>
-                    Show all {many}
+                    Clear filters
                   </Link>
                 )
               }

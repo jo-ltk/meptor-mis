@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation"
 import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { HoverLink } from "@/components/hover-link"
+import { OtherTabs } from "@/components/records/action-menu"
+import { foldTabs } from "@/lib/fold-tabs"
 import { cn } from "@/lib/utils"
 
 /** Phones: every tab in view on a small grid, none hidden past the edge. */
@@ -19,6 +21,7 @@ export type LinkTabItem = { value: string; label: React.ReactNode; href: string 
  */
 export function LinkTabs({ value, items, label, className }: { value: string; items: LinkTabItem[]; label: string; className?: string }) {
   const router = useRouter()
+  const { shown, rest } = foldTabs(items, (x) => x.value === value)
   return (
     <Tabs
       value={value}
@@ -26,16 +29,16 @@ export function LinkTabs({ value, items, label, className }: { value: string; it
         const item = items.find((i) => i.value === next)
         if (item && item.value !== value) router.push(item.href, { scroll: false })
       }}
-      className={cn("min-w-0", className)}
+      className={cn("flex min-w-0 items-center gap-1", className)}
     >
       <TabsList
         aria-label={label}
         className={cn(
           "inline-flex max-w-full gap-1 overflow-x-auto overscroll-x-contain rounded-full border border-border bg-card p-1 shadow-card [scrollbar-width:none] max-sm:grid max-sm:w-full max-sm:rounded-2xl",
-          PHONE_COLUMNS[items.length] ?? "max-sm:grid-cols-3",
+          PHONE_COLUMNS[shown.length] ?? "max-sm:grid-cols-3",
         )}
       >
-        {items.map((item) => (
+        {shown.map((item) => (
           <TabsTab
             key={item.value}
             value={item.value}
@@ -46,6 +49,7 @@ export function LinkTabs({ value, items, label, className }: { value: string; it
           </TabsTab>
         ))}
       </TabsList>
+      <OtherTabs tabs={rest} />
     </Tabs>
   )
 }

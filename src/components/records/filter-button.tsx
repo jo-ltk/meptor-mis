@@ -30,7 +30,7 @@ export function FilterButton({ filters }: { filters: Filter[] }) {
         children: (
           <>
             <SlidersHorizontalIcon />
-            <span className="max-sm:sr-only">Filter</span>
+            <span className="max-sm:sr-only">Filters</span>
             {used > 0 && (
               <span className="grid size-5 place-items-center rounded-full bg-primary text-xs text-primary-foreground tabular-nums">
                 {used}

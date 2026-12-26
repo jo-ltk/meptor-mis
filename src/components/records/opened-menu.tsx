@@ -16,12 +16,12 @@ export default function OpenedMenu({ actions, trigger, startOpen }: Reached & { 
       <MenuContent align="end" sideOffset={6} className={cn(POPUP, "min-w-52 [&_[role=menuitem]]:min-h-10 sm:[&_[role=menuitem]]:min-h-8")}>
         {actions.map(([text, Icon, run, extra]) => (
           <MenuItem
-            key={text}
-            className={cn(MENU_ITEM, extra === "phone" && "sm:hidden")}
+            key={typeof run === "string" ? run : String(text)}
+            className={MENU_ITEM}
             // A file download is a plain link and not a page navigation.
             {...(typeof run !== "string" ? { onClick: run } : { render: extra === "file" ? <a href={run} /> : <Link href={run} /> })}
           >
-            <Icon />
+            {Icon && <Icon />}
             {text}
           </MenuItem>
         ))}

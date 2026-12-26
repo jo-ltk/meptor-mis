@@ -35,7 +35,7 @@ export function CandidateList(data: LeadListData<CandidateRow, CandidateSuggesti
       views={VIEWS}
       heads={["Candidate", "Phone", "Stage", "Assigned to", "Next step"]}
       grid={GRID}
-      emptyHint={`${dropCv ? "Drop a CV anywhere on this page, enter" : "Enter"} one by hand, or bring in your existing list from Excel.`}
+      emptyHint={dropCv ? "Drop a CV anywhere on this page, or enter one by hand." : "Enter one by hand, or bring in your list from Excel."}
       tip={dropCv ? "Tip: drop a CV anywhere here to add a candidate." : undefined}
       item={(row, canEdit) => (
         <LeadItem

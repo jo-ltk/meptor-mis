@@ -1,5 +1,7 @@
 import { HoverLink as Link } from "@/components/hover-link"
 import { HeroFiltersSheet } from "@/components/page-hero-client"
+import { OtherTabs } from "@/components/records/action-menu"
+import { foldTabs } from "@/lib/fold-tabs"
 import { cn } from "@/lib/utils"
 
 export type HeroTab = { label: string; href: string; active?: boolean }
@@ -48,6 +50,7 @@ export function PageHero({
   const hasBottom = !!(tabs?.length || filters)
   const inMore = phoneBar && !!filters
   const manyTabs = !!tabs && tabs.length > 4
+  const { shown, rest } = foldTabs(tabs ?? [], (t) => !!t.active)
   return (
     <section
       aria-labelledby="page-hero-title"
@@ -131,10 +134,10 @@ export function PageHero({
               className={cn(
                 "-mx-1 flex min-w-0 overflow-x-auto px-1 [scrollbar-width:none]",
                 phoneBar && "max-md:mx-0 max-md:flex-1 max-md:px-0",
-                manyTabs && "max-md:grid max-md:grid-cols-4",
+                manyTabs && "max-md:grid max-md:grid-cols-3",
               )}
             >
-              {tabs.map((t) => (
+              {shown.map((t) => (
                 <Link
                   key={t.href}
                   href={t.href}
@@ -154,6 +157,7 @@ export function PageHero({
                   {t.label}
                 </Link>
               ))}
+              <OtherTabs tabs={rest} className="text-hero-muted hover:bg-hero-chip hover:text-hero-foreground focus-visible:ring-hero-foreground max-md:h-11 max-md:w-full" />
             </nav>
           ) : (
             <span className="hidden md:block" />

@@ -1,5 +1,5 @@
 import { HoverLink as Link } from "@/components/hover-link"
-import { PlusIcon, UploadIcon } from "lucide-react"
+import { PlusIcon } from "lucide-react"
 import { BdCursorPager } from "@/components/business-development/shared"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
@@ -122,21 +122,13 @@ export async function LeadDesk({
   const slots = {
     // Statistics, import and export all need the report permissions: nothing is left in the menu without them.
     menu: can(user.role, "reports:view") && (
-      <>
-        {shared.links.import && (
-          <Link href={shared.links.import} className={buttonVariants({ variant: "outline", size: "lg", className: "max-sm:hidden" })}>
-            <UploadIcon />
-            Import
-          </Link>
-        )}
-        <LeadsMenu
-          links={{
-            import: shared.links.import,
-            statistics: `${page}/statistics${platform ? `?tab=${type}` : ""}`,
-            export: can(user.role, "reports:export") ? `/api/exports/leads?type=${type}${only && `&${only}`}&format=xlsx` : null,
-          }}
-        />
-      </>
+      <LeadsMenu
+        links={{
+          import: shared.links.import,
+          statistics: `${page}/statistics${platform ? `?tab=${type}` : ""}`,
+          export: can(user.role, "reports:export") ? `/api/exports/leads?type=${type}${only && `&${only}`}&format=xlsx` : null,
+        }}
+      />
     ),
     pager: (
       <BdCursorPager

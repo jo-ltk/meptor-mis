@@ -1,4 +1,6 @@
 import { HoverLink as Link } from "@/components/hover-link"
+import { OtherTabs } from "@/components/records/action-menu"
+import { foldTabs } from "@/lib/fold-tabs"
 import { formatInt } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -6,9 +8,10 @@ export type ViewTab = { value: string; label: string; count?: number; href: stri
 
 /** The saved views of a list, as plain links, with their counts where known. `attention` marks a count that needs action. */
 export function ViewTabs({ label, value, items }: { label: string; value: string; items: ViewTab[] }) {
+  const { shown, rest } = foldTabs(items, (x) => x.value === value)
   return (
     <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto px-1 py-1 [scrollbar-width:none]">
-      {items.map((x) => {
+      {shown.map((x) => {
         const on = x.value === value
         return (
           <Link
@@ -35,6 +38,7 @@ export function ViewTabs({ label, value, items }: { label: string; value: string
           </Link>
         )
       })}
+      <OtherTabs tabs={rest} className="sm:size-9" />
     </nav>
   )
 }

@@ -122,7 +122,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                     ? `Nothing is recorded for ${employerName} yet.`
                     : "This employer may be archived or no longer exist."
                   : canEdit
-                    ? "Write down a job an employer wants to fill. Then share CVs for it and follow each candidate until they join."
+                    ? "Write down a job an employer wants to fill, then share CVs for it."
                     : "Vacancies appear here as soon as a manager adds them."
             }
             noEmployer={

@@ -187,6 +187,7 @@ export function VacancyList({
     return `${PATH}?${q}`
   }
   const filtered = !!(search || employerId)
+  const CLEAR = `${PATH}?status=${view}`
   const empty = emptyText !== null && !rows.length && !added.length
 
   return (
@@ -237,8 +238,8 @@ export function VacancyList({
                 }))}
               />
             </div>
-            {filtered && (
-              <Link href={PATH} className={cn(LINK, "text-sm font-medium text-primary underline-offset-4 hover:underline sm:ms-auto")}>
+            {filtered && rows.length > 0 && (
+              <Link href={CLEAR} className={cn(LINK, "text-sm font-medium text-primary underline-offset-4 hover:underline sm:ms-auto")}>
                 Clear filters
               </Link>
             )}
@@ -272,13 +273,15 @@ export function VacancyList({
         ) : (
           <EmptyState
             bordered={false}
-            title={empty ? (employerId ? "No vacancies for this employer" : "Add your first vacancy") : "No vacancies here"}
+            title={empty ? (employerId ? "No vacancies for this employer" : "Add your first vacancy") : filtered ? "No matches" : "No vacancies here"}
             description={
               empty
                 ? emptyText
-                : view === "needs" && !search
-                  ? "Every open vacancy has a candidate in progress."
-                  : "Nothing matches this view. Try another word, or show every vacancy."
+                : filtered
+                  ? "Try another word, or clear the filters."
+                  : view === "needs"
+                    ? "Every open vacancy has a candidate in progress."
+                    : "Nothing is in this list now."
             }
             action={
               empty && !employerId ? (
@@ -286,8 +289,8 @@ export function VacancyList({
               ) : (
                 <>
                   {empty && canEdit && employers.length > 0 && <Button onClick={() => setEditing("add")}>Add vacancy</Button>}
-                  <Link href={`${PATH}?status=all`} className={buttonVariants({ variant: "outline" })}>
-                    Show all vacancies
+                  <Link href={filtered ? CLEAR : `${PATH}?status=all`} className={buttonVariants({ variant: "outline" })}>
+                    {filtered ? "Clear filters" : "Show all vacancies"}
                   </Link>
                 </>
               )

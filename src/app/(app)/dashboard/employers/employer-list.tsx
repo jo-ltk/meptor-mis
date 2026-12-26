@@ -67,7 +67,7 @@ export function EmployerList({
       views={EMPLOYER_VIEWS.filter((v) => v !== "hiring" || withVacancies).map((value) => ({ value, label: EMPLOYER_VIEW_LABEL[value] }))}
       heads={["Employer", "Contact", "Hiring for", "Stage", "Assigned to", "Next step"]}
       grid={GRID}
-      emptyHint="Enter one by hand, or bring in your existing list from Excel."
+      emptyHint="Enter one by hand, or bring in your list from Excel."
       stageNote={(row) =>
         row.openVacancies > 0 && (
           <p className="text-muted-foreground">
