@@ -58,7 +58,7 @@ async function Content({ searchParams }: Props) {
       section={PATH}
       action={canAdd ? <NewEnquiryButton /> : undefined}
     >
-      {canAdd && str(sp.intent) === "enquiry" && <OpenOnArrival what="enquiry" />}
+      {canAdd && str(sp.intent) === "enquiry" && <OpenOnArrival what={{ enquiry: true }} />}
       {str(sp.intent) === "quotation" && (
         <BdIntentHint>
           Find the enquiry and press <strong>Make quotation</strong>.

@@ -5,8 +5,9 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { createSubmissionAction, updateSubmissionAction } from "@/app/(app)/dashboard/recruitment-actions"
 import { confirmDialog } from "@/components/confirm-dialog"
+import { candidateLink, closeTip, showTip } from "@/lib/next-step-tip"
 import { useRecordsChanged } from "@/lib/query/records-changed"
-import { CANDIDATE_STEP_LABEL, JOIN_AFTER_SELECTED, joinedQuestion, progressAt, skipsSelected, type CandidateStep, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
+import { CANDIDATE_STEP_LABEL, candidateStep, JOIN_AFTER_SELECTED, joinedQuestion, progressAt, skipsSelected, type CandidateStep, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
 import { answerOf } from "@/lib/use-action"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
 
@@ -54,6 +55,7 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
     candidate: { id: string; name: string },
     call: () => Promise<Answer>,
     done: string,
+    before?: VacancyCandidate,
   ): Promise<string | null> {
     if (sending.current.has(id)) return null
     sending.current.add(id)
@@ -66,7 +68,26 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
     client.setQueryData(["candidate-recruitment", candidate.id], panel)
     patchLeadDetail(client, candidate.id, panel.lead)
     const saved = panel.submissions.find((x) => x.id === r.data.id)
-    if (saved) onSaved({ ...saved, candidateName: candidate.name }, panel)
+    if (saved) {
+      onSaved({ ...saved, candidateName: candidate.name }, panel)
+      closeTip(saved.id)
+      if (!before && !saved.interviewDate)
+        showTip({
+          flow: "shared",
+          done: "CV shared with employer",
+          next: "Add the interview date when it is fixed.",
+          action: { label: "Add interview date", href: candidateLink(candidate.id, saved.id) },
+          about: saved.id,
+        })
+      else if (before && before.interviewStage !== "interviewed" && saved.interviewStage === "interviewed" && candidateStep(saved) === "interview")
+        showTip({
+          flow: "interview",
+          done: "Interview done",
+          next: "Now move the candidate to the next stage.",
+          action: { label: "Move stage", href: candidateLink(candidate.id, "jobs") },
+          about: saved.id,
+        })
+    }
     recordsChanged()
     redraw()
     toast.success(done, { id: "share-saved" })
@@ -82,7 +103,7 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
     if (skipsSelected(c, values)) return `${JOIN_AFTER_SELECTED} Move ${c.candidateName} to Selected first, then to Joined.`
     if (question && !(await confirmDialog(question))) return false
     const input = { id: c.id, ...values, confirmed: !!question }
-    return send(c.id, { id: c.candidateLeadId, name: c.candidateName }, () => updateSubmissionAction(input), done)
+    return send(c.id, { id: c.candidateLeadId, name: c.candidateName }, () => updateSubmissionAction(input), done, c)
   }
   const orToast = async (problem: Promise<string | null | false>) => {
     const text = await problem

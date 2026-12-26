@@ -4,6 +4,7 @@ import { useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { followableCategories, type LeadType } from "@/lib/domain"
+import { closeTip } from "@/lib/next-step-tip"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import type { LeadQuery, LeadRow, LeadStage } from "@/lib/recruitment/lead-view"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
@@ -28,6 +29,8 @@ export type LeadListData<R extends LeadRow, S> = {
   today: string
   overdueIncludesOnHold: boolean
   focusId?: string
+  /** Where the record named in the address goes on: "follow-up", "jobs", or one shared CV (lib/next-step-tip.ts). */
+  focusOn?: string
   suggestions: S
   canEdit: boolean
   canArchive: boolean
@@ -35,7 +38,7 @@ export type LeadListData<R extends LeadRow, S> = {
   pager: React.ReactNode
 }
 
-type Opened = { id: string; name?: string; tab?: string; edit?: string; nonce: number }
+type Opened = { id: string; name?: string; tab?: string; edit?: string; goOn?: string; nonce: number }
 export type Quick<R> = { kind: "stage"; row: R; stageId?: number; step?: string } | { kind: "follow-up"; row: R }
 
 /** Everything a record list does: narrow while typing, open a record, and show a saved change before the page has caught up. */
@@ -48,7 +51,8 @@ export function useLeadList<R extends LeadRow, S>(
     rowOf: (detail: LeadDetail, known?: R) => R
   },
 ) {
-  const { rows: served, query, focusId, today } = data
+  const { rows: served, query, focusId, focusOn, today } = data
+  const focus = focusId && `${focusId}:${focusOn ?? ""}`
   const router = useRouter()
   const redraw = useRedrawAfterSave()
   const pathname = usePathname()
@@ -61,9 +65,16 @@ export function useLeadList<R extends LeadRow, S>(
   const [seenSearch, setSeenSearch] = useState(query.search)
 
   // `?lead=<id>`: links from search, vacancies, follow-ups, the assistant and a record just added.
-  if (focusId !== seenFocus) {
-    setSeenFocus(focusId)
-    if (focusId) setOpened({ id: focusId, name: served.find((r) => r.id === focusId)?.name, nonce: 0 })
+  if (focus !== seenFocus) {
+    setSeenFocus(focus)
+    if (focusId)
+      setOpened({
+        id: focusId,
+        name: served.find((r) => r.id === focusId)?.name,
+        tab: focusOn && focusOn !== "follow-up" ? "jobs" : undefined,
+        goOn: focusOn,
+        nonce: 0,
+      })
   }
   if (query.search !== seenSearch) {
     setSeenSearch(query.search)
@@ -85,7 +96,10 @@ export function useLeadList<R extends LeadRow, S>(
     45_000,
   )
   const current = (r: R) => (newer(r) ? latest[r.id] : r)
-  const keep = (row: R) => setLatest((x) => ({ ...x, [row.id]: row }))
+  const keep = (row: R) => {
+    setLatest((x) => ({ ...x, [row.id]: row }))
+    if (row.nextFollowUp) closeTip(row.id)
+  }
 
   // Typed but not answered yet: narrow what is on screen at once. The server's answer then replaces it.
   const pendingText = typed.trim().toLowerCase()
@@ -107,6 +121,7 @@ export function useLeadList<R extends LeadRow, S>(
     const url = new URL(window.location.href)
     if (!url.searchParams.has("lead")) return
     url.searchParams.delete("lead")
+    url.searchParams.delete("open")
     router.replace(`${pathname}${url.search}`, { scroll: false })
   }
 
@@ -161,6 +176,7 @@ export function useLeadList<R extends LeadRow, S>(
       onSaved: keep,
       onArchived: (id: string) => {
         setHidden((h) => new Set(h).add(id))
+        closeTip(id)
         close()
         redraw()
       },

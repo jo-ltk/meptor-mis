@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { PlusIcon, WalletIcon } from "lucide-react"
 import { MarkSentButton } from "@/app/(app)/dashboard/quotations/mark-sent-button"
@@ -93,14 +93,16 @@ export function BdMoreActions({ add }: { add: "company" | { paymentFrom?: { id: 
   )
 }
 
-/** Opens a popup for a link from elsewhere ("+ New" in the top bar), then takes it out of the address so a reload does not open it again. */
-export function OpenOnArrival({ what }: { what: "enquiry" | "company" }) {
+/** Opens a popup for a link from elsewhere ("+ New" in the top bar, a next-step tip), then takes it out of the address so a reload does not open it again. */
+export function OpenOnArrival({ what }: { what: Opened }) {
   const open = useOpenPopup()
   const router = useRouter()
   const path = usePathname()
+  const first = useRef<Opened | null>(what)
   useEffect(() => {
-    open(what === "enquiry" ? { enquiry: true } : { company: true })
+    if (first.current) open(first.current)
+    first.current = null
     router.replace(path, { scroll: false })
-  }, [what, open, router, path])
+  }, [open, router, path])
   return null
 }

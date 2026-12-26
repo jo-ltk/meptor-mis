@@ -19,11 +19,23 @@ const SHOWN = 6
 const place = (n: number) => `${n} position${n === 1 ? "" : "s"}`
 
 /** A candidate's jobs: where each shared CV is, the jobs that suit them, and any other job or employer by name. */
-export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: string; name: string; canEdit: boolean }) {
+export function CandidateJobs({
+  candidateId,
+  name,
+  canEdit,
+  detailsId,
+  onDetails,
+}: {
+  candidateId: string
+  name: string
+  canEdit: boolean
+  /** The shared CV whose details are open. */
+  detailsId: string | null
+  onDetails: (id: string | null) => void
+}) {
   const [today] = useState(() => todayFn())
   const [sharedDate, setSharedDate] = useState(today)
   const [text, setText] = useState("")
-  const [detailsId, setDetailsId] = useState<string | null>(null)
   const shares = useShares(() => setText(""))
   const query = useQuery({
     queryKey: ["candidate-recruitment", candidateId],
@@ -106,7 +118,7 @@ export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: str
               today={today}
               shares={shares}
               canEdit={canEdit}
-              onDetails={() => setDetailsId(x.id)}
+              onDetails={() => onDetails(x.id)}
             />
           ))}
         </ul>
@@ -178,7 +190,7 @@ export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: str
           share={details}
           title={details.vacancyTitle ?? details.employerName}
           shares={shares}
-          onClose={() => setDetailsId(null)}
+          onClose={() => onDetails(null)}
         />
       )}
     </div>

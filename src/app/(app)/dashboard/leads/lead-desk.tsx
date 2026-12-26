@@ -86,7 +86,7 @@ export async function LeadDesk({
   const loaded = { type, query, ...read } as unknown as { [T in LeadType]: Loaded<T> }[LeadType]
 
   const params = Object.fromEntries(Object.entries(sp).flatMap(([k, v]) => (first(v) ? [[k, first(v)!]] : [])))
-  const { lead: focusId, ...listParams } = params
+  const { lead: focusId, open: focusOn, ...listParams } = params
   const page = platform ? `/dashboard/${platform}-ads` : LEAD_WORDS[type].path
   const url = (keep: Record<string, string | undefined>) => {
     const qs = new URLSearchParams(Object.entries(keep).filter((x): x is [string, string] => !!x[1])).toString()
@@ -115,6 +115,7 @@ export async function LeadDesk({
     today,
     overdueIncludesOnHold: onHold,
     focusId,
+    focusOn,
     canEdit,
     canArchive: can(user.role, "records:archive"),
   }

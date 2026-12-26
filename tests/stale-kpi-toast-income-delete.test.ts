@@ -65,7 +65,7 @@ describe("stale quotation toast across pages", () => {
     expect(banner).toContain('url.searchParams.delete("saved")')
     expect(banner).toContain("window.history.replaceState")
     expect(banner).toContain("pathname !== shownOn")
-    expect(read("src/components/business-development/shared.tsx")).toContain("<SavedBanner message={SAVED[key]} />")
+    expect(read("src/components/business-development/shared.tsx")).toContain("<SavedBanner saved={key} />")
   })
 })
 

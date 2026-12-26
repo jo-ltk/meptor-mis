@@ -5,9 +5,11 @@ import { DownloadIcon } from "lucide-react"
 import { DealTrack } from "@/components/business-development/deal-track"
 import { BdPage } from "@/components/business-development/bd-page"
 import { BdArchivedNotice, BdArchiveSection, BdCard, BdFacts, BdLink, BdSaved, BdTable, money } from "@/components/business-development/shared"
+import { OpenOnArrival } from "@/components/business-development/steps"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { Button } from "@/components/ui/button"
 import { bdAccess } from "@/lib/business-development/access"
+import { quotationStep } from "@/lib/business-development/next-step"
 import { dealTrack, quotationDetail } from "@/lib/business-development/service"
 import { formatDate, formatDateTime } from "@/lib/dates"
 import { requireAreaPage } from "@/lib/session"
@@ -35,6 +37,7 @@ async function Content({ params, searchParams }: Props) {
     active = !d.archive.archivedAt,
     decide = active && access.can.manage && (q.status === "Draft" || q.status === "Sent")
   const track = await dealTrack(q.enquiryId)
+  const answer = decide && sp.open === "answer" ? quotationStep({ id: q.id, number: q.quoteNumber, status: q.status }, access.can) : null
   const extras = d.items.some((i) => i.discountMinor || i.taxRateBp)
   return (
     <BdPage
@@ -57,6 +60,7 @@ async function Content({ params, searchParams }: Props) {
       }
     >
       <BdSaved saved={sp.saved} />
+      {answer?.kind === "accept" && <OpenOnArrival what={{ step: answer }} />}
       <BdArchivedNotice archivedAt={d.archive.archivedAt} label="quotation" />
       <DealTrack track={track} here="quotation" can={access.can} step={active ? undefined : null}>
         {decide ? <QuotationNextStep id={q.id} number={q.quoteNumber} status={q.status} can={access.can} /> : undefined}

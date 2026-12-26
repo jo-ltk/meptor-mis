@@ -1,9 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
 import { XIcon } from "lucide-react"
+import { showTip, tipAfterSave } from "@/lib/next-step-tip"
 import { useRecordsChanged } from "@/lib/query/records-changed"
+import { SAVED } from "@/lib/saved-message"
 
 /**
  * Success feedback after a server-action redirect (?saved=…, e.g. "Quotation marked as sent.").
@@ -14,11 +16,19 @@ import { useRecordsChanged } from "@/lib/query/records-changed"
  * - if this banner instance survives a client-side route change (same tree position on the next
  *   page), it hides itself instead of showing the previous page's message there;
  * - it can be dismissed with the close button.
+ * A save that has a next step says so in the tip instead (next-step-tip.tsx).
  */
-export function SavedBanner({ message }: { message: string }) {
+export function SavedBanner({ saved }: { saved: string }) {
   const pathname = usePathname()
   const [shownOn] = useState(pathname)
   const [dismissed, setDismissed] = useState(false)
+  // Once: coming back to this page with the browser's Back draws it again.
+  const told = useRef(false)
+  useLayoutEffect(() => {
+    const tip = told.current ? null : tipAfterSave(pathname, saved)
+    told.current = true
+    if (tip && showTip(tip)) setDismissed(true)
+  }, [pathname, saved])
   const recordsChanged = useRecordsChanged(["notifications"])
 
   // A Business Development save has just landed here: the bell's follow-up, payment and quotation counts are asked for again.
@@ -34,7 +44,7 @@ export function SavedBanner({ message }: { message: string }) {
   if (dismissed || pathname !== shownOn) return null
   return (
     <div role="status" className="flex items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-      <span className="min-w-0 flex-1">{message}</span>
+      <span className="min-w-0 flex-1">{SAVED[saved]}</span>
       <button
         type="button"
         aria-label="Dismiss message"

@@ -1,3 +1,5 @@
+import { closeTip } from "@/lib/next-step-tip"
+
 /**
  * Quotation statuses changed in this tab. Every place that shows the quotation reads it, so the list, the detail
  * header, the history actions and the buttons change together, without waiting for the refreshed page.
@@ -18,6 +20,7 @@ const RANK: Record<string, number> = { Draft: 0, Sent: 1, Accepted: 2, Rejected:
 export function quotationStatusChanged(id: string, status: string) {
   if ((RANK[status] ?? -1) < (RANK[changed.get(id) ?? ""] ?? -1)) return
   changed.set(id, status)
+  if (status !== "Sent") closeTip(id)
   for (const l of listeners) l()
 }
 

@@ -43,7 +43,7 @@ async function Content({ searchParams }: Props) {
         ) : undefined
       }
     >
-      {manage && (intent === "company" || (enquiries && intent === "enquiry")) && <OpenOnArrival what={intent as "company" | "enquiry"} />}
+      {manage && (intent === "company" || (enquiries && intent === "enquiry")) && <OpenOnArrival what={intent === "company" ? { company: true } : { enquiry: true }} />}
       <BdSaved saved={sp.saved} />
       <BdList
         label="Companies"

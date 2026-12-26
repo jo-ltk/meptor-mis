@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@ui-sdk/react/button"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu"
@@ -71,6 +71,7 @@ export function LeadProfile<R extends LeadRow>({
   open,
   initialTab = "overview",
   startEditing,
+  startFollowUp = false,
   today,
   stages,
   canEdit,
@@ -100,6 +101,8 @@ export function LeadProfile<R extends LeadRow>({
   initialTab?: string
   /** The field to start in. */
   startEditing?: string
+  /** Ask for the follow-up as soon as the record is there. */
+  startFollowUp?: boolean
   today: string
   stages: LeadStage[]
   canEdit: boolean
@@ -152,6 +155,12 @@ export function LeadProfile<R extends LeadRow>({
   }
   const row = detail ? rowOf(detail) : null
   const finished = isFinished(row?.stageCategory)
+  const followUpAsked = useRef(!startFollowUp)
+  useEffect(() => {
+    if (followUpAsked.current || !row || !editable || finished) return
+    followUpAsked.current = true
+    onFollowUp(row)
+  }, [row, editable, finished, onFollowUp])
 
   async function mayLeave() {
     if (asking.current) return false
@@ -244,6 +253,12 @@ export function LeadProfile<R extends LeadRow>({
                   <MoreHorizontalIcon />
                 </MenuTrigger>
                 <MenuContent align="end" sideOffset={6} className={cn(POPUP, "min-w-48")}>
+                  {editable && (
+                    <MenuItem className={MENU_ITEM} onClick={() => setWantsEdit("name")}>
+                      <PencilIcon />
+                      Edit
+                    </MenuItem>
+                  )}
                   {extraMenu}
                   {canArchive && (
                     <MenuItem className={cn(MENU_ITEM, "text-destructive [&_svg]:text-destructive")} onClick={() => void archive()}>
@@ -253,12 +268,6 @@ export function LeadProfile<R extends LeadRow>({
                   )}
                 </MenuContent>
               </Menu>
-                  {editable && (
-                    <MenuItem className={MENU_ITEM} onClick={() => setWantsEdit("name")}>
-                      <PencilIcon />
-                      Edit
-                    </MenuItem>
-                  )}
             )}
           </div>
         ) : undefined

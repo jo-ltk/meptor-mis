@@ -142,7 +142,7 @@ const tableClass =
 export function BdSaved({ saved }: { saved?: string | string[] }) {
   const key = typeof saved === "string" ? saved : undefined
   if (!key || !SAVED[key]) return null
-  return <SavedBanner message={SAVED[key]} />
+  return <SavedBanner saved={key} />
 }
 
 /** Keyset pager: Previous/Next carry opaque cursors, so rows added or removed between requests never repeat or vanish. Keeps other filters. */

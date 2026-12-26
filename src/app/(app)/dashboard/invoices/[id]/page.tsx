@@ -19,6 +19,7 @@ import { Disclosure } from "@/components/sdk/disclosure"
 import { Button } from "@/components/ui/button"
 import { bdAccess } from "@/lib/business-development/access"
 import { InvoicePreview } from "@/lib/business-development/invoice-pdf"
+import { OpenOnArrival } from "@/components/business-development/steps"
 import { invoiceStep } from "@/lib/business-development/next-step"
 import { dealTrack, invoiceView } from "@/lib/business-development/service"
 import { formatDate, formatDateTime } from "@/lib/dates"
@@ -77,6 +78,7 @@ async function Content({ params, searchParams }: Props) {
       }
     >
       <BdSaved saved={sp.saved} />
+      {sp.open === "payment" && step && <OpenOnArrival what={{ step }} />}
       <BdArchivedNotice archivedAt={d.archive.archivedAt} label="invoice" />
       <DealTrack track={track} here="invoice" can={access.can} step={step} />
       <div className="grid items-start gap-4 lg:grid-cols-2">

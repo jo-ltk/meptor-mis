@@ -20,6 +20,7 @@ import { takeOver } from "@/lib/drop-to-fill/handoff"
 import { isLeadType, type DataType } from "@/lib/domain"
 import { formatInt } from "@/lib/format"
 import { isInstructionsSheet, PRIMARY_FIELD, suggestMapping } from "@/lib/imports/fields"
+import { showTip } from "@/lib/next-step-tip"
 import { SaveTimeoutError, withSaveTimeout } from "@/lib/save-timeout"
 import {
   analyzeUpload,
@@ -274,6 +275,15 @@ export function ImportWizard({
       }
       for (const s of list) if (!s.result) discard(s.batchId)
       setScreen({ name: "done" })
+      const type = list.find((s) => s.result?.inserted && isLeadType(s.type!))?.type
+      const added = list.reduce((sum, s) => sum + (s.type === type ? (s.result?.inserted ?? 0) : 0), 0)
+      if (type)
+        showTip({
+          flow: "import",
+          done: `${formatInt(added)} ${wordFor(type, added)} imported`,
+          next: "Check them and assign owners.",
+          action: { label: `See ${WORDS[type].place.toLowerCase()}`, href: WORDS[type].href },
+        })
     } catch (e) {
       setError(messageOf(e, "We could not add these. Please try again."))
     } finally {

@@ -6,6 +6,7 @@ import { FormHostContext, confirmDiscard, type FormHost } from "@/components/for
 import { RecordDialog } from "@/components/records/record-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { showTip, tipAfterSave } from "@/lib/next-step-tip"
 import { SAVED } from "@/lib/saved-message"
 import { answerOf } from "@/lib/use-action"
 import { useRedraw } from "./use-redraw"
@@ -57,7 +58,9 @@ export function Popup({
           return true
         }
         onClose()
-        toast.success(typeof stay === "string" ? stay : (SAVED[url?.searchParams.get("saved") ?? ""] ?? "Saved."))
+        const saved = url?.searchParams.get("saved") ?? ""
+        const tip = url && tipAfterSave(url.pathname, saved)
+        if (!tip || !showTip(tip)) toast.success(typeof stay === "string" ? stay : (SAVED[saved] ?? "Saved."), tip ? { duration: 4000 } : undefined)
         return true
       },
     }),

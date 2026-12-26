@@ -6,6 +6,7 @@ import { useRedraw } from "@/components/business-development/use-redraw"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { markQuotationSentAction, quotationStatusAction } from "../business-development/actions"
+import { showTip } from "@/lib/next-step-tip"
 import { quotationWasSent } from "@/lib/quotation-sent"
 
 /**
@@ -51,7 +52,14 @@ export function MarkSentButton({
     settled.current = true
     setPhase("sent")
     quotationWasSent(quotationId)
-    toast.success(`Quotation ${quoteNumber} marked as sent.`, { id: `quotation-sent-${quotationId}` })
+    const tip = showTip({
+      flow: "quotation",
+      done: "Quotation sent",
+      next: "Record the client's answer when it comes.",
+      action: { label: "Record answer", href: `/dashboard/quotations/${quotationId}?open=answer` },
+      about: quotationId,
+    })
+    if (!tip) toast.success(`Quotation ${quoteNumber} marked as sent.`, { id: `quotation-sent-${quotationId}`, duration: 4000 })
     redraw()
   }
   const fail = (message: string) => {

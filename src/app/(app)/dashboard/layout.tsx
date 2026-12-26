@@ -12,6 +12,7 @@ import { BrandingRuntime } from "@/components/branding/branding-runtime"
 import { DefaultSidebarBrand, SidebarBrand } from "@/components/branding/sidebar-brand"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
 import { FunFx } from "@/components/fun/fx"
+import { NextStepTip } from "@/components/next-step-tip"
 import { LoadingWatch } from "@/components/loading-timeout"
 import { NavigationProgressProvider } from "@/components/navigation-progress"
 import { QueryProvider } from "@/lib/query/provider"
@@ -141,6 +142,12 @@ async function Assistant() {
   if (!user || !can(user.role, "reports:view")) return null
   return <AssistantWidget userName={user.name} profile={clientProfile()} />
 }
+/** A new organisation or person starts without the tip of the one before. */
+async function NextSteps() {
+  const user = await getCurrentUser()
+  return user && <NextStepTip key={`${user.id}:${user.activeOrganisationId ?? ""}`} email={user.email} />
+}
+
 
 function NavFallback() {
   return (
@@ -254,6 +261,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </Suspense>
             <Suspense fallback={null}>
               <DemoWorkspaceBanner />
+            </Suspense>
+            <Suspense fallback={null}>
+              <NextSteps />
             </Suspense>
             {children}
             {/* Room below the content so the phone tabs and the floating assistant button never cover the last controls. */}

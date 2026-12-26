@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
 import { teamOptions } from "@/components/records/assignee-field"
 import { CandidateJobs } from "@/components/recruitment/candidate-jobs"
@@ -21,6 +22,7 @@ export function CandidateProfile({
   about: (row: { jobRole: string | null }) => string
   suggestions: CandidateSuggestions
 }) {
+  const [shareId, setShareId] = useState(opened.goOn ?? null)
   return (
     <LeadProfile
       {...list.profile}
@@ -28,13 +30,14 @@ export function CandidateProfile({
       open={!list.quick}
       initialTab={opened.tab}
       startEditing={opened.edit}
+      startFollowUp={opened.goOn === "follow-up"}
       subtitle={about}
       facts={() => []}
       tabs={[
         {
           value: "jobs",
           label: "Jobs",
-          panel: ({ lead, editable }) => <CandidateJobs candidateId={lead.id} name={lead.name} canEdit={editable} />,
+          panel: ({ lead, editable }) => <CandidateJobs candidateId={lead.id} name={lead.name} canEdit={editable} detailsId={shareId} onDetails={setShareId} />,
         },
       ]}
       fields={(p) => (
