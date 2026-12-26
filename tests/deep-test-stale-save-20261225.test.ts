@@ -41,7 +41,7 @@ describe("R1 a save is never followed by a refresh that throws its answer away",
 
   it("payments, follow-ups and every form use the shared redraw", () => {
     for (const f of [
-      "src/components/business-development/popup.tsx",
+      "src/components/business-development/use-redraw.ts",
       "src/components/form/form-kit.tsx",
       "src/app/(app)/dashboard/follow-ups/complete-follow-up.tsx",
       "src/app/(app)/dashboard/income/income-client.tsx",

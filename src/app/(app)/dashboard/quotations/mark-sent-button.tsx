@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react"
 import { toast } from "sonner"
-import { useRedraw } from "@/components/business-development/popup"
+import { useRedraw } from "@/components/business-development/use-redraw"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { markQuotationSentAction, quotationStatusAction } from "../business-development/actions"

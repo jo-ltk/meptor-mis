@@ -1,25 +1,14 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { FormHostContext, confirmDiscard, type FormHost } from "@/components/form/form-kit"
 import { RecordDialog } from "@/components/records/record-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useRecordsChanged } from "@/lib/query/records-changed"
 import { SAVED } from "@/lib/saved-message"
 import { answerOf } from "@/lib/use-action"
-import { useRedrawAfterSave } from "@/lib/page-drawn"
-
-/** After a save: the bell, and this page if the save's own answer does not draw it (page-drawn.ts). */
-export function useRedraw() {
-  const redraw = useRedrawAfterSave()
-  const recordsChanged = useRecordsChanged(["notifications"])
-  return useCallback(() => {
-    recordsChanged()
-    redraw()
-  }, [redraw, recordsChanged])
-}
+import { useRedraw } from "./use-redraw"
 
 /** A form in the app's centred popup. It asks before unsaved typing is lost and closes itself once the form has saved. */
 export function Popup({

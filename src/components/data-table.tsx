@@ -20,15 +20,8 @@ import {
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, Columns3Icon, SearchXIcon } from "lucide-react"
 import { EmptyState } from "@/components/empty-state"
 import { FacetFilter, FilterToolbar, ToolbarSearch, type FacetOption } from "@/components/filter-toolbar"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { onReach } from "@/components/ui/on-reach"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { formatInt, pageLabel, showingLabel } from "@/lib/format"
@@ -64,10 +57,9 @@ export type TableFacet = {
 
 const inSelection: FilterFn<unknown> = (row, id, value: string[]) => !value?.length || value.includes(String(row.getValue(id) ?? ""))
 
-function metaLabel<T>(c: Column<T, unknown>) {
-  const m = c.columnDef.meta
-  return typeof m === "object" && m && "label" in m ? String(m.label) : c.id
-}
+/** `shown` is only there to redraw the menu's ticks. */
+export type Columns = { columns: Column<unknown, unknown>[]; shown: boolean[] }
+const ColumnsMenu = onReach<Columns>(() => import("./columns-menu").then((m) => m.default))
 
 /** `meta: { pinned: true }`: the column stays at the right edge while the rest of a wide table scrolls under it (row buttons). */
 const PINNED = "sticky right-0 z-10 bg-card shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.15)]"
@@ -225,22 +217,19 @@ export function DataTable<T>({
           onReset={resetFilters}
           view={
             hideable.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-                  <Columns3Icon />
-                  View
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-48">
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>Show columns</DropdownMenuLabel>
-                    {hideable.map((c) => (
-                      <DropdownMenuCheckboxItem key={c.id} value={c.id} closeOnSelect={false} checked={c.getIsVisible()} onCheckedChange={(v) => c.toggleVisibility(!!v)}>
-                        {metaLabel(c)}
-                      </DropdownMenuCheckboxItem>
-                    ))}
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <ColumnsMenu
+                columns={hideable as Column<unknown, unknown>[]}
+                shown={hideable.map((c) => c.getIsVisible())}
+                trigger={{
+                  className: buttonVariants({ variant: "outline", size: "sm" }),
+                  children: (
+                    <>
+                      <Columns3Icon />
+                      View
+                    </>
+                  ),
+                }}
+              />
             )
           }
           action={action}

@@ -3,12 +3,10 @@
 import { useState } from "react"
 import { ChevronDownIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { onReach } from "@/components/ui/on-reach"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { formatInt } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 /**
@@ -126,21 +124,11 @@ export function ToolbarSearch({
 
 export type FacetOption = { value: string; label: string; count?: number }
 
+export type Facet = { title: string; options: FacetOption[]; selected: string[]; onChange: (values: string[]) => void }
+const Facet = onReach<Facet>(() => import("./facet-popup").then((m) => m.default))
+
 /** Faceted filter: Popover + Command with checkboxes. Trigger reads "Source: All" / "Source: Google" / "Stage: 2 selected". */
-export function FacetFilter({
-  title,
-  options,
-  selected,
-  onChange,
-  className,
-}: {
-  title: string
-  options: FacetOption[]
-  selected: string[]
-  onChange: (values: string[]) => void
-  className?: string
-}) {
-  const set = new Set(selected)
+export function FacetFilter({ title, options, selected, onChange, className }: Facet & { className?: string }) {
   const summary =
     selected.length === 0
       ? "All"
@@ -148,61 +136,19 @@ export function FacetFilter({
         ? (options.find((o) => o.value === selected[0])?.label ?? selected[0])
         : `${selected.length} selected`
   return (
-    <Popover>
-      <PopoverTrigger render={<Button variant="outline" className={cn("max-w-full font-normal", className)} />}>
-        <span className="truncate">
-          <span className="font-medium">{title}:</span> {summary}
-        </span>
-        <ChevronDownIcon className="text-muted-foreground" />
-      </PopoverTrigger>
-      <PopoverContent className="w-64 p-0" align="start">
-        <Command>
-          {options.length > 7 && <CommandInput placeholder={`Search ${title.toLowerCase()}…`} />}
-          <CommandList>
-            <CommandEmpty>No matches.</CommandEmpty>
-            <CommandGroup>
-              {options.map((o) => {
-                const checked = set.has(o.value)
-                return (
-                  <CommandItem
-                    key={o.value}
-                    value={`${o.label} ${o.value}`}
-                    aria-checked={checked}
-                    onSelect={() => {
-                      const next = new Set(set)
-                      if (checked) next.delete(o.value)
-                      else next.add(o.value)
-                      onChange([...next])
-                    }}
-                  >
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input",
-                        checked && "border-primary bg-primary text-primary-foreground",
-                      )}
-                    >
-                      {checked && <span className="size-1.5 rounded-[1px] bg-current" />}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                    {o.count !== undefined && <span className="text-caption text-muted-foreground tabular-nums">{formatInt(o.count)}</span>}
-                  </CommandItem>
-                )
-              })}
-            </CommandGroup>
-            {selected.length > 0 && (
-              <>
-                <CommandSeparator />
-                <CommandGroup>
-                  <CommandItem onSelect={() => onChange([])} className="justify-center">
-                    Clear {title.toLowerCase()}
-                  </CommandItem>
-                </CommandGroup>
-              </>
-            )}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+    <Facet
+      {...{ title, options, selected, onChange }}
+      trigger={{
+        className: cn(buttonVariants({ variant: "outline" }), "max-w-full font-normal", className),
+        children: (
+          <>
+            <span className="truncate">
+              <span className="font-medium">{title}:</span> {summary}
+            </span>
+            <ChevronDownIcon className="text-muted-foreground" />
+          </>
+        ),
+      }}
+    />
   )
 }

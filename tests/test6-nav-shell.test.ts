@@ -112,7 +112,7 @@ describe("TEST6 #1 mobile navigation and page search", () => {
     expect(page).toContain(
       "pagesForRole(role, { profile: clientProfile(), enabled, unavailable: unavailableNavHrefs(), canViewOrganisation })",
     )
-    expect(read("src/components/dashboard/sdk.tsx")).toContain("ICONS[item.icon] ?? NAV_ICONS[item.icon]")
+    expect(read("src/components/dashboard/quick-actions-menu.tsx")).toContain("ICONS[item.icon] ?? NAV_ICONS[item.icon]")
   })
 
   it("+ New offers a vacancy, landing on the add form", () => {
