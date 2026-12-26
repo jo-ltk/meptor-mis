@@ -664,6 +664,32 @@ describe("BD Complete Workflows A-E", () => {
     )
   })
 
+  it("a company's balance is the sum of all of its invoices, in each currency", async () => {
+    actAs("manager")
+    const all = (await invoicePage({ all: true })).rows
+    const companyIds = [...new Set(all.map((x) => x.invoice.companyId))]
+    expect(companyIds.length).toBeGreaterThan(1)
+    for (const companyId of companyIds) {
+      const mine = all.filter((x) => x.invoice.companyId === companyId)
+      const sum = (currency: string) =>
+        mine.reduce(
+          (n, x) =>
+            x.invoice.currency === currency
+              ? {
+                  currency,
+                  amountMinor: n.amountMinor + x.invoice.amountMinor,
+                  allocatedMinor: n.allocatedMinor + x.allocatedMinor,
+                  outstandingMinor: n.outstandingMinor + x.outstandingMinor,
+                }
+              : n,
+          { currency, amountMinor: 0, allocatedMinor: 0, outstandingMinor: 0 },
+        )
+      const currencies = [...new Set(mine.map((x) => x.invoice.currency))].sort()
+      expect((await invoicePage({ companyId })).balances).toEqual(currencies.map(sum))
+    }
+    expect((await invoicePage()).balances).toEqual([])
+  })
+
   it("reuses one verified transaction for nested export service contexts", async () => {
     actAs("manager")
     const transaction = vi.spyOn(db, "transaction")

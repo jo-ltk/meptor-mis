@@ -362,7 +362,7 @@ async function _invoicePage(
     opts.status === "Overdue" ? lt(s.bdInvoices.dueDate, todayDate) : undefined,
     opts.status && opts.status !== "Unpaid" && opts.status !== "Overdue" ? sql`${statusSql} = ${opts.status}` : undefined,
   )
-  const [[{ total }], rows] = await together(
+  const [[{ total }], rows, balances] = await together(
     db,
     db
       .select({ total: count() })
@@ -381,6 +381,21 @@ async function _invoicePage(
         queryDescending(true, dir) ? desc(s.bdInvoices.id) : asc(s.bdInvoices.id),
       )
       .limit(opts.all ? EXPORT_LIMIT : size + 1),
+    // One company's money in each currency, over all of its invoices and not only this page of them.
+    db
+      .select({
+        currency: s.bdInvoices.currency,
+        amountMinor: sql<number>`sum(${s.bdInvoices.amountMinor})`,
+        allocatedMinor: sql<number>`sum(${net})`,
+        outstandingMinor: sql<number>`sum(greatest(${s.bdInvoices.amountMinor} - ${net}, 0))`,
+      })
+      .from(s.bdInvoices)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+      .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+      .where(and(where, notArchived(s.bdCompanies.archivedAt)))
+      .groupBy(s.bdInvoices.currency)
+      .orderBy(s.bdInvoices.currency)
+      .limit(opts.companyId ? 50 : 0),
   )
   const pg = finishKeysetPage(
     rows,
@@ -397,6 +412,7 @@ async function _invoicePage(
       allocatedMinor: Number(r.allocatedMinor),
       outstandingMinor: Math.max(r.invoice.amountMinor - Number(r.allocatedMinor), 0),
     })),
+    balances,
     total: Number(total),
     page: 1,
     pageSize: size,

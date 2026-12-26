@@ -30,14 +30,11 @@ async function Content({ params, searchParams }: Props) {
   const { company } = detail,
     active = !detail.archive.archivedAt,
     path = `/dashboard/companies/${id}/balance`
-  // Totals need every invoice of this one company (summed, not rendered); the list below is keyset-paged.
-  const [access, all, own, unapplied] = await Promise.all([
+  const [access, own, unapplied] = await Promise.all([
     bdAccess(user),
-    invoicePage({ companyId: id, all: true }),
     invoicePage({ companyId: id, cursor: str(sp.cursor) || undefined }),
     unallocatedPayments({ companyId: id, cursor: str(sp.ucursor) || undefined }),
   ])
-  const currencies = [...new Set(all.rows.map((x) => x.invoice.currency))].sort()
   return (
     <BdPage
       title={`${company.name} balance`}
@@ -47,21 +44,17 @@ async function Content({ params, searchParams }: Props) {
       payFrom={active ? { id, name: company.name } : null}
     >
       <BdLink href={`/dashboard/companies/${id}`}>← {company.name}</BdLink>
-      {currencies.map((currency) => {
-        const rows = all.rows.filter((x) => x.invoice.currency === currency)
-        const sum = (of: (x: (typeof rows)[number]) => number) => formatMinorAmount(rows.reduce((n, x) => n + of(x), 0), currency)
-        return (
-          <BdCard key={currency} title={currencies.length > 1 ? `Balance in ${currency}` : "Balance"}>
-            <BdFacts
-              items={[
-                ["Still to pay", <span key="o" className="text-xl font-semibold">{sum((x) => x.outstandingMinor)}</span>],
-                ["Invoiced", sum((x) => x.invoice.amountMinor)],
-                ["Paid", sum((x) => x.allocatedMinor)],
-              ]}
-            />
-          </BdCard>
-        )
-      })}
+      {own.balances.map((b) => (
+        <BdCard key={b.currency} title={own.balances.length > 1 ? `Balance in ${b.currency}` : "Balance"}>
+          <BdFacts
+            items={[
+              ["Still to pay", <span key="o" className="text-xl font-semibold">{formatMinorAmount(b.outstandingMinor, b.currency)}</span>],
+              ["Invoiced", formatMinorAmount(b.amountMinor, b.currency)],
+              ["Paid", formatMinorAmount(b.allocatedMinor, b.currency)],
+            ]}
+          />
+        </BdCard>
+      ))}
       <BdList
         label="Invoices"
         rows={own.rows.map(({ invoice: i, status, allocatedMinor, outstandingMinor }) => {
