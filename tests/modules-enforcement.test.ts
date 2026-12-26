@@ -68,11 +68,15 @@ vi.mock("@/lib/organisation-context", async () => {
 import { getDb, setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
+import * as bdActions from "@/app/(app)/dashboard/business-development/actions"
+import * as bdFlowActions from "@/app/(app)/dashboard/business-development/flow-actions"
+import { completeBdFollowUpAction } from "@/app/(app)/dashboard/follow-ups/actions"
 import { saveModulesAction } from "@/app/(app)/dashboard/admin/settings/modules/actions"
 import { getLeadDetail } from "@/app/(app)/dashboard/leads-actions"
 import { POST as createCompanyRoute } from "@/app/api/business-development/companies/route"
 import { GET as invoicePdfRoute } from "@/app/api/business-development/invoices/[id]/pdf/route"
 import { createCompany, listCompanies } from "@/lib/business-development/service"
+import { inTurn } from "@/lib/in-turn"
 import { enabledModulesFor, isModuleEnabledFor } from "@/lib/modules/access"
 import { DEFAULT_MODULES } from "@/lib/modules/config"
 import { readModules, resetModules } from "@/lib/modules/service"
@@ -318,6 +322,71 @@ describe("server-side enforcement", () => {
     const blocked = await getLeadDetail(hr.id)
     expect(blocked).toMatchObject({ ok: false, error: expect.stringMatching(/HR Services is turned off/) })
     expect((await getLeadDetail(cand.id)).ok).toBe(true)
+  })
+})
+
+describe("every Business Development action", () => {
+  const ID = "00000000-0000-4000-8000-0000000000aa"
+  const DAY = "2026-12-20"
+  const form = () => {
+    const f = new FormData()
+    for (const key of ["companyId", "enquiryId", "quotationId", "workOrderId", "invoiceId", "paymentId", "id", "idempotencyKey", "submissionKey"]) f.set(key, ID)
+    for (const key of ["actualDate", "enquiryDate", "quoteDate", "invoiceDate", "paymentDate"]) f.set(key, DAY)
+    for (const key of ["name", "company", "description", "reason", "note", "notes", "text", "invoiceNumber"]) f.set(key, "Blocked Co")
+    for (const [key, v] of Object.entries({ kind: "enquiry", type: "service", status: "Accepted", outcome: "Connected", amount: "100", currency: "INR", method: "Cash", priority: "normal" }))
+      f.set(key, v)
+    f.append("allocationInvoiceId", ID)
+    f.append("allocationAmount", "100")
+    return f
+  }
+  /** Actions that take something else than one form. A new action is called with a form, and fails here until it is refused too. */
+  const ARGS: Record<string, () => unknown[]> = {
+    markQuotationSentAction: () => [ID],
+    quotationStatusAction: () => [ID],
+    updateWorkAction: () => {
+      const f = form()
+      f.set("status", "In Progress")
+      return [f]
+    },
+    archiveStatusAction: () => [{ kind: "enquiry", id: ID }],
+    restoreBdAction: () => [{ kind: "enquiry", id: ID }],
+    deleteArchivedBdAction: () => [{ kind: "enquiry", id: ID }],
+    enquiryDefaultsAction: () => [],
+    quotationDefaultsAction: () => [ID],
+    invoiceDefaultsAction: () => [ID],
+    paymentDefaultsAction: () => [],
+    companyChoicesAction: () => ["Co"],
+  }
+  const actions = Object.entries({ ...bdActions, ...bdFlowActions, completeBdFollowUpAction }) as [string, (...a: unknown[]) => Promise<unknown>][]
+  const answers = async () =>
+    Object.fromEntries(
+      await inTurn(
+        ...actions.map(([name, run]) => async () => {
+          const r = await run(...(ARGS[name]?.() ?? [form()])).catch((e: Error) => ({ error: e.message }))
+          return [name, /Business Development is turned off/.test(JSON.stringify(r) ?? "") ? "refused" : "let through"] as const
+        }),
+      ),
+    )
+  const all = (answer: string) => Object.fromEntries(actions.map(([name]) => [name, answer]))
+
+  it("is refused when the company switched the module off", async () => {
+    await save({ "business-development": false })
+    expect(await answers()).toEqual(all("refused"))
+  })
+
+  it("is refused in a recruitment-only company, whatever page it is sent from", async () => {
+    vi.stubEnv("MEPTOR_CLIENT_PROFILE", "recruitment")
+    try {
+      expect(await answers()).toEqual(all("refused"))
+      await expect(requirePermission("bd:manage")).rejects.toBeInstanceOf(ModuleDisabledError)
+      await expect(requireModule("recruitment")).resolves.toBeUndefined()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it("is let through while the module is on", async () => {
+    expect(await answers()).toEqual(all("let through"))
   })
 })
 

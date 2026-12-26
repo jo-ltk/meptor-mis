@@ -7,6 +7,7 @@
 import "server-only"
 import { cache } from "react"
 import { getCurrentOrgId } from "@/db/rls"
+import { clientProfile } from "@/lib/client-profile"
 import { licenceAccessFor, licensedModules } from "@/lib/licence/enforcement"
 import { resolveActiveOrganisationMemo } from "@/lib/organisation-context"
 import { orgRenderContext } from "@/lib/org-render-context"
@@ -39,7 +40,9 @@ export async function enabledModulesFor(user: UserRef): Promise<ModuleId[]> {
   // Third, separate check: the licence. A module the licence does not include is unavailable even if the organisation switched it on.
   // With enforcement off (the default) every module is licensed, so nothing changes.
   const licensed = new Set(licensedModules(licence))
-  return switchedOn.filter((m) => licensed.has(m))
+  // A recruitment-only company has no Business Development. The proxy hides its pages, but an action can be sent from any page.
+  const offered = (m: ModuleId) => m !== "business-development" || clientProfile() !== "recruitment"
+  return switchedOn.filter((m) => licensed.has(m) && offered(m))
 }
 
 /** Parts of the organisation's modules that were switched off on their own. Page, menu and shortcut checks only; see registry.ts. */
