@@ -39,7 +39,7 @@
  * TWO_FACTOR_LOGIN_CHALLENGE=on and redeploy; to also restore the mandatory gate, set
  * ORG_ADMIN_2FA_ENFORCEMENT=on (alias: REQUIRE_ADMIN_2FA=on).
  */
-import type { OrgRole } from "@/lib/organisation-invitations"
+import type { OrgRole } from "@/lib/organisation-roles"
 
 /** The enrolment page: the existing Account -> Security screen, which already runs the full TOTP setup. */
 export const TWO_FACTOR_ENROLMENT_PATH = "/dashboard/account/security"

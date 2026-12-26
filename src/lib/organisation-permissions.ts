@@ -7,13 +7,13 @@
 import "server-only"
 import { redirect } from "next/navigation"
 import { resolveActiveOrganisation, resolveActiveOrganisationMemo, type ValidatedMembership } from "@/lib/organisation-context"
-import { isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
+import { isOrgRole, type OrgRole } from "@/lib/organisation-roles"
 import { PERMISSIONS } from "@/lib/permissions"
 import { getCurrentUser, getRequestUser, PermissionError, SessionEndedError, type CurrentUser } from "@/lib/session"
 import { TWO_FACTOR_ENROLMENT_PATH, TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
 
-export { ORG_ROLES, ORG_ROLE_LABEL, isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
+export { ORG_ROLES, ORG_ROLE_LABEL, isOrgRole, type OrgRole } from "@/lib/organisation-roles"
 
 export const ORG_PERMISSIONS = [
   ...PERMISSIONS,

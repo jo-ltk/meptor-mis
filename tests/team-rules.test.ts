@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { appRoleForOrgRole } from "@/lib/organisation-invitations"
+import { appRoleForOrgRole } from "@/lib/organisation-roles"
 import { assignableOrgRoles, checkDeactivation, checkRemoval, checkRoleChange, isLikelyTestAccount, type MemberFacts } from "@/lib/team/rules"
 import { roleMatrix } from "@/lib/team/permission-catalog"
 import { can, ROLES } from "@/lib/permissions"

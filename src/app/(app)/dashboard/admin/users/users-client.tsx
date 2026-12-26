@@ -31,7 +31,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { ROLE_DESCRIPTION, ROLE_LABEL, ROLES } from "@/lib/permissions"
-import { isOrgRole, ORG_ROLE_LABEL, ORG_ROLES, type OrgRole } from "@/lib/organisation-invitations"
+import { isOrgRole, ORG_ROLE_LABEL, ORG_ROLES, type OrgRole } from "@/lib/organisation-roles"
 import { assignableOrgRoles, isLikelyTestAccount, isPrivilegedOrgRole, memberActionBlocks, TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/team/rules"
 import { createUser, resetPassword, setMemberActive, updateMemberDetails } from "./actions"
 import { teamCountChange } from "@/lib/team/counts"

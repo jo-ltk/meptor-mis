@@ -3,7 +3,7 @@
  * deactivations are refused so an organisation can never lose its last owner/administrator. The database function
  * `app_manage_organisation_member` enforces these rules; the UI uses the helpers to hide invalid choices.
  */
-import { ORG_ROLES, type OrgRole } from "@/lib/organisation-invitations"
+import { ORG_ROLES, type OrgRole } from "@/lib/organisation-roles"
 
 /** Owner and administrator can manage the team; at least one of them must always remain. */
 export const PRIVILEGED_ORG_ROLES: readonly OrgRole[] = ["owner", "admin"]

@@ -8,7 +8,8 @@ import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import type { Tx } from "@/db"
 import { executeRows, featureSchemaStatus, type FeatureSchemaStatus } from "@/db/schema-requirements"
 import { organisationInvitations, organisationMembers, user } from "@/db/schema"
-import { INVITATION_TTL_MS, invitationDisplayStatus, type OrgRole } from "@/lib/organisation-invitations"
+import { INVITATION_TTL_MS, invitationDisplayStatus } from "@/lib/organisation-invitations"
+import type { OrgRole } from "@/lib/organisation-roles"
 import type { RuleViolation, TeamStatus } from "./rules"
 
 export type MemberRow = { memberId: string; userId: string; name: string; email: string; role: string; active: boolean; joinedAt: string }

@@ -6,8 +6,8 @@ import { audit } from "@/lib/audit"
 import { getAuth } from "@/lib/auth"
 import { assertSeatAvailable } from "@/lib/licence/enforcement"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
-import type { OrgRole } from "@/lib/organisation-invitations"
-import { appRoleForOrgRole } from "@/lib/organisation-invitations"
+import type { OrgRole } from "@/lib/organisation-roles"
+import { appRoleForOrgRole } from "@/lib/organisation-roles"
 import { PermissionError, type CurrentUser } from "@/lib/session"
 
 export type NewMember = { name: string; email: string; role: OrgRole; password: string }

@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input"
 import { formatDate } from "@/lib/dates"
 import { ORGANISATION_BILLING_TAB_IDS, ORGANISATION_BILLING_TABS } from "@/lib/feature-availability"
 import { formatInt } from "@/lib/format"
-import { ORG_ROLE_LABEL, type OrgRole } from "@/lib/organisation-invitations"
+import { ORG_ROLE_LABEL, type OrgRole } from "@/lib/organisation-roles"
 import {
   liveInvitations,
   liveMembers,

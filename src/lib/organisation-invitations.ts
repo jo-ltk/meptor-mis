@@ -1,36 +1,7 @@
 import { and, eq, lte } from "drizzle-orm"
 import type { Db } from "@/db"
-import type { Role } from "@/lib/permissions"
 import { organisationInvitations, organisationMembers, user as userTable } from "@/db/schema"
-
-/**
- * Organisation invitation rules shared by the invitation API and the admin "Add user" action.
- * The role list and role parsing are pure (no server-only imports) so they can be unit tested.
- */
-export const ORG_ROLES = ["owner", "admin", "manager", "employee", "recruiter", "viewer"] as const
-export type OrgRole = (typeof ORG_ROLES)[number]
-
-export const ORG_ROLE_LABEL: Record<OrgRole, string> = {
-  owner: "Owner",
-  admin: "Administrator",
-  manager: "MIS Manager",
-  employee: "Employee",
-  recruiter: "Recruiter",
-  viewer: "Viewer",
-}
-
-/**
- * The application role (permissions.ts) that an organisation role grants. There is no second permission table: an owner holds every
- * administrator permission, the other roles map one to one. Session lookup uses this so a person's permissions follow their ROLE IN
- * THE ACTIVE ORGANISATION, not a single platform-wide role.
- */
-export function appRoleForOrgRole(role: OrgRole): Role {
-  return role === "owner" ? "admin" : role
-}
-
-export function isOrgRole(value: unknown): value is OrgRole {
-  return typeof value === "string" && (ORG_ROLES as readonly string[]).includes(value)
-}
+import { isOrgRole, type OrgRole } from "@/lib/organisation-roles"
 
 /** A missing role defaults to viewer; a role that is present but not a defined organisation role is rejected. */
 export function parseInvitationRole(value: unknown): { ok: true; role: OrgRole } | { ok: false } {
