@@ -386,6 +386,7 @@ export async function ensureOrganisationSeeded(userId: string, organisationId: s
     )
   }
   await ensureOrganisationSettings(userId, organisationId, !seeded)
+  if (seedChecked.size > 1_000) seedChecked.clear()
   seedChecked.set(cacheKey, Date.now())
 }
 
