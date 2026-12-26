@@ -68,8 +68,8 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const user = await requireAreaPage("bd-follow-ups", leadsOnly ? "leads:view" : "bd:view")
   const sp = await searchParams
   // reportContext sends away everyone without the permission it is given, so it only runs for roles that may see leads.
-  // Follow-ups use leads only: skip income, payments and targets.
-  const ctx = can(user.role, "leads:view") ? await reportContext(searchParams, { money: false, permission: "leads:view" }) : null
+  // Shows no money, but who may see reports shares the Dashboard's copy of the data: after a save it is then read once, not once for each.
+  const ctx = can(user.role, "leads:view") ? await reportContext(searchParams, { money: can(user.role, "reports:view"), permission: "leads:view" }) : null
   const m = ctx?.engine
   const today = ctx?.today ?? (await organisationToday(user))
   const canComplete = can(user.role, "leads:edit")
