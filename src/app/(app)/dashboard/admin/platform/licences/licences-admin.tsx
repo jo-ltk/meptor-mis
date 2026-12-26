@@ -181,23 +181,19 @@ function CreateDialog({ unlicensed, onClose }: { unlicensed: { id: string; name:
             Creates a pending licence for the organisation. It becomes active when you activate it or the customer enters a signed key.
           </DialogDescription>
         </DialogHeader>
-        <label className="block space-y-1">
+        <div className="space-y-1">
           <span className="text-label">Organisation</span>
-          <select
+          <AppDropdown
             className={FIELD}
+            aria-label="Organisation"
             value={orgId}
-            onChange={(e) => {
-              setOrgId(e.target.value)
-              setT({ ...t, customerName: unlicensed.find((o) => o.id === e.target.value)?.name ?? t.customerName })
+            onChange={(id) => {
+              setOrgId(id)
+              setT({ ...t, customerName: unlicensed.find((o) => o.id === id)?.name ?? t.customerName })
             }}
-          >
-            {unlicensed.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={unlicensed.map((o) => ({ value: o.id, label: o.name }))}
+          />
+        </div>
         <TermsFields t={t} set={setT} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
