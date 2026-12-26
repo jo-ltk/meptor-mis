@@ -387,7 +387,7 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
                       className="h-10 data-active:font-medium lg:h-8"
                       render={link(item.href, item.title)}
                     >
-                      {nav.pendingHref === item.href && <Loader2Icon className="animate-spin" aria-hidden />}
+                      <NavIcon name={item.icon} pending={nav.pendingHref === item.href} />
                       <span>{item.title}</span>
                       {waiting && (
                         <span className={cn(BADGE, "ml-auto")}>
