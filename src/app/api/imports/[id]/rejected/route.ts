@@ -3,12 +3,12 @@
  * The workbook holds the raw cells of the uploaded file (names, phone numbers, e-mails, fees), so it needs the same
  * permission as downloading the original file: imports:manage. Viewing reports does not grant raw import data.
  */
-import { and, asc, eq, inArray } from "drizzle-orm"
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import * as s from "@/db/schema"
-import { apiError } from "@/lib/api"
+import { apiError, safeErrorFacts } from "@/lib/api"
 import { audit } from "@/lib/audit"
-import { fileResponse, toXlsx } from "@/lib/export"
+import { fileResponse, fileStream } from "@/lib/export"
 import { requirePermission } from "@/lib/session"
 import { resolveActiveOrganisation, withOrganisationContext } from "@/lib/organisation-context"
 import type { Tx } from "@/db"
@@ -31,36 +31,30 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         .where(and(eq(s.importBatches.id, id), eq(s.importBatches.organisationId, membership.organisationId)))
       if (!batch) return Response.json({ error: "Import not found." }, { status: 404 })
       const rows = await tx
-        .select()
+        .select({ id: s.importRows.id, rowNumber: s.importRows.rowNumber, raw: s.importRows.raw })
         .from(s.importRows)
-        .where(and(eq(s.importRows.batchId, id), inArray(s.importRows.status, ["invalid", "duplicate_in_file", "possible_duplicate"])))
+        .where(
+          and(
+            eq(s.importRows.batchId, id),
+            or(
+              inArray(s.importRows.status, ["invalid", "duplicate_in_file"]),
+              and(eq(s.importRows.status, "possible_duplicate"), sql`${s.importRows.decision} is distinct from 'include'`),
+            ),
+          ),
+        )
         .orderBy(asc(s.importRows.rowNumber))
       const issues = rows.length
         ? await tx
-            .select()
+            .select({ rowId: s.importRowIssues.rowId, message: s.importRowIssues.message })
             .from(s.importRowIssues)
             .where(
-              inArray(
-                s.importRowIssues.rowId,
-                rows.map((r) => r.id),
+              and(
+                eq(s.importRowIssues.batchId, id),
+                or(eq(s.importRowIssues.severity, "error"), inArray(s.importRowIssues.code, ["possible_duplicate", "already_here"])),
               ),
             )
+            .orderBy(asc(s.importRowIssues.id))
         : []
-      const notImported = rows.filter((r) => r.status !== "possible_duplicate" || r.decision !== "include")
-      const headers = [...new Set(notImported.flatMap((r) => Object.keys(r.raw)))]
-      const columns = [
-        { key: "__row", header: "Row in your file", width: 10 },
-        { key: "__reason", header: "Why it was not imported", width: 70 },
-        ...headers.map((h) => ({ key: `c:${h}`, header: h })),
-      ]
-      const data = notImported.map((r) => ({
-        __row: r.rowNumber,
-        __reason: issues
-          .filter((i) => i.rowId === r.id && (i.severity === "error" || i.code === "possible_duplicate"))
-          .map((i) => i.message)
-          .join(" | "),
-        ...Object.fromEntries(headers.map((h) => [`c:${h}`, r.raw[h] ?? null])),
-      }))
       // Recorded inside the verified organisation transaction (audit rows are RLS-protected), like the original-file download.
       await audit(
         {
@@ -73,14 +67,26 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         },
         tx,
       )
-      return {
-        sheets: [{ name: "Rows not imported", columns, rows: data }],
-        filename: `${batch.originalFilename.replace(/\.(xlsx|csv)$/i, "")} - rows not imported.xlsx`,
-      }
+      return { rows, issues, filename: `${batch.originalFilename.replace(/\.(xlsx|csv)$/i, "")} - rows not imported.xlsx` }
     })
-    // Build the workbook after the verified transaction closes so ExcelJS does not hold a pooled connection.
     if (result instanceof Response) return result
-    return fileResponse(await toXlsx(result.sheets), result.filename, "xlsx")
+    // The file is made after the transaction, so nobody waits for the database behind it.
+    const reasons = new Map<number, string>()
+    for (const { rowId, message } of result.issues) reasons.set(rowId, reasons.has(rowId) ? `${reasons.get(rowId)} | ${message}` : message)
+    const headers = new Set<string>()
+    for (const { raw } of result.rows) for (const h of Object.keys(raw)) headers.add(h)
+    const columns = [
+      { key: "__row", header: "Row in your file", width: 10 },
+      { key: "__reason", header: "Why it was not imported", width: 70 },
+      ...[...headers].map((h) => ({ key: `c:${h}`, header: h })),
+    ]
+    const rows = result.rows.map((r) => ({
+      __row: r.rowNumber,
+      __reason: reasons.get(r.id) ?? "",
+      ...Object.fromEntries(Object.entries(r.raw).map(([h, v]) => [`c:${h}`, v])),
+    }))
+    const body = fileStream([{ name: "Rows not imported", columns, rows }], "xlsx", (e) => console.error("[rejected rows] stopped", safeErrorFacts(e)))
+    return fileResponse(body, result.filename, "xlsx")
   } catch (e) {
     return apiError(e)
   }
