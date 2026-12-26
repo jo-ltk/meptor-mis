@@ -51,11 +51,14 @@ export class AdminGuardError extends Error {
   }
 }
 
-function targetUserId(input: AdminGuardInput): string | null {
-  const b = (input.body ?? {}) as Record<string, unknown>
-  const q = (input.query ?? {}) as Record<string, unknown>
-  for (const v of [b.userId, q.userId, q.id]) if (typeof v === "string" && v.trim()) return v.trim()
-  return null
+/**
+ * The user the endpoint itself will act on, read from the same single place Better Auth reads it. It turns any value into text
+ * (["id"] becomes "id"), so anything that is not already plain text is refused instead of looking for an id somewhere else.
+ */
+function targetUserId(input: AdminGuardInput, path: string): string | null {
+  const from = (path === "/admin/get-user" ? input.query : input.body) as Record<string, unknown> | null | undefined
+  const id = path === "/admin/get-user" ? from?.id : from?.userId
+  return typeof id === "string" && id !== "" && id === id.trim() ? id : null
 }
 
 export type MembershipCheck = (userId: string, organisationId: string) => Promise<boolean>
@@ -76,7 +79,7 @@ export async function assertAdminCallAllowed(input: AdminGuardInput, isMember: M
   if (UNTARGETED_ALLOWED.has(path)) return
   if (!TARGETED.has(path)) throw new AdminGuardError(403, "This administrative endpoint is not available.")
   if (!input.callerId) throw new AdminGuardError(401, "Sign in and try again.")
-  const target = targetUserId(input)
+  const target = targetUserId(input, path)
   if (!target) throw new AdminGuardError(400, "A user is required.")
   // The caller's active organisation is the only boundary. If it is unknown, fail closed.
   const orgId = input.callerActiveOrganisationId

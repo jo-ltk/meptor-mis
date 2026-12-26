@@ -52,6 +52,13 @@ describe("admin-plugin tenant guard (cross-tenant account takeover regression)",
     await expect(call("/admin/set-role", { callerActiveOrganisationId: null })).rejects.toMatchObject({ status: 403 })
   })
 
+  it("looks only at the user the endpoint will act on, never at a second id in the request", async () => {
+    for (const userId of [["b1"], ["a2"], { id: "b1" }, " a2", "", undefined])
+      await expect(call("/admin/set-user-password", { body: { userId }, query: { userId: "a1", id: "a1" } })).rejects.toMatchObject({ status: 400 })
+    await expect(call("/admin/get-user", { body: { userId: "a1" }, query: { id: "b1", userId: "a1" } })).rejects.toMatchObject({ status: 403 })
+    await expect(call("/admin/get-user", { body: undefined, query: { id: "a2" } })).resolves.toBeUndefined()
+  })
+
   it("refuses a caller who is no longer a member of the organisation they claim", async () => {
     await expect(call("/admin/set-role", { callerId: "b1" })).rejects.toMatchObject({ status: 403 })
   })
