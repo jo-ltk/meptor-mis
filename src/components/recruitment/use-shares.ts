@@ -6,13 +6,13 @@ import { toast } from "sonner"
 import { createSubmissionAction, updateSubmissionAction } from "@/app/(app)/dashboard/recruitment-actions"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { candidateLink, closeTip, showTip } from "@/lib/next-step-tip"
-import { useRecordsChanged } from "@/lib/query/records-changed"
+import { recordsChanged as readAgain, useRecordsChanged } from "@/lib/query/records-changed"
 import { CANDIDATE_STEP_LABEL, candidateStep, JOIN_AFTER_SELECTED, joinedQuestion, progressAt, skipsSelected, type CandidateStep, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
 import { answerOf } from "@/lib/use-action"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
 
 type Answer = Awaited<ReturnType<typeof createSubmissionAction>>
-type Panel = Extract<Answer, { ok: true }>["data"]["panel"]
+type Panel = NonNullable<Extract<Answer, { ok: true }>["data"]["panel"]>
 export type ShareTarget = {
   candidate: { id: string; name: string }
   employerLeadId: string
@@ -65,10 +65,14 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
     setBusy(new Set(sending.current))
     if (!r.ok) return r.error
     const { panel } = r.data
-    client.setQueryData(["candidate-recruitment", candidate.id], panel)
-    patchLeadDetail(client, candidate.id, panel.lead)
-    const saved = panel.submissions.find((x) => x.id === r.data.id)
-    if (saved) {
+    if (panel) {
+      client.setQueryData(["candidate-recruitment", candidate.id], panel)
+      patchLeadDetail(client, candidate.id, panel.lead)
+    }
+    // Saved, but the panel took too long.
+    else readAgain(client, ["candidate-recruitment", "lead-detail"])
+    const saved = panel?.submissions.find((x) => x.id === r.data.id)
+    if (panel && saved) {
       onSaved({ ...saved, candidateName: candidate.name }, panel)
       closeTip(saved.id)
       if (!before && !saved.interviewDate)

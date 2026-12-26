@@ -72,7 +72,7 @@ describe("R9-04 the CV sharing panel after a save", () => {
       candidateLeadId: candidate.id, vacancyId: "", employerLeadId: employer.id, sharedDate: today(), interviewStage: "cv_shared", outcome: "pending", interviewDate: "", notes: "",
     })
     if (!r.ok) throw new Error(r.error)
-    expect(r.data.panel.submissions).toMatchObject([{ id: r.data.id, employerName: "Acme", sharedDate: today() }])
+    expect(r.data.panel?.submissions).toMatchObject([{ id: r.data.id, employerName: "Acme", sharedDate: today() }])
     const again = await getCandidateRecruitment(candidate.id)
     expect(again.ok && again.data).toEqual(r.data.panel)
   })

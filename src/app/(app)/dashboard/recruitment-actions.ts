@@ -8,7 +8,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireCurrentOrgId } from "@/db/rls"
-import { runAction, runCreateAction } from "@/lib/api"
+import { runAction, runCreateAction, type ActionResult } from "@/lib/api"
 import {
   candidateChoices,
   candidateRecruitment,
@@ -86,26 +86,41 @@ export async function deleteVacancyAction(input: unknown) {
   })
 }
 
+/** The save before it may take 12 s and the browser waits 15 s for both. */
+const PANEL_DEADLINE_MS = 2_500
+
+/**
+ * The panel as it is now, in the same answer as the save: reading it again afterwards waited behind the page's own refresh. Read after the
+ * save is stored, so a slow panel cannot undo it: the answer is then "saved" without a panel, and the browser reads it again.
+ */
+async function withPanel(saved: ActionResult<{ id: string; candidateLeadId: string }>) {
+  if (!saved.ok) return saved
+  const { id, candidateLeadId } = saved.data
+  const read = await runAction((tx) => candidateRecruitment(tx, requireCurrentOrgId(), candidateLeadId), { deadlineMs: PANEL_DEADLINE_MS })
+  return { ok: true as const, data: { id, panel: read.ok ? read.data : null } }
+}
+
 export async function createSubmissionAction(input: unknown) {
   const { submissionKey } = (input ?? {}) as { submissionKey?: string }
-  return runCreateAction(submissionKey, async (tx) => {
+  const saved = await runCreateAction(submissionKey, async (tx) => {
     const user = await requirePermission("leads:edit")
     await requireModule("recruitment")
     const row = await createSubmission(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
-    // The panel as it is now, in the same answer: reading it again afterwards waited behind the page's own refresh.
-    return { id: row.id, panel: await candidateRecruitment(tx, requireCurrentOrgId(), row.candidateLeadId) }
+    return { id: row.id, candidateLeadId: row.candidateLeadId }
   })
+  return withPanel(saved)
 }
 
 export async function updateSubmissionAction(input: unknown) {
-  return runAction(async (tx) => {
+  const saved = await runAction(async (tx) => {
     const user = await requirePermission("leads:edit")
     await requireModule("recruitment")
     const row = await updateSubmission(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
-    return { id: row.id, panel: await candidateRecruitment(tx, requireCurrentOrgId(), row.candidateLeadId) }
+    return { id: row.id, candidateLeadId: row.candidateLeadId }
   })
+  return withPanel(saved)
 }
 
 const employerInput = z.object({ search: z.string().trim().max(200).optional(), text: z.string().max(20_000).optional() })

@@ -32,6 +32,9 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { today as todayFn } from "@/lib/dates"
+import { BusinessRuleError } from "@/lib/business-development/rules"
+import * as service from "@/lib/recruitment/service"
+import { candidateChoices, candidateRecruitment, PANEL_CHOICES } from "@/lib/recruitment/service"
 import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
 const ORG = auth.user.activeOrganisationId
@@ -64,6 +67,46 @@ beforeAll(async () => {
 afterAll(async () => {
   setDbForTests(undefined)
   await client?.close()
+})
+
+describe("what the jobs panel and the suggestions read", () => {
+  it("is limited, says when there is more, and still finds an older candidate with the right position", async () => {
+    const employer = await lead("employer", "Zed Clinic")
+    const [vacancy] = await db
+      .insert(s.vacancies)
+      .values({ organisationId: ORG, employerLeadId: employer.id, title: "Radiographer", openedDate: today, requirements: "CT scan" })
+      .returning()
+    const old = await lead("candidate", "Old Match", { jobRole: "Radiographer", enquiryDate: "2020-01-01", extra: { Skills: "CT scan", Remark: "private" } })
+    const choices = () => candidateChoices(db, ORG, { employerLeadId: employer.id, vacancyId: vacancy.id, search: "" })
+    expect((await candidateRecruitment(db, ORG, old.id)).more).toBe(false)
+    const before = (await choices()).candidates
+    expect(before).toMatchObject([{ id: old.id, reasons: ["Role matches: radiographer", "Skills mentioned: scan"] }])
+
+    const many = (leadType: "candidate" | "employer", stageId: number) =>
+      Array.from({ length: PANEL_CHOICES + 1 }, (_, i) => ({ organisationId: ORG, leadType, name: `Many ${i}`, enquiryDate: today, stageId }))
+    await db.insert(s.leads).values(many("candidate", old.stageId))
+    await db.insert(s.leads).values(many("employer", employer.stageId))
+    expect((await choices()).candidates).toEqual(before)
+    const id = await share(old.id, employer.id)
+    const panel = await candidateRecruitment(db, ORG, old.id)
+    expect(panel.more).toBe(true)
+    expect(panel.employers).toHaveLength(PANEL_CHOICES)
+    // Beyond the limit by name, but the shared CV still names its employer.
+    expect(panel.submissions).toMatchObject([{ id, employerName: "Zed Clinic" }])
+    expect(panel.suggestions).toMatchObject([{ vacancyId: vacancy.id }])
+  })
+})
+
+describe("a share whose panel cannot be read", () => {
+  it("stays saved, and the answer says so without a panel", async () => {
+    const candidate = await lead("candidate", "Chitra")
+    const employer = await lead("employer", "Slow")
+    const read = vi.spyOn(service, "candidateRecruitment").mockRejectedValue(new BusinessRuleError("too slow"))
+    const r = await createSubmissionAction({ candidateLeadId: candidate.id, employerLeadId: employer.id, sharedDate: today, submissionKey: crypto.randomUUID() })
+    read.mockRestore()
+    expect(r).toMatchObject({ ok: true, data: { panel: null } })
+    expect(await db.select().from(s.candidateSubmissions).where(eq(s.candidateSubmissions.candidateLeadId, candidate.id))).toHaveLength(1)
+  })
 })
 
 describe("the same CV shared twice at once", () => {

@@ -9,7 +9,7 @@ const read = (p: string) => readFileSync(p, "utf8")
 describe("B1 CV-share dialog shows new stage/date/history without reload", () => {
   it("share/update answers carry the lead summary and the panel patches the dialog cache", () => {
     expect(read("src/lib/recruitment/service.ts")).toContain("candidateLeadSummary")
-    expect(read("src/app/(app)/dashboard/recruitment-actions.ts")).toContain("panel: await candidateRecruitment(tx, requireCurrentOrgId(), row.candidateLeadId)")
+    expect(read("src/app/(app)/dashboard/recruitment-actions.ts")).toContain("panel: read.ok ? read.data : null")
     // One place saves both a new share and an update.
     expect(read("src/components/recruitment/use-shares.ts")).toContain("patchLeadDetail(client, candidate.id, panel.lead)")
   })
