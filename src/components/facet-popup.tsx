@@ -3,6 +3,7 @@
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command"
 import type { Reached } from "@/components/ui/on-reach"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { formatInt } from "@/lib/format"
 import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
@@ -11,10 +12,12 @@ import type { Facet } from "./filter-toolbar"
 /** The open side of FacetFilter, loaded when its button is reached. */
 export default function FacetPopup({ title, options, selected, onChange, trigger, startOpen }: Reached & Facet) {
   const set = new Set(selected)
+  const isMobile = useIsMobile()
   return (
     <Popover {...useOpen(undefined, startOpen)}>
       <PopoverTrigger {...trigger} />
-      <PopoverContent className="w-64 p-0" align="start">
+      {/* On a phone the search box would bring up the keyboard over the list. */}
+      <PopoverContent className="w-64 p-0" align="start" initialFocus={isMobile ? "content" : "auto"}>
         <Command>
           {options.length > 7 && <CommandInput placeholder={`Search ${title.toLowerCase()}…`} />}
           <CommandList>
