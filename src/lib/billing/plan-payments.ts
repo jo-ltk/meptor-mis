@@ -53,13 +53,21 @@ const razorpay = () => {
   return new Razorpay({ key_id: keys.keyId, key_secret: keys.keySecret })
 }
 
-/** Razorpay's error may carry the request; only its status code is logged. */
+const RAZORPAY_LIMIT_MS = 8_000
+
+/** The Razorpay SDK waits without a limit, so the limit is here. Razorpay's error may carry the request; only its status code is logged. */
 async function ask<T>(call: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timeout")), RAZORPAY_LIMIT_MS)
+  })
   try {
-    return await call
+    return await Promise.race([call, limit])
   } catch (e) {
     console.error("[plan-payments] Razorpay refused a request", (e as { statusCode?: unknown } | null)?.statusCode ?? "no answer")
     throw new LicenceError("Razorpay did not answer. No money was taken. Try again in a minute.")
+  } finally {
+    clearTimeout(timer)
   }
 }
 
