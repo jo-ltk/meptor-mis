@@ -13,6 +13,8 @@ export type ISODate = string
 /** The organisation's default zone: every stored timestamp is a UTC instant, shown in IST unless a page passes its org zone. */
 export const DEFAULT_TIME_ZONE = "Asia/Kolkata"
 export type Range = { from: ISODate; to: ISODate }
+/** India is always 5:30 ahead of UTC. */
+const IST_MS = 330 * 60_000
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -31,10 +33,12 @@ function fromUTC(d: Date): ISODate {
 
 /** Today in the reporting time zone. An empty/unknown zone falls back to IST, never to the server's zone (UTC in production). */
 export function today(timeZone: string = DEFAULT_TIME_ZONE, now: Date = new Date()): ISODate {
+  // Worked out, not asked from the browser: its first date formatter takes 30 ms or more to get ready, on every page.
+  if (!timeZone || timeZone === DEFAULT_TIME_ZONE) return fromUTC(new Date(now.getTime() + IST_MS))
   const partsIn = (zone: string) => dateFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now)
   let parts: Intl.DateTimeFormatPart[]
   try {
-    parts = partsIn(timeZone || DEFAULT_TIME_ZONE)
+    parts = partsIn(timeZone)
   } catch {
     parts = partsIn(DEFAULT_TIME_ZONE)
   }

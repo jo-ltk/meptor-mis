@@ -48,6 +48,10 @@ describe("reporting periods (parity with frappe periods.py)", () => {
     // 2026-11-18 20:00 UTC is already 19 Nov in India.
     expect(today("Asia/Kolkata", new Date("2026-11-18T20:00:00Z"))).toBe("2026-11-19")
     expect(today("Asia/Kolkata", new Date("2026-11-18T18:00:00Z"))).toBe("2026-11-18")
+    // Worked out from the fixed 5:30: always the same day as the browser's own calendar for India.
+    const own = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" })
+    for (let t = Date.UTC(2019, 11, 30); t < Date.UTC(2032, 0, 3); t += 7_517_000 * 11) expect(today("Asia/Kolkata", new Date(t))).toBe(own.format(t))
+    for (const t of ["2026-12-31T18:29:59.999Z", "2026-12-31T18:30:00Z", "2028-02-28T18:30:00Z"]) expect(today(undefined, new Date(t))).toBe(own.format(new Date(t)))
   })
 
   it("period presets and custom ranges", () => {

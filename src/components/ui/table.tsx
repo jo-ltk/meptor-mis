@@ -27,14 +27,14 @@ function Table({ className, stack = false, ...props }: React.ComponentProps<"tab
     const el = ref.current
     if (!el) return
     const update = () => setMoreRight(getComputedStyle(el).overflowX !== "visible" && el.scrollWidth - el.clientWidth - el.scrollLeft > 8)
-    update()
     el.addEventListener("scroll", update, { passive: true })
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null
-    ro?.observe(el)
-    if (el.firstElementChild) ro?.observe(el.firstElementChild)
+    // Also calls update once at the start, when the page is laid out anyway.
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
     return () => {
       el.removeEventListener("scroll", update)
-      ro?.disconnect()
+      ro.disconnect()
     }
   }, [])
   // Every render: the rows are server content and may have changed.

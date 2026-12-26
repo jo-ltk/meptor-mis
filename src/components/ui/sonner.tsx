@@ -212,6 +212,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       duration={TOAST_MS}
       closeButton
       expand
+      // Otherwise sonner asks the browser for it, which then has to style the whole page first.
+      dir="ltr"
       gap={12}
       visibleToasts={3}
       className="toaster group"
