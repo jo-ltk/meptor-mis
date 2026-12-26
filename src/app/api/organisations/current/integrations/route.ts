@@ -35,7 +35,8 @@ export async function PUT(req: NextRequest) {
       secret?: unknown
       config?: unknown
       status?: unknown
-    }>(req)
+    }>(req).catch(() => null)
+    if (!body) return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 })
 
     if (!isIntegrationProvider(body.provider)) {
       return NextResponse.json({ error: "Unsupported integration provider." }, { status: 400 })

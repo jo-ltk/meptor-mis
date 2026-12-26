@@ -19,6 +19,10 @@ describe("readJsonBody", () => {
     await expect(readJsonBody(req("{}", { "content-length": String(1024 * 1024) }))).rejects.toBeInstanceOf(BodyTooLargeError)
   })
 
+  it("refuses a body that is not an object as bad JSON", async () => {
+    for (const body of ["null", "3", '"x"', "[]"]) await expect(readJsonBody(req(body))).rejects.toBeInstanceOf(SyntaxError)
+  })
+
   it("still throws on invalid JSON", async () => {
     await expect(readJsonBody(req("not json"))).rejects.toThrow()
   })

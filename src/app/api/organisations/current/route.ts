@@ -62,7 +62,8 @@ export async function PATCH(req: NextRequest) {
       dataMode?: unknown
       aiEnabled?: unknown
       expectedOrganisationId?: unknown
-    }>(req)
+    }>(req).catch(() => null)
+    if (!body) return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 })
 
     if (
       typeof body.expectedOrganisationId === "string" &&
