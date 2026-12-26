@@ -39,4 +39,8 @@ describe("first administrator setup", () => {
     expect(h.createOrg.mock.calls[1]![0].slug).toMatch(/^primary-[0-9a-f]{6}$/)
     expect(h.removed).toBe(0)
   })
+
+  it("is the only thing its public actions offer", async () => {
+    expect(Object.keys(await import("@/app/(app)/setup/actions"))).toEqual(["createInitialAdmin"])
+  })
 })

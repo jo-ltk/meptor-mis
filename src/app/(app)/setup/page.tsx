@@ -6,7 +6,7 @@ import { connection } from "next/server"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { userCount } from "./actions"
+import { userCount } from "./user-count"
 import { SetupForm } from "./setup-form"
 
 export const metadata: Metadata = { title: "Initial setup" }

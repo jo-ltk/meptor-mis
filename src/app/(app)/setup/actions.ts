@@ -1,14 +1,14 @@
 "use server"
 
 import crypto from "node:crypto"
-import { eq, sql } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import { z } from "zod"
 import { getAuthDb } from "@/db"
-import { ensureDatabase } from "@/db/bootstrap"
 import { user } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { getAuth } from "@/lib/auth"
 import { createOrganisationForUser, OrganisationConflictError } from "@/lib/organisation-context"
+import { userCount } from "./user-count"
 
 const schema = z.object({
   token: z.string().min(1),
@@ -18,16 +18,6 @@ const schema = z.object({
 })
 
 export type SetupResult = { ok: true } | { ok: false; error: string }
-
-export async function userCount() {
-  await ensureDatabase()
-  // The user table belongs to the auth role: the runtime role has no (signed-out) row access, so counting with it would always
-  // return 0 and leave /setup open forever. Use the auth connection (meptor_auth) - the same one Better Auth uses.
-  const [{ n }] = await getAuthDb()
-    .select({ n: sql<number>`count(*)::int` })
-    .from(user)
-  return n
-}
 
 /** Creates the first administrator. Only works while there are no users and SETUP_TOKEN matches. */
 export async function createInitialAdmin(input: z.infer<typeof schema>): Promise<SetupResult> {
