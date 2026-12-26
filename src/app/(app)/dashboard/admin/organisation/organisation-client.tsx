@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input"
 import { formatDate } from "@/lib/dates"
 import { ORGANISATION_BILLING_TAB_IDS, ORGANISATION_BILLING_TABS } from "@/lib/feature-availability"
 import { formatInt } from "@/lib/format"
+import { timeoutSignal } from "@/lib/request-timeout"
 import { ORG_ROLE_LABEL, type OrgRole } from "@/lib/organisation-roles"
 import {
   liveInvitations,
@@ -68,6 +69,7 @@ async function send<T>(path: string, method: string, failure: string, body?: obj
   try {
     const response = await fetch(`/api/organisations/current/${path}`, {
       method,
+      signal: timeoutSignal(20_000).signal,
       headers: body && { "Content-Type": "application/json" },
       body: body && JSON.stringify(body),
     })
@@ -125,16 +127,23 @@ export function OrganisationClient({
 
   async function invite(form: FormData) {
     setInviteLink(null)
-    const response = await fetch("/api/organisations/current/invitations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: String(form.get("email")).trim(), role: form.get("role") }),
-    })
-    const result = (await response.json()) as {
+    let response: Response
+    let result: {
       error?: string
       emailSent?: boolean
       acceptUrl?: string
       invitation?: Omit<OrganisationInvitationRow, "createdAt">
+    }
+    try {
+      response = await fetch("/api/organisations/current/invitations", {
+        method: "POST",
+        signal: timeoutSignal(20_000).signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: String(form.get("email")).trim(), role: form.get("role") }),
+      })
+      result = await response.json()
+    } catch {
+      return { error: "The server did not answer. Reload the page to see whether the invitation was created, then try again if it was not." }
     }
     if (!response.ok) return { error: result.error ?? "The invitation was not created. Try again." }
     if (result.invitation)

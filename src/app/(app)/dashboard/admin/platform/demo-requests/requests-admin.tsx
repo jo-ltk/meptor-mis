@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DEMO_REQUEST_KIND_LABEL, demoRequestKind } from "@/lib/demo-request-kind"
 import { formatDateTime } from "@/lib/dates"
+import { timeoutSignal } from "@/lib/request-timeout"
 
 type RequestRow = {
   id: string
@@ -44,7 +45,7 @@ export function DemoRequestsAdmin({
     setError("")
     setNotice("")
     try {
-      const response = await fetch(`/api/platform/demo-requests/${id}/retry`, { method: "POST" })
+      const response = await fetch(`/api/platform/demo-requests/${id}/retry`, { method: "POST", signal: timeoutSignal(20_000).signal })
       const result = (await response.json()) as { emailStatus?: string; error?: string }
       if (!response.ok) setError(result.error ?? "Email retry failed.")
       else {
