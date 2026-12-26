@@ -4,6 +4,7 @@ import { getAuthDb, getDb } from "@/db"
 import * as s from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { getAuth } from "@/lib/auth"
+import { isPreviewEmail } from "@/lib/demo-roles"
 import { assertSeatAvailable } from "@/lib/licence/enforcement"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import type { OrgRole } from "@/lib/organisation-roles"
@@ -24,6 +25,7 @@ export async function addMemberWithSignIn(
   input: NewMember,
 ): Promise<{ userId: string; memberId: string }> {
   const email = input.email.trim().toLowerCase()
+  if (isPreviewEmail(email)) throw new PermissionError("Use a different email address.") // reserved for "View as role"
   await withActiveOrganisationContext(actor.id, organisationId, async (tx) => {
     const [exists] = await tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, email))
     if (exists) throw new PermissionError("A user with this email already exists.")

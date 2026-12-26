@@ -10,6 +10,7 @@
  * table that only the server writes. A client-side flag is never consulted.
  */
 import { z } from "zod"
+import { isPreviewEmail } from "@/lib/demo-roles"
 import type { Feature, LicenceTerms } from "@/lib/licence/model"
 
 /**
@@ -80,7 +81,7 @@ export function demoOrganisationSlug(slug: string): string {
 export const demoSignupSchema = z
   .object({
     name: z.string().trim().min(2, "Enter your name.").max(100),
-    email: z.string().trim().pipe(z.email("Enter a valid email address.").max(200)),
+    email: z.string().trim().pipe(z.email("Enter a valid email address.").max(200)).refine((v) => !isPreviewEmail(v), "Use a different email address."),
     password: z.string().min(12, "Use at least 12 characters.").max(128),
     website: z.string().max(300).optional().default(""), // honeypot
   })
