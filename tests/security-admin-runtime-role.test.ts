@@ -137,6 +137,20 @@ it("works for an administrator or owner whose account role is not admin, and sig
   }
 })
 
+it("says why also when the refusal comes from another bundle's copy of the error class, as in a built server", async () => {
+  class APIError extends Error {
+    override name = "APIError"
+    status = "FORBIDDEN"
+  }
+  const call = vi.spyOn(getAuth().api, "setMemberPassword").mockRejectedValueOnce(new APIError("The reason."))
+  try {
+    expect(await resetPassword({ userId: id.staff, password: NEW })).toMatchObject({ ok: false, error: "The reason." })
+    expect(call).toHaveBeenCalledOnce()
+  } finally {
+    call.mockRestore()
+  }
+})
+
 it("cannot be called over HTTP", async () => {
   for (const path of ["/set-member-password", "/setMemberPassword", "/member-password"])
     expect((await auth(path, { userId: id.staff, newPassword: NEW }, jar.cookie)).status, path).toBe(404)

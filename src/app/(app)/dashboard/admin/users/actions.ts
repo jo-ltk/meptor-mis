@@ -1,6 +1,6 @@
 "use server"
 
-import { APIError } from "better-auth/api"
+import { isAPIError } from "better-auth/api"
 import { and, eq } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
@@ -154,7 +154,8 @@ export async function resetPassword(input: { userId: string; password: string })
       await getAuth().api.setMemberPassword({ body: { userId, newPassword: password }, headers: await headers() })
     } catch (e) {
       // Say why it was refused (an owner, or a person who also works elsewhere), instead of "Something went wrong".
-      if (e instanceof APIError && (e.status === "FORBIDDEN" || e.status === "BAD_REQUEST")) throw new PermissionError(e.message)
+      // Not instanceof: getAuth() may come from another bundle, with its own copy of the class.
+      if (isAPIError(e) && (e.status === "FORBIDDEN" || e.status === "BAD_REQUEST")) throw new PermissionError(e.message)
       throw e
     }
     await audit({ userId: me.id, userEmail: me.email, action: "user.reset_password", entity: "user", entityId: userId })
