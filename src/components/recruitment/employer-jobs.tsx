@@ -88,6 +88,7 @@ export function EmployerJobs({
         requirements: v.requirements ?? "",
         openedDate: v.openedDate,
         closedDate: v.closedDate ?? "",
+        updatedAt: v.updatedAt,
         candidates: submissions.filter((x) => x.vacancyId === v.id && !x.candidateArchived),
       }),
     )

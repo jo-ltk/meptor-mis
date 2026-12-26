@@ -62,6 +62,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     requirements: v.requirements ?? "",
     openedDate: v.openedDate,
     closedDate: v.closedDate ?? "",
+    updatedAt: v.updatedAt,
   })
   const row = (v: Vacancy): VacancyRow => ({
     ...summary(v),

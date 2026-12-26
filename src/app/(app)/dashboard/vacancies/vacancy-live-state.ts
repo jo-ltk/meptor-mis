@@ -12,6 +12,7 @@ export type VacancySummary = {
   requirements: string
   openedDate: string
   closedDate: string
+  updatedAt?: string
 }
 
 /** The vacancies the page does not send one by one, already counted. */

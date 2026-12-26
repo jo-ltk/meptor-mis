@@ -47,7 +47,7 @@ export function useVacancyStatus({ id, status, onDone }: Omit<StatusProps, "titl
       if (!r.ok && r.fields?.confirmDuplicate) return void (second.text = r.fields.confirmDuplicate)
       if (!r.ok) return void toast.error(r.error, { id: `vacancy-status-${id}` })
       toast.success(next === "closed" ? "Vacancy closed." : "Vacancy reopened.", { id: `vacancy-status-${id}` })
-      live?.statusChanged(id, next, today())
+      live?.statusChanged(id, next, today(), r.data.updatedAt)
       onDone?.(next)
       recordsChanged()
     })

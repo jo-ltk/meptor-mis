@@ -119,6 +119,7 @@ export async function setVacancyStatus(db: DbOrTx, organisationId: string, actor
       status: s.vacancies.status,
       openedDate: s.vacancies.openedDate,
       employerLeadId: s.vacancies.employerLeadId,
+      updatedAt: s.vacancies.updatedAt,
     })
     .from(s.vacancies)
     .where(and(eq(s.vacancies.id, p.id), eq(s.vacancies.organisationId, organisationId)))
@@ -126,7 +127,7 @@ export async function setVacancyStatus(db: DbOrTx, organisationId: string, actor
   if (!before) throw new BusinessRuleError("This vacancy could not be found.")
   // Reopening needs a live employer (an archived employer's vacancies stay closed until it is restored).
   if (p.status === "open") await requireLead(db, organisationId, before.employerLeadId, "employer")
-  if (before.status === p.status) return { id: before.id }
+  if (before.status === p.status) return { id: before.id, updatedAt: before.updatedAt }
   if (p.status === "open" && !p.confirmDuplicate)
     await refuseSecondVacancy(db, organisationId, before.employerLeadId, before.title, before.id)
   const day = today()
@@ -139,7 +140,7 @@ export async function setVacancyStatus(db: DbOrTx, organisationId: string, actor
       updatedAt: new Date(),
     })
     .where(and(eq(s.vacancies.id, p.id), eq(s.vacancies.organisationId, organisationId)))
-    .returning({ id: s.vacancies.id })
+    .returning({ id: s.vacancies.id, updatedAt: s.vacancies.updatedAt })
   if (!row) throw new BusinessRuleError("The record could not be saved.")
   await audit(
     {
@@ -293,11 +294,24 @@ export async function reopenVacanciesOfEmployer(
   return rows.map((v) => v.id)
 }
 
+const CHANGED_MEANWHILE =
+  "This record was changed by someone else. Reload the page to see the latest version, then make your change again."
+
+/**
+ * An edit made from an old copy is refused, so that it cannot undo a colleague's change. True = the record already holds exactly these
+ * values: this very save was stored before and its answer was lost (runCreateAction repeats it), so there is nothing left to write.
+ */
+function alreadySaved<T extends { updatedAt: Date }>(before: T, version: string | undefined, values: Partial<T>): boolean {
+  if (!version || before.updatedAt.toISOString() === version) return false
+  if ((Object.keys(values) as (keyof T)[]).every((k) => before[k] === values[k])) return true
+  throw new BusinessRuleError(CHANGED_MEANWHILE)
+}
+
 export async function saveVacancy(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
   const p = vacancyInputSchema.parse(input)
   const { submissionKey, confirmDuplicate } = input as { submissionKey?: string; confirmDuplicate?: unknown }
   await requireLead(db, organisationId, p.employerLeadId, "employer")
-  const values = {
+  const fields = {
     organisationId,
     employerLeadId: p.employerLeadId,
     title: p.title,
@@ -308,15 +322,16 @@ export async function saveVacancy(db: DbOrTx, organisationId: string, actor: Act
     openedDate: p.openedDate,
     // Closing stamps the closed date when staff did not type one; reopening clears it.
     closedDate: p.status === "closed" ? p.closedDate || p.openedDate : null,
-    updatedBy: actor.id,
-    updatedAt: new Date(),
   }
+  const values = { ...fields, updatedBy: actor.id, updatedAt: new Date() }
   if (p.id) {
     const [before] = await db
       .select()
       .from(s.vacancies)
       .where(and(eq(s.vacancies.id, p.id), eq(s.vacancies.organisationId, organisationId)))
+      .for("update")
     if (!before) throw new BusinessRuleError("This vacancy could not be found.")
+    if (alreadySaved(before, p.version, fields)) return before
     // Only when this edit makes it a second one: changing something else on it is never held up.
     const becomes =
       before.status !== "open" || before.employerLeadId !== p.employerLeadId || jobKey(before.title) !== jobKey(p.title)

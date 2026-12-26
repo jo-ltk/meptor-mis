@@ -27,7 +27,7 @@ vi.mock("@/lib/session", () => {
   }
 })
 
-import { createSubmissionAction, updateSubmissionAction } from "@/app/(app)/dashboard/recruitment-actions"
+import { createSubmissionAction, saveVacancyAction, setVacancyStatusAction, updateSubmissionAction } from "@/app/(app)/dashboard/recruitment-actions"
 import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
@@ -106,6 +106,35 @@ describe("a share whose panel cannot be read", () => {
     read.mockRestore()
     expect(r).toMatchObject({ ok: true, data: { panel: null } })
     expect(await db.select().from(s.candidateSubmissions).where(eq(s.candidateSubmissions.candidateLeadId, candidate.id))).toHaveLength(1)
+  })
+})
+
+const CHANGED = "This record was changed by someone else. Reload the page to see the latest version, then make your change again."
+
+describe("a vacancy edited from an old copy", () => {
+  it("is refused after a colleague's change, and the same save sent again is accepted", async () => {
+    const employer = await lead("employer", "Two Editors")
+    const values = { employerLeadId: employer.id, title: "Cook", positions: 2, location: "Kochi", status: "open", openedDate: today }
+    const made = await saveVacancyAction(values)
+    if (!made.ok) throw new Error(made.error)
+    const edit = { ...values, id: made.data.id, version: made.data.updatedAt }
+    const stored = async () => (await db.select().from(s.vacancies).where(eq(s.vacancies.id, made.data.id)))[0]
+    await new Promise((r) => setTimeout(r, 5))
+
+    const saved = await saveVacancyAction({ ...edit, positions: 5 })
+    expect(saved).toMatchObject({ ok: true })
+    expect(await saveVacancyAction({ ...edit, location: "Thrissur" })).toEqual({ ok: false, error: CHANGED })
+    expect(await stored()).toMatchObject({ positions: 5, location: "Kochi" })
+    // The answer was lost and the save is repeated: it finds its own values, and writes nothing.
+    expect(await saveVacancyAction({ ...edit, positions: 5 })).toEqual(saved)
+
+    await new Promise((r) => setTimeout(r, 5))
+    const closed = await setVacancyStatusAction({ id: edit.id, status: "closed" })
+    if (!closed.ok) throw new Error(closed.error)
+    expect(await saveVacancyAction({ ...edit, version: closed.data.updatedAt, positions: 6 })).toMatchObject({ ok: true })
+    // Without a version (an old page) it saves as before.
+    expect(await saveVacancyAction({ ...values, id: edit.id, positions: 7 })).toMatchObject({ ok: true })
+    expect(await stored()).toMatchObject({ positions: 7 })
   })
 })
 

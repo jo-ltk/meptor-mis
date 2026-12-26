@@ -20,6 +20,8 @@ const optionalDate = z
 export const vacancyInputSchema = z
   .object({
     id: z.uuid().optional(),
+    /** updatedAt of the copy an edit started from. */
+    version: z.string().optional(),
     employerLeadId: z.uuid("Choose the employer."),
     title: z.string().trim().min(1, "Enter the job title.").max(180),
     positions: z.coerce.number().int("Positions must be a whole number.").min(1, "At least 1 position.").max(10000),

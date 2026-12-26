@@ -5,6 +5,8 @@ import { today } from "@/lib/dates"
  * calling a client function from the server crashes the page render. */
 export type VacancyFormValues = {
   id?: string
+  /** updatedAt of the copy being edited: the server refuses the save when somebody changed the vacancy meanwhile. */
+  version?: string
   employerLeadId: string
   title: string
   positions: number
@@ -37,8 +39,10 @@ export const editValues = ({
   requirements,
   openedDate,
   closedDate,
-}: VacancyFormValues): VacancyFormValues => ({
+  updatedAt,
+}: VacancyFormValues & { updatedAt?: string }): VacancyFormValues => ({
   id,
+  version: updatedAt,
   employerLeadId,
   title,
   positions,

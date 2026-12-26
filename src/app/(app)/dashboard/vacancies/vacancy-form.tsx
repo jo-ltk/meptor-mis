@@ -108,6 +108,7 @@ export function VacancyForm({
       const vacancy = {
         ...sent,
         id: r.data.id,
+        updatedAt: r.data.updatedAt,
         employerName: employers.find((x) => x.id === v.employerLeadId)?.name ?? currentEmployerName ?? "",
       }
       // Listed and counted now; relying on the action's own response left the header at 0 and the list empty until a reload.

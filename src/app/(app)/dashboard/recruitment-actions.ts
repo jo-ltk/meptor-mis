@@ -53,14 +53,14 @@ export async function getEmployerRecruitment(employerLeadId: string) {
 }
 
 export async function saveVacancyAction(input: unknown) {
-  // An edit writes the same values again; a create carries its form's submission key: both are safe to repeat.
+  // An edit finds its own values already stored; a create carries its form's submission key: both are safe to repeat.
   const { id, submissionKey } = (input ?? {}) as { id?: string; submissionKey?: string }
   return runCreateAction(id || submissionKey, async (tx) => {
     const user = await requirePermission("leads:edit")
     await requireModule("recruitment")
     const row = await saveVacancy(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
-    return { id: row.id }
+    return { id: row.id, updatedAt: row.updatedAt.toISOString() }
   })
 }
 
@@ -71,7 +71,7 @@ export async function setVacancyStatusAction(input: unknown) {
     await requireModule("recruitment")
     const row = await setVacancyStatus(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
-    return { id: row.id }
+    return { id: row.id, updatedAt: row.updatedAt.toISOString() }
   })
 }
 

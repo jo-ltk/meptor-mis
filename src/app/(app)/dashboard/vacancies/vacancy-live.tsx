@@ -15,7 +15,7 @@ type Live = {
   /** Show a saved vacancy now; the refreshed page confirms it. */
   saved: (v: VacancySummary) => void
   /** Show a new status now. */
-  statusChanged: (id: string, status: string, closedDate: string) => void
+  statusChanged: (id: string, status: string, closedDate: string, updatedAt?: string) => void
   /** Deleted here: off the list and out of the counts now. */
   deletedIds: ReadonlySet<string>
   deleted: (id: string) => void
@@ -89,9 +89,9 @@ export function VacancyLive({
       deleted,
       adding,
       setAdding,
-      statusChanged: (id, status, closedDate) => {
+      statusChanged: (id, status, closedDate, updatedAt) => {
         const current = list.find((v) => v.id === id)
-        if (current) saved({ ...current, status, closedDate: closedDate < current.openedDate ? current.openedDate : closedDate })
+        if (current) saved({ ...current, status, updatedAt, closedDate: closedDate < current.openedDate ? current.openedDate : closedDate })
       },
     }
   }, [vacancies, rest, changes, saved, deletedIds, deleted, adding])
