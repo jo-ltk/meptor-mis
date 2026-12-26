@@ -47,7 +47,9 @@ function pass(request: NextRequest, withRequestId = false) {
 }
 
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl
+  const { pathname, search } = request.nextUrl
+  // No address of this app holds a NUL character, and PostgreSQL refuses one: every search and filter would answer with a server error.
+  if ((pathname + search).includes("%00")) return new NextResponse("Bad request.", { status: 400 })
   if (request.method === "GET" && HEALTH.includes(pathname)) return pass(request)
   const publicChecked = PUBLIC_CHECKED.includes(pathname)
   const isPublic = pathname === "/" || PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))

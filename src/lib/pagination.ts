@@ -101,7 +101,7 @@ const CURSOR_KEY = {
   timestamptz: /^\d{4}-\d\d-\d\d[ T]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-](0\d|1[0-4])(:?[0-5]\d)?)?$/,
 }
 /** A changed cursor must not reach the ::uuid and ::date casts, where it is a database error. */
-function castable(cur: KeysetCursor, keyType: KeyType, idType: keyof typeof CURSOR_ID): boolean {
+export function castable(cur: KeysetCursor, keyType: KeyType, idType: keyof typeof CURSOR_ID = "uuid"): boolean {
   if (!CURSOR_ID[idType].test(cur.id)) return false
   if (keyType === "text") return !cur.k.includes("\0")
   if (!CURSOR_KEY[keyType].test(cur.k)) return false

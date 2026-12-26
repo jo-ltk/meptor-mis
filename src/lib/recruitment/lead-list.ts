@@ -6,13 +6,15 @@ import * as s from "@/db/schema"
 import type { Range } from "@/lib/dates"
 import { followableCategories, type LeadType, type Platform, type StageCategory } from "@/lib/domain"
 import { together } from "@/db/together"
-import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetCursor, type PageDirection } from "@/lib/pagination"
+import { castable, finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetCursor, type PageDirection } from "@/lib/pagination"
 import { UNASSIGNED, type LeadRow, type LeadSort, type LeadStage } from "./lead-view"
 
 /** The one list query behind Candidates, Employers, HR Services and the Ads pages. */
 export const LEAD_PAGE_SIZE = 50
 export const ARCHIVED_MATCH_LIMIT = 50
 const NEWEST_KEY = /^\d{4}-\d\d-\d\d \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+$/
+const isNewestCursor = ({ k, id }: KeysetCursor) =>
+  NEWEST_KEY.test(k) && castable({ k: k.slice(0, 10), id }, "date") && castable({ k: k.slice(11), id }, "timestamptz")
 
 export type LeadScope = { organisationId: string; isDemo: boolean }
 export type LeadListInput<V extends string> = LeadScope & {
@@ -184,7 +186,7 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
   const pageAt = (raw: string | null) => {
     const parsed = parseDirCursor(raw)
     // A cursor of another order (or a changed one) starts at the first page.
-    const { dir, cursor } = newest && parsed.cursor && !NEWEST_KEY.test(parsed.cursor.k) ? parseDirCursor(null) : parsed
+    const { dir, cursor } = newest && parsed.cursor && !isNewestCursor(parsed.cursor) ? parseDirCursor(null) : parsed
     const back = queryDescending(descending, dir)
     const read = select({ ...columns, ck: key })
       .where(and(where, beyond(cursor, dir)))
