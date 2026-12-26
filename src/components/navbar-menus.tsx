@@ -8,14 +8,12 @@ import {
   CheckIcon,
   CircleUserRoundIcon,
   EyeIcon,
-  HistoryIcon,
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
   ShieldCheckIcon,
   ShieldIcon,
   SunIcon,
-  Trash2Icon,
   UserSearchIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -34,7 +32,7 @@ import {
   MenuTrigger,
 } from "@ui-sdk/react/menu"
 import { leaveDemoRole, viewAsDemoRole } from "@/app/(app)/dashboard/demo-role-actions"
-import { AREA_ICON, iconFor, UserAvatar, type NavbarUser, type RecentPage } from "@/components/app-navbar"
+import { iconFor, UserAvatar, type NavbarUser } from "@/components/app-navbar"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
 import type { Reached } from "@/components/ui/on-reach"
@@ -43,7 +41,6 @@ import { MODULE_LABEL, type NavAction } from "@/lib/nav"
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
 import { answerOf } from "@/lib/use-action"
 import { useOpen } from "@/lib/use-open"
-import { timeAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // The menus of the top bar, loaded when their button is reached.
@@ -79,49 +76,6 @@ export function CreateMenu({ actions, trigger, startOpen }: Reached & { actions:
             </MenuGroup>
           </Fragment>
         ))}
-      </MenuContent>
-    </Menu>
-  )
-}
-
-/** Jump back to the last pages opened in this browser (desktop; on phones they are in the search palette). */
-export function RecentMenu({ recent, onClear, trigger, startOpen }: Reached & { recent: RecentPage[]; onClear: () => void }) {
-  return (
-    <Menu {...useOpen(undefined, startOpen)} onAction={(value) => value === "clear" && onClear()}>
-      <MenuTrigger {...trigger} />
-      <MenuContent align="end" sideOffset={8} collisionPadding={12} className={cn(POPUP, "w-80 p-1.5")}>
-        <MenuGroup>
-          <MenuGroupLabel className={MENU_LABEL}>Recently viewed</MenuGroupLabel>
-          {recent.length === 0 && (
-            <p className="m-0 px-2.5 py-3 text-sm text-muted-foreground">
-              Pages you open will appear here, so you can jump back in one click.
-            </p>
-          )}
-          {recent.map((r) => {
-            const Icon = AREA_ICON[r.area] ?? HistoryIcon
-            return (
-              <MenuItem key={r.href} render={<Link href={r.href} prefetch={false} />} className={cn(MENU_ITEM, "items-start py-2")}>
-                <Icon aria-hidden className="mt-0.5" />
-                <span className="grid min-w-0 flex-1 leading-snug">
-                  <span className="truncate font-medium text-foreground">{r.title}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {r.title !== r.section ? `${r.section} · ` : ""}
-                    {timeAgo(r.at)}
-                  </span>
-                </span>
-              </MenuItem>
-            )
-          })}
-        </MenuGroup>
-        {recent.length > 0 && (
-          <>
-            <MenuSeparator className={SEPARATOR} />
-            <MenuItem value="clear" className={MENU_ITEM}>
-              <Trash2Icon aria-hidden />
-              Clear history
-            </MenuItem>
-          </>
-        )}
       </MenuContent>
     </Menu>
   )

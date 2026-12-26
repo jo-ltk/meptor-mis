@@ -21,7 +21,6 @@ import {
 import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar"
 import { Dialog, DialogBackdrop, DialogContent, DialogShortcut, DialogTitle, DialogTrigger } from "@ui-sdk/react/dialog"
 import { ICONS } from "@/components/app-sidebar"
-import { ThemeToggle } from "@/components/theme-toggle"
 import { HeroMenuButton } from "@/components/page-hero-client"
 import { FOCUS } from "@/components/sdk/styles"
 import { useNavigationPending } from "@/components/navigation-progress"
@@ -57,12 +56,12 @@ export type PaletteProps = {
   actions: NavAction[]
   pages: NavGroup[]
   recent: RecentPage[]
+  onClearRecent: () => void
 }
 
 const palette = onDemand(() => import("@/components/search-palette").then((m) => m.default), true)
 const loadPalette = () => void palette.load().catch(() => {})
 const CreateMenu = onReach(() => import("@/components/navbar-menus").then((m) => m.CreateMenu))
-const RecentMenu = onReach(() => import("@/components/navbar-menus").then((m) => m.RecentMenu))
 const ProfileMenu = onReach(() => import("@/components/navbar-menus").then((m) => m.ProfileMenu))
 
 export const AREA_LABEL: Record<Area, string> = {
@@ -86,11 +85,6 @@ export const AREA_ICON: Record<Area, LucideIcon> = {
   ads: BriefcaseBusinessIcon,
 }
 
-const ICON_BUTTON = buttonVariants({
-  variant: "ghost",
-  size: "icon-sm",
-  className: "size-9 shrink-0 text-muted-foreground hover:text-foreground",
-})
 /** The round buttons look 36px and take a 44px thumb on phones. */
 const THUMB = "relative max-sm:after:absolute max-sm:after:-inset-1 max-sm:after:content-['']"
 
@@ -286,6 +280,7 @@ export function AppNavbar({
             actions={actions}
             pages={pages}
             recent={others}
+            onClearRecent={recent.clear}
           />
         </div>
         <div className="flex shrink-0 items-center justify-end gap-1.5 max-[374px]:gap-1 lg:flex-1 lg:basis-0">
@@ -304,18 +299,7 @@ export function AppNavbar({
               }}
             />
           )}
-          {/* Desktop only; on phones they are in the search palette. */}
-          <RecentMenu
-            recent={others}
-            onClear={recent.clear}
-            trigger={{
-              "aria-label": "Recently viewed",
-              className: cn(ICON_BUTTON, "hidden md:inline-flex"),
-              children: <HistoryIcon aria-hidden />,
-            }}
-          />
           <NotificationBell email={user.email} organisationId={organisationId} initialUnread={initialUnread} />
-          <ThemeToggle className={cn(ICON_BUTTON, "max-sm:hidden")} />
           <ProfileMenu
             user={user}
             demoRole={demoRole}

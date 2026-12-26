@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { FIRST_ADMIN, signInAsFirstAdmin } from "./first-admin"
 
-// Global top navbar (src/components/app-navbar.tsx): breadcrumb, search palette, + New, recent pages, theme, account.
+// Global top navbar (src/components/app-navbar.tsx): breadcrumb, search palette with recent pages, + New, account.
 // Uses the shared first admin (e2e/first-admin.ts): creates it if this file runs first, otherwise signs in.
 test.describe.configure({ mode: "serial" })
 
@@ -112,25 +112,19 @@ test("recently viewed pages come back in one click", async ({ page }) => {
   await page.goto("/dashboard/quotations")
   await expect(page.locator("#page-hero-title")).toBeVisible()
   await page.waitForTimeout(1200)
-  await navbar(page).getByRole("button", { name: "Recently viewed" }).click()
-  const menu = page.getByRole("menu")
-  await expect(menu.getByRole("menuitem", { name: /Monthly/ })).toBeVisible()
+  await navbar(page).getByRole("button", { name: "Search and quick actions" }).click()
+  const recent = page.getByRole("dialog", { name: "Search and quick actions" }).getByRole("group", { name: "Recently viewed" })
+  await expect(recent.getByRole("option", { name: /Monthly/ })).toBeVisible()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/recent.png` })
-  await menu.getByRole("menuitem", { name: /Monthly/ }).click()
+  await recent.getByRole("option", { name: /Monthly/ }).click()
   await page.waitForURL(/\/monthly/)
 })
 
-test("theme toggle and profile menu", async ({ page }) => {
+test("theme and profile menu", async ({ page }) => {
   await login(page)
   const bar = navbar(page)
   const html = page.locator("html")
   await expect(html).not.toHaveClass(/\bdark\b/)
-  await bar.getByRole("button", { name: "Toggle dark mode" }).click()
-  await expect(html).toHaveClass(/\bdark\b/)
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/desktop-dark.png` })
-  await bar.getByRole("button", { name: "Toggle dark mode" }).click()
-  await expect(html).not.toHaveClass(/\bdark\b/)
-
   await bar.getByRole("button", { name: "Account menu" }).click()
   const menu = page.getByRole("menu")
   await expect(menu.getByText(ADMIN.email)).toBeVisible()
@@ -157,7 +151,7 @@ test("phone and tablet keep every control reachable", async ({ page }) => {
     await page.setViewportSize(size)
     await page.goto("/dashboard/weekly")
     const bar = navbar(page)
-    for (const name of ["Search and quick actions", "Create new", "Toggle dark mode", "Account menu"])
+    for (const name of ["Search and quick actions", "Create new", "Account menu"])
       await expect(bar.getByRole("button", { name })).toBeVisible()
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/bar-${size.width}.png` })
   }

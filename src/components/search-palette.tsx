@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { CornerDownLeftIcon, HistoryIcon, SearchIcon } from "lucide-react"
+import { CornerDownLeftIcon, HistoryIcon, SearchIcon, Trash2Icon } from "lucide-react"
 import {
   Command,
   CommandEmpty,
@@ -19,6 +19,7 @@ import type { SearchRecord } from "@/lib/global-search"
 import { MODULE_LABEL, PAGE_KEYWORDS, paletteScore, searchHref, searchTargetsForRole, type NavGroup } from "@/lib/nav"
 import { recordSearchMessage, recordSearchState } from "@/lib/palette-state"
 import { READ_TIMEOUT_MS, timeoutSignal } from "@/lib/request-timeout"
+import { cn } from "@/lib/utils"
 
 const PALETTE_ITEM =
   "flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-sm text-foreground outline-none select-none data-highlighted:bg-accent [&_svg]:size-4 [&_svg]:shrink-0"
@@ -37,6 +38,7 @@ export default function SearchPalette({
   actions,
   pages,
   recent,
+  onClearRecent,
   open,
   close,
   go,
@@ -78,6 +80,7 @@ export default function SearchPalette({
   }, [open, q, firstTarget, router])
 
   const run = (value: string) => {
+    if (value === "clear-recent") return onClearRecent()
     const [kind, id] = [value.slice(0, value.indexOf(":")), value.slice(value.indexOf(":") + 1)]
     const href =
       kind === "record"
@@ -221,6 +224,12 @@ export default function SearchPalette({
                   <AreaTag area={r.area} />
                 </CommandItem>
               ))}
+              <CommandItem value="clear-recent" label="Clear history" className={cn(PALETTE_ITEM, "text-muted-foreground")}>
+                <CommandItemIcon>
+                  <Trash2Icon />
+                </CommandItemIcon>
+                Clear history
+              </CommandItem>
             </CommandGroup>
           )}
           {!q && <PageGroups pages={pages} />}
