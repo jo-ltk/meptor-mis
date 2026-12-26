@@ -96,12 +96,41 @@ test("+ New menu starts records from anywhere", async ({ page }) => {
   await page.goto("/dashboard/weekly")
   await navbar(page).getByRole("button", { name: "Create new" }).click()
   const menu = page.getByRole("menu")
-  for (const name of [/Candidate lead/, /Employer lead/, /Upload Excel/, /Company/, /Payment received/])
+  for (const name of [
+    /Candidate lead/,
+    /Employer lead/,
+    /Upload Excel/,
+    /Company/,
+    /Follow-up/,
+    /Quotation/,
+    /Invoice/,
+    /Payment received/,
+  ])
     await expect(menu.getByRole("menuitem", { name })).toBeVisible()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/new-menu.png` })
   await menu.getByRole("menuitem", { name: /Employer lead/ }).click()
   await page.waitForURL(/\/leads\/new\?type=employer/)
   await expect(page.getByRole("heading", { name: "Add an employer" })).toBeVisible()
+})
+
+test("+ New fits a phone without scrolling, and Follow-up lands on the enquiries", async ({ page }) => {
+  await login(page)
+  for (const size of [
+    { width: 360, height: 640 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size)
+    await page.goto("/dashboard/weekly")
+    await navbar(page).getByRole("button", { name: "Create new" }).click()
+    const menu = page.getByRole("menu")
+    await expect(menu.getByRole("menuitem", { name: /Payment received/ })).toBeInViewport({ ratio: 1 })
+    expect(await menu.evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth])).toEqual([0, 0])
+    for (const item of await menu.getByRole("menuitem").all()) expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/new-menu-${size.width}.png` })
+  }
+  await page.getByRole("menuitem", { name: /Follow-up/ }).click()
+  await page.waitForURL(/\/enquiries\?intent=follow-up/)
+  await expect(page.getByText("Find the enquiry and press")).toBeVisible()
 })
 
 test("recently viewed pages come back in one click", async ({ page }) => {

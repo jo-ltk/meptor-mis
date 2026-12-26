@@ -49,6 +49,7 @@ async function Content({ searchParams }: Props) {
   ])
   const canAdd = can(user.role, "bd:manage") && access.tabs.some((t) => t.href === "/dashboard/companies")
   const canCall = can(user.role, "bd:assigned:write")
+  const intent = str(sp.intent)
   const tabs = { value: queue ?? "", items: TABS }
   return (
     <BdPage
@@ -58,10 +59,15 @@ async function Content({ searchParams }: Props) {
       section={PATH}
       action={canAdd ? <NewEnquiryButton /> : undefined}
     >
-      {canAdd && str(sp.intent) === "enquiry" && <OpenOnArrival what={{ enquiry: true }} />}
-      {str(sp.intent) === "quotation" && (
+      {canAdd && intent === "enquiry" && <OpenOnArrival what={{ enquiry: true }} />}
+      {intent === "quotation" && (
         <BdIntentHint>
           Find the enquiry and press <strong>Make quotation</strong>.
+        </BdIntentHint>
+      )}
+      {canCall && intent === "follow-up" && (
+        <BdIntentHint>
+          Find the enquiry and press <strong>Log call</strong>. You pick the day of the next call there too.
         </BdIntentHint>
       )}
       {tasks ? (
@@ -124,9 +130,10 @@ async function Content({ searchParams }: Props) {
               </>
             }
             rows={result.rows.map(({ enquiry: e, company, service, source, assignee }) => {
+              const call =
+                canCall && !ENQUIRY_CLOSED.includes(e.status) ? ({ kind: "call", enquiryId: e.id, name: company.name } as const) : null
               const step =
-                enquiryStep({ id: e.id, status: e.status, company: company.name }, access.can) ??
-                (canCall && !ENQUIRY_CLOSED.includes(e.status) ? ({ kind: "call", enquiryId: e.id, name: company.name } as const) : null)
+                intent === "follow-up" ? call : (enquiryStep({ id: e.id, status: e.status, company: company.name }, access.can) ?? call)
               return {
                 id: e.id,
                 href: `${PATH}/${e.id}`,

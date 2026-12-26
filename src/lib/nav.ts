@@ -182,7 +182,12 @@ export function navTitlesForModule(id: ModuleId): string[] {
     .map((i) => i.title)
 }
 
-export type NavAction = NavItem & { module: NavModule; hint: string }
+export type NavAction = NavItem & {
+  module: NavModule
+  hint: string
+  /** The page the new record ends up on, when it is started from another list: both must be switched on. */
+  madeOn?: string
+}
 
 /**
  * "+ New" shortcuts in the top navbar: create-record pages and forms that are not sidebar entries. Each permission
@@ -244,6 +249,34 @@ export const NAV_ACTIONS: NavAction[] = [
     href: "/dashboard/enquiries?intent=enquiry",
     icon: "message-square-text",
     permission: "bd:manage",
+  },
+  {
+    module: "business-development",
+    title: "Follow-up",
+    hint: "Log a call, plan the next one",
+    href: "/dashboard/enquiries?intent=follow-up",
+    icon: "calendar-clock",
+    permission: "bd:assigned:write",
+    // An employee works from the call list and has no "+ New".
+    hideFor: ["employee"],
+  },
+  {
+    module: "business-development",
+    title: "Quotation",
+    hint: "Send a price for an enquiry",
+    href: "/dashboard/enquiries?intent=quotation",
+    madeOn: "/dashboard/quotations",
+    icon: "file-text",
+    permission: "bd:manage",
+  },
+  {
+    module: "business-development",
+    title: "Invoice",
+    hint: "Bill the client for a job",
+    href: "/dashboard/work?intent=invoice",
+    madeOn: "/dashboard/invoices",
+    icon: "receipt",
+    permission: "bd:finance",
   },
   {
     module: "business-development",
@@ -333,7 +366,8 @@ export function actionsForRole(
     (a) =>
       navItemVisible(a, role) &&
       inProfile(profile, a.module) &&
-      (!enabled || (enabled.includes(a.module) && moduleAvailable(a.href, enabled, disabledParts))),
+      (!enabled ||
+        (enabled.includes(a.module) && [a.href, a.madeOn ?? a.href].every((href) => moduleAvailable(href, enabled, disabledParts)))),
   )
 }
 
@@ -377,7 +411,7 @@ export type BreadcrumbLocation = {
 /** "+ New" intent flows land on a list page (?intent=…): the breadcrumb names the intent, not just the list. */
 const INTENT_LEAF: Record<string, Record<string, string>> = {
   "/dashboard/companies": { enquiry: "New enquiry", company: "New company" },
-  "/dashboard/enquiries": { quotation: "New quotation", enquiry: "New enquiry" },
+  "/dashboard/enquiries": { quotation: "New quotation", enquiry: "New enquiry", "follow-up": "New follow-up" },
   "/dashboard/quotations": { work: "New work order" },
   "/dashboard/work": { invoice: "New invoice" },
 }
@@ -532,7 +566,7 @@ export function navPathFor(pathname: string, leadType?: string | null, intent?: 
   // "+ New" intent flows: the menu highlights where the new record will live, not the list it was started from.
   const intentHome: Record<string, Record<string, string>> = {
     "/dashboard/companies": { enquiry: "/dashboard/enquiries" },
-    "/dashboard/enquiries": { quotation: "/dashboard/quotations" },
+    "/dashboard/enquiries": { quotation: "/dashboard/quotations", "follow-up": "/dashboard/follow-ups" },
     "/dashboard/quotations": { work: "/dashboard/work" },
     "/dashboard/work": { invoice: "/dashboard/invoices" },
   }

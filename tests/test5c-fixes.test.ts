@@ -63,6 +63,7 @@ describe("breadcrumb intent pages (TEST5 C)", () => {
       nested: true,
     })
     expect(locationForPath("/dashboard/enquiries", { intent: "quotation" })).toMatchObject({ leaf: "New quotation" })
+    expect(locationForPath("/dashboard/enquiries", { intent: "follow-up" })).toMatchObject({ leaf: "New follow-up" })
     expect(locationForPath("/dashboard/quotations", { intent: "work" })).toMatchObject({ leaf: "New work order" })
     expect(locationForPath("/dashboard/work", { intent: "invoice" })).toMatchObject({ leaf: "New invoice" })
     expect(locationForPath("/dashboard/companies")).toMatchObject({ section: "Companies", nested: false })

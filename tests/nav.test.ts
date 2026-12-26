@@ -36,6 +36,16 @@ describe("top navbar shortcuts", () => {
     expect(searchTargetsForRole("viewer")).toHaveLength(SEARCH_TARGETS.length)
   })
 
+  it("offers every step of a deal, in the order it happens", () => {
+    for (const role of ["admin", "manager"] as const)
+      expect(
+        actionsForRole(role)
+          .filter((a) => a.module === "business-development")
+          .map((a) => a.title),
+      ).toEqual(["Company", "Enquiry", "Follow-up", "Quotation", "Invoice", "Payment received"])
+    expect(new Set(NAV_ACTIONS.map((a) => a.href)).size).toBe(NAV_ACTIONS.length)
+  })
+
   it("builds search links that the list pages read", () => {
     const candidates = SEARCH_TARGETS.find((t) => t.id === "candidates")!
     expect(searchHref(candidates, "  Asha K ")).toBe("/dashboard/candidates?scope=all&q=Asha+K")

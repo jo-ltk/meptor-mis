@@ -25,6 +25,7 @@ import {
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
+  MenuItemIcon,
   MenuItemIndicator,
   MenuRadioGroup,
   MenuRadioItem,
@@ -47,35 +48,73 @@ import { cn } from "@/lib/utils"
 
 const SEPARATOR = "mx-1 my-1 h-px bg-border"
 
-/** "+ New": start a record from anywhere, grouped by module. */
+/** "+ New": start a record from anywhere, grouped by module. Two columns; on a phone, tiles two in a row, so it fits without scrolling. */
 export function CreateMenu({ actions, trigger, startOpen }: Reached & { actions: NavAction[] }) {
   const groups = MODULE_IDS.map((module) => ({ module, items: actions.filter((a) => a.module === module) })).filter(
     (g) => g.items.length > 0,
   )
+  // Business Development has as many entries as the others together.
+  const columns = [
+    groups.filter((g) => g.module !== "business-development"),
+    groups.filter((g) => g.module === "business-development"),
+  ].filter((c) => c.length > 0)
+  const two = columns.length > 1
   return (
     <Menu {...useOpen(undefined, startOpen)}>
       <MenuTrigger {...trigger} />
-      <MenuContent align="end" sideOffset={8} collisionPadding={12} className={cn(POPUP, "w-80 max-w-[calc(100vw-1.5rem)] p-1.5")}>
-        {groups.map((g, i) => (
-          <Fragment key={g.module}>
-            {i > 0 && <MenuSeparator className={SEPARATOR} />}
-            <MenuGroup>
-              <MenuGroupLabel className={MENU_LABEL}>{MODULE_LABEL[g.module]}</MenuGroupLabel>
-              {g.items.map((a) => {
-                const Icon = iconFor(a.icon)
-                return (
-                  <MenuItem key={a.href} render={<Link href={a.href} prefetch={false} />} className={cn(MENU_ITEM, "items-start py-2")}>
-                    <Icon aria-hidden className="mt-0.5" />
-                    <span className="grid min-w-0 leading-snug">
-                      <span className="font-medium text-foreground">{a.title}</span>
-                      <span className="truncate text-xs text-muted-foreground">{a.hint}</span>
-                    </span>
-                  </MenuItem>
-                )
-              })}
-            </MenuGroup>
-          </Fragment>
-        ))}
+      <MenuContent
+        align="end"
+        sideOffset={8}
+        collisionPadding={12}
+        className={cn(
+          POPUP,
+          "max-h-(--available-height) w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-xl p-2",
+          two ? "sm:w-[min(38rem,calc(100vw-1.5rem))]" : "sm:w-80",
+        )}
+      >
+        <div className={cn(two && "sm:grid sm:grid-cols-2")}>
+          {columns.map((column, c) => (
+            <div
+              key={column[0].module}
+              className={cn(
+                two && c === 0 && "sm:pr-2",
+                c > 0 && "border-border max-sm:mt-2 max-sm:border-t max-sm:pt-1 sm:border-l sm:pl-2",
+              )}
+            >
+              {column.map((g, i) => (
+                <Fragment key={g.module}>
+                  {i > 0 && <MenuSeparator className={cn(SEPARATOR, "max-sm:mx-0 max-sm:mt-2")} />}
+                  <MenuGroup>
+                    <MenuGroupLabel className={cn(MENU_LABEL, "px-2")}>{MODULE_LABEL[g.module]}</MenuGroupLabel>
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1 sm:gap-0">
+                      {g.items.map((a) => {
+                        const Icon = iconFor(a.icon)
+                        return (
+                          <MenuItem
+                            key={a.href}
+                            render={<Link href={a.href} prefetch={false} />}
+                            className={cn(
+                              MENU_ITEM,
+                              "group/new rounded-lg p-2 max-sm:min-h-12 max-sm:bg-muted/60 max-sm:last:odd:col-span-2 [&_svg]:text-inherit",
+                            )}
+                          >
+                            <MenuItemIcon className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/8 text-primary transition-colors group-data-highlighted/new:bg-primary group-data-highlighted/new:text-primary-foreground motion-reduce:transition-none">
+                              <Icon aria-hidden />
+                            </MenuItemIcon>
+                            <span className="grid min-w-0 leading-snug">
+                              <span className="font-medium text-foreground">{a.title}</span>
+                              <span className="truncate text-xs text-muted-foreground max-sm:hidden">{a.hint}</span>
+                            </span>
+                          </MenuItem>
+                        )
+                      })}
+                    </div>
+                  </MenuGroup>
+                </Fragment>
+              ))}
+            </div>
+          ))}
+        </div>
       </MenuContent>
     </Menu>
   )

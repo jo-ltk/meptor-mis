@@ -327,6 +327,12 @@ describe("parts (sub-options inside a module)", () => {
     expect(actionHrefs([])).toContain("/dashboard/leads/new?type=employer")
     expect(actionHrefs(["employers"])).not.toContain("/dashboard/leads/new?type=employer")
     expect(actionHrefs(["employers"])).toContain("/dashboard/candidates/new")
+    // Started from another list: gone when either that list or the page of the new record is switched off.
+    const quotation = "/dashboard/enquiries?intent=quotation"
+    const invoice = "/dashboard/work?intent=invoice"
+    expect(actionHrefs([])).toEqual(expect.arrayContaining([quotation, invoice]))
+    for (const off of ["bd-enquiries", "bd-quotations"]) expect(actionHrefs([off])).not.toContain(quotation)
+    for (const off of ["bd-work-orders", "bd-invoices"]) expect(actionHrefs([off])).not.toContain(invoice)
     expect(searchTargetsForRole("admin", "full", enabled, ["bd-companies"] as never).map((t) => t.id)).not.toContain("companies")
   })
 })
