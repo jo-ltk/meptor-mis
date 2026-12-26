@@ -133,7 +133,8 @@ export function detectKind(filename: string, buf: Uint8Array): FileKind {
 /** Convert an ExcelJS cell value into a plain value, without evaluating formulas. */
 export function cellToPlain(v: ExcelJS.CellValue): unknown {
   if (v === null || v === undefined) return null
-  if (v instanceof Date) return v
+  // A date cell with a broken number inside has no day: kept, it stopped the whole import.
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v
   if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") return typeof v === "string" ? v.trim() : v
   if (typeof v === "object") {
     const o = v as unknown as Record<string, unknown>
@@ -177,6 +178,9 @@ function uniqueHeaders(raw: unknown[]): string[] {
     return name
   })
 }
+
+/** One stray cell at the far right makes a sheet 16,384 columns wide, and every row is read at full width. */
+const MAX_COLUMNS = 500
 
 /** How many rows from the top may hold a title, a logo or an address before the headings. */
 const HEADER_SEARCH_ROWS = 20
@@ -236,6 +240,10 @@ export function sheetFromMatrix(
   // As wide as the widest row: a column without a heading is still the client's data ("Column 5").
   let width = 0
   for (const { cells } of matrix.slice(hIdx)) for (let c = cells.length; c > width; c--) if (!isEmpty(cells[c - 1])) width = c
+  if (width > MAX_COLUMNS)
+    throw new FileRejectedError(
+      `The sheet "${name}" is ${width} columns wide; a list can have ${MAX_COLUMNS} at most. Delete the columns you do not need, save the file and choose it again.`,
+    )
   const headers = uniqueHeaders(Array.from({ length: width }, (_, c) => headerCells[c]))
   const rows: ParsedSheet["rows"] = []
   let truncated = false
