@@ -52,10 +52,12 @@ async function _updateWorkStatus(input: {
     if (!order) throw new BusinessRuleError("Work order not found.")
     await assertActive("workOrder", order.id)
     if (me.role === "employee" && order.assigneeId !== me.id) throw new PermissionError()
+    // Nothing changes (a repeated save, or only a note was added): no "In Progress → In Progress" line in the history.
+    // Another end date for finished work is a change, so that one is still refused below.
+    if (order.status === input.status && (order.status !== "Completed" || !input.actualEndDate || input.actualEndDate === order.actualEndDate))
+      return true
     if (order.status === "Cancelled" || order.status === "Completed")
       throw new BusinessRuleError("Completed or cancelled work cannot be changed.")
-    // Nothing changes (a repeated save, or only a note was added): no "In Progress → In Progress" line in the history.
-    if (order.status === input.status) return true
     const actualEndDate = input.status === "Completed" ? input.actualEndDate || isoToday() : null
     await tx
       .update(s.bdWorkOrders)
