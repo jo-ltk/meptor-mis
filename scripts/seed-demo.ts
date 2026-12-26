@@ -18,6 +18,7 @@ import ExcelJS from "exceljs"
 import { sql } from "drizzle-orm"
 import { closeDb, databaseUrl, getDb } from "@/db"
 import { ensureDatabase } from "@/db/bootstrap"
+import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
 import { getAuth } from "@/lib/auth"
 import { DEFAULT_LOOKUPS, DEFAULT_STAGES } from "@/lib/config/defaults"
@@ -174,7 +175,7 @@ async function workbook(type: DataType, rows: Record<string, unknown>[]) {
 
 async function importFile(type: DataType, rows: Record<string, unknown>[], asOf: ISODate, userId: string, label: string) {
   const buf = await workbook(type, rows)
-  const key = newStorageKey("xlsx")
+  const key = newStorageKey(requireCurrentOrgId(), "xlsx")
   await getLocalStorage().write(key, buf)
   const filename = `DEMO ${label}.xlsx`
   const staged = await stageImport(getDb(), {
@@ -471,7 +472,7 @@ async function importFileWithExtras(type: DataType, rows: Record<string, unknown
   ws.addRow(cols)
   for (const r of rows) ws.addRow(cols.map((c) => r[c] ?? null))
   const buf = new Uint8Array(await wb.xlsx.writeBuffer())
-  const key = newStorageKey("xlsx")
+  const key = newStorageKey(requireCurrentOrgId(), "xlsx")
   await getLocalStorage().write(key, buf)
   const staged = await stageImport(getDb(), {
     allowMadeUpPhones: true,

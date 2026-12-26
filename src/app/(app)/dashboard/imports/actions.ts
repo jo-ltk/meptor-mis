@@ -27,7 +27,8 @@ const MAX_THROUGH_SERVER = 4 * 1024 * 1024
 export async function requestUpload(input: { filename: string; size: number; contentType: string }) {
   return runAction(async (tx) => {
     const user = await requirePermission("imports:manage")
-    await enforceRateLimit(`upload:user:${user.id}:org:${await requireCurrentOrgId()}`, 30, 600)
+    const organisationId = await requireCurrentOrgId()
+    await enforceRateLimit(`upload:user:${user.id}:org:${organisationId}`, 30, 600)
     const settings = await getSettings(tx)
     const name = String(input.filename ?? "").slice(0, 255)
     const lower = name.toLowerCase()
@@ -40,7 +41,7 @@ export async function requestUpload(input: { filename: string; size: number; con
     if (input.size > settings.maxUploadMb * 1024 * 1024)
       throw new FileRejectedError(`The file is larger than ${settings.maxUploadMb} MB. Please split it or remove unused columns.`)
     checkDeclaredMime(ext, input.contentType)
-    const key = newStorageKey(ext)
+    const key = newStorageKey(organisationId, ext)
     const expiresAt = Date.now() + 300_000
     // Uploads pass through our server so the five-minute, user-bound token is enforced before storage is written.
     // A provider-signed upload URL can have a longer lifetime than the user-bound import token.

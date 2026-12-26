@@ -27,9 +27,9 @@ export type BackupIo = {
   list(): Promise<string[]>
 }
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
-// The bucket holds import originals (imports/YYYY/MM/<uuid>.xlsx|csv) and branding logos
+// The bucket holds import originals (imports/<org uuid>/YYYY/MM/<uuid>.xlsx|csv, older ones without the org) and branding logos
 // (branding/<org uuid>/<uuid>.png|jpg|webp|ico) — both are business files and both must be backed up.
-const KEY = new RegExp(`^(?:imports/\\d{4}/\\d{2}/${UUID}\\.(?:xlsx|csv)|branding/${UUID}/${UUID}\\.(?:png|jpg|webp|ico))$`, "i")
+const KEY = new RegExp(`^(?:imports/(?:${UUID}/)?\\d{4}/\\d{2}/${UUID}\\.(?:xlsx|csv)|branding/${UUID}/${UUID}\\.(?:png|jpg|webp|ico))$`, "i")
 const BUCKET = /^[a-z0-9][a-z0-9._-]{0,99}$/i
 
 function assertBucket(bucket: string) {

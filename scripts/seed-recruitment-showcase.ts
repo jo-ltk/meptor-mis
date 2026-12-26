@@ -19,7 +19,7 @@ import { createHash } from "node:crypto"
 import ExcelJS from "exceljs"
 import { and, asc, eq, inArray, like, sql } from "drizzle-orm"
 import { closeDb, databaseUrl, getAuthDb, getDb } from "@/db"
-import { withUserContext } from "@/db/rls"
+import { requireCurrentOrgId, withUserContext } from "@/db/rls"
 import { ensureDatabase } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { DEFAULT_LOOKUPS, DEFAULT_STAGES } from "@/lib/config/defaults"
@@ -300,7 +300,7 @@ async function importPart(type: DataType, rows: Record<string, unknown>[], asOf:
   ws.addRow(cols)
   for (const r of rows) ws.addRow(cols.map((c) => r[c] ?? null))
   const buf = new Uint8Array(await wb.xlsx.writeBuffer())
-  const key = newStorageKey("xlsx")
+  const key = newStorageKey(requireCurrentOrgId(), "xlsx")
   await getStorage().write(key, buf, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
   const filename = `${filePrefix}${label}.xlsx`
   // Each export is staged and committed as the administrator (verified RLS context), in its own short transaction.

@@ -538,7 +538,7 @@ async function batchByName(filename: string) {
 
 async function stageFile(type: DataType, rows: Record<string, unknown>[], asOf: ISODate, user: U, filename: string) {
   const { cols, buf } = await workbook(type, rows)
-  const key = newStorageKey("xlsx")
+  const key = newStorageKey(orgId(), "xlsx")
   await getStorage().write(key, buf, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
   return withUserContext(user.id, orgId(), () =>
     stageImport(getDb(), {
