@@ -144,6 +144,9 @@ function leadComparable(type: LeadType, n: Record<string, unknown>, mapped: Set<
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== null))
 }
 
+/** How many earlier rows of a file with the same phone or e-mail are compared with a new row. */
+const SAME_CONTACT = 25
+
 /**
  * What makes two rows with one phone number / e-mail the same entry: for a candidate the position applied for (one person can
  * apply for several), for a company its name, for HR services the service asked for. Where the position or service is missing
@@ -366,11 +369,15 @@ async function classifyRows(
     const stageLabel = (id: number) => stageLabels.get(id) ?? String(id)
     const sourceName = (id: number | null) => (id ? (sourceNames.get(id) ?? null) : null)
     const seenExt = new Map<string, number>()
-    /** Contact key → the rows of this file that have it. */
+    /** Contact key → the rows of this file that have it. One number typed on every row stays cheap: only the first SAME_CONTACT are compared. */
     const seenContact = new Map<string, { row: number; entry: Entry }[]>()
     const seenDetails = new Map<string, number>()
     const remember = (keys: string[], row: number, entry: Entry) => {
-      for (const k of keys) seenContact.set(k, [...(seenContact.get(k) ?? []), { row, entry }])
+      for (const k of keys) {
+        const rows = seenContact.get(k)
+        if (!rows) seenContact.set(k, [{ row, entry }])
+        else if (rows.length < SAME_CONTACT) rows.push({ row, entry })
+      }
     }
 
     for (const r of results) {
