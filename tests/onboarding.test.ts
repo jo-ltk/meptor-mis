@@ -61,6 +61,9 @@ vi.mock("@/lib/organisation-context", async () => {
     resolveActiveOrganisationMemo: resolve,
     withActiveOrganisationContext: async (_u: string, _o: unknown, fn: (tx: unknown) => Promise<unknown>) =>
       fn((await import("@/db")).getDb()),
+    organisationSteps: async () => ({
+      transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn((await import("@/db")).getDb()),
+    }),
   }
 })
 
