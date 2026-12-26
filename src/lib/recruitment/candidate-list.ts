@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import type { CandidateRow, CandidateView } from "./candidate-view"
@@ -13,39 +13,32 @@ export { LEAD_PAGE_SIZE as CANDIDATE_PAGE_SIZE } from "./lead-list"
 
 /** The candidates, plus the CV share of each that needs something first. */
 export async function candidateList(db: DbOrTx, input: LeadListInput<CandidateView>) {
-  const list = await leadList<CandidateView, CandidateRow>(
+  const { candidateSubmissions: cv } = s
+  type Share = Parameters<typeof mostUrgent>[0][number]
+  const list = await leadList<CandidateView, CandidateRow & { shares: Share[] | null }>(
     db,
     {
       type: "candidate",
-      columns: { jobRole: s.leads.jobRole, email: s.leads.email },
+      columns: {
+        jobRole: s.leads.jobRole,
+        email: s.leads.email,
+        shares: (await vacanciesReady(db))
+          ? sql`(SELECT json_agg(json_build_object('interviewStage', cv.interview_stage, 'interviewDate', cv.interview_date, 'outcome', cv.outcome))
+              FROM ${cv} cv JOIN leads employer ON employer.id = cv.employer_lead_id
+              WHERE cv.organisation_id = ${input.organisationId} AND cv.candidate_lead_id = ${s.leads.id}
+                AND cv.outcome IN ('pending', 'shortlisted', 'selected') AND employer.archived_at IS NULL)`
+          : sql`NULL`,
+      },
       categories: { active: ["open", "on_hold"], joined: ["won"], closed: ["lost"] },
       search: [s.leads.jobRole],
     },
     input,
   )
-  const ids = list.rows.filter((r) => !isFinished(r.stageCategory)).map((r) => r.id)
-  const { candidateSubmissions: cv } = s
-  const shares =
-    ids.length && (await vacanciesReady(db))
-      ? await db
-          .select({ of: cv.candidateLeadId, interviewStage: cv.interviewStage, interviewDate: cv.interviewDate, outcome: cv.outcome })
-          .from(cv)
-          .innerJoin(s.leads, eq(s.leads.id, cv.employerLeadId))
-          .where(
-            and(
-              eq(cv.organisationId, input.organisationId),
-              inArray(cv.candidateLeadId, ids),
-              inArray(cv.outcome, ["pending", "shortlisted", "selected"]),
-              isNull(s.leads.archivedAt),
-            ),
-          )
-      : []
-  const share = (id: string) =>
-    mostUrgent(
-      shares.filter((x) => x.of === id),
-      input.today,
-    )
-  return { ...list, rows: list.rows.map((r): CandidateRow => ({ ...r, share: share(r.id) })) }
+  const withShare = ({ shares, ...r }: (typeof list.rows)[number]): CandidateRow => ({
+    ...r,
+    share: mostUrgent((!isFinished(r.stageCategory) && shares) || [], input.today),
+  })
+  return { ...list, rows: list.rows.map(withShare), archived: list.archived.map(({ shares, ...r }): CandidateRow => (void shares, r)) }
 }
 
 /** The team, and the positions already in use here, offered while typing: a position worded like the vacancy is what makes the two match. */

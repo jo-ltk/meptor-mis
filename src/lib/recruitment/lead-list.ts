@@ -5,7 +5,7 @@ import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import type { Range } from "@/lib/dates"
 import { followableCategories, type LeadType, type Platform, type StageCategory } from "@/lib/domain"
-import { jsonRows } from "@/db/json-rows"
+import { together } from "@/db/together"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetCursor, type PageDirection } from "@/lib/pagination"
 import { UNASSIGNED, type LeadRow, type LeadSort, type LeadStage } from "./lead-view"
 
@@ -108,6 +108,8 @@ export function remembered<T>(read: (db: DbOrTx, scope: LeadScope) => Promise<T>
   }
 }
 
+const NOTHING = sql<Record<string, never>>`SELECT WHERE false`
+
 /** One page of records with the counts of every view, read by plain queries (the reporting engine loads the whole history). */
 export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, spec: LeadListSpec<V>, input: LeadListInput<V>) {
   const category = s.stageDefinitions.category
@@ -179,23 +181,26 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
     return { ...rest, version: (updatedAt as Date).toISOString() } as unknown as R
   }
 
-  const read = async (raw: string | null) => {
+  const pageAt = (raw: string | null) => {
     const parsed = parseDirCursor(raw)
     // A cursor of another order (or a changed one) starts at the first page.
     const { dir, cursor } = newest && parsed.cursor && !NEWEST_KEY.test(parsed.cursor.k) ? parseDirCursor(null) : parsed
     const back = queryDescending(descending, dir)
-    const found = (await select({ ...columns, ck: key })
+    const read = select({ ...columns, ck: key })
       .where(and(where, beyond(cursor, dir)))
       .orderBy(...[...(newest ? [s.leads.enquiryDate, s.leads.createdAt] : [key]), s.leads.id].map((c) => (back ? desc(c) : asc(c))))
-      .limit(LEAD_PAGE_SIZE + 1)) as (Record<string, unknown> & { ck: string; id: string })[]
-    return finishKeysetPage(
-      found,
-      LEAD_PAGE_SIZE,
-      dir,
-      !!cursor,
-      (r) => r.ck,
-      (r) => r.id,
-    )
+      .limit(LEAD_PAGE_SIZE + 1)
+    type Found = Record<string, unknown> & { ck: string; id: string }
+    const of = (found: Record<string, unknown>[]) =>
+      finishKeysetPage(
+        found as Found[],
+        LEAD_PAGE_SIZE,
+        dir,
+        !!cursor,
+        (r) => r.ck,
+        (r) => r.id,
+      )
+    return { read, of }
   }
   const count = (extra?: SQL) =>
     db
@@ -205,18 +210,16 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
       .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
       .where(and(where, extra))
 
-  // One after the other: these share the transaction's single connection.
-  let page = await read(input.cursor ?? null)
-  // A cursor from before a change can point past every row that is left: show the first page, not an empty one.
-  if (!page.rows.length && input.cursor) page = await read(null)
-  const top = page.rows[0]
   const filtered = view !== "all" || search || input.stageId || input.owner || input.period
 
   const perStageRows = db
     .select({
-      id: sql`${s.leads.stageId}`.as("id"),
-      all: sql`count(*)`.as("all"),
-      ...Object.fromEntries(Object.entries(conditions).map(([k, c]) => [k, sql`count(*) FILTER (WHERE ${c})`.as(k)])),
+      id: s.leads.stageId,
+      all: sql<number>`count(*)`,
+      ...(Object.fromEntries(Object.entries(conditions).map(([k, c]) => [k, sql<number>`count(*) FILTER (WHERE ${c})`])) as Record<
+        string,
+        SQL<number>
+      >),
     })
     .from(s.leads)
     .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
@@ -229,55 +232,61 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
       label: s.stageDefinitions.label,
       category,
       rank: s.stageDefinitions.rank,
-      isActive: sql`${s.stageDefinitions.isActive}`.as("isActive"),
+      isActive: s.stageDefinitions.isActive,
     })
     .from(s.stageDefinitions)
     .where(and(eq(s.stageDefinitions.organisationId, input.organisationId), eq(s.stageDefinitions.leadType, spec.type)))
     .orderBy(asc(s.stageDefinitions.sortOrder), asc(s.stageDefinitions.id))
   // The names on the records, for the filter only: older imports can hold people who are not in the team.
   const ownerRows = db
-    .selectDistinct({ name: sql`${s.leads.assignedTo}`.as("name") })
+    .selectDistinct({ name: s.leads.assignedTo })
     .from(s.leads)
     .where(and(live, isNotNull(s.leads.assignedTo)))
     .orderBy(asc(s.leads.assignedTo))
-  // Everything around the rows, in one statement.
-  const [around] = await db
-    .select({
-      perStage: jsonRows<{ id: number; all: number } & Record<string, number>>(perStageRows),
-      stages: jsonRows<Omit<LeadStage, "count"> & { isActive: boolean }>(stageRows),
-      owners: jsonRows<{ name: string }>(ownerRows),
-      total: filtered ? sql<number | null>`${count()}` : sql<null>`NULL`,
-      offset: page.prevCursor && top ? sql<number>`${count(beyond({ k: top.ck, id: top.id }, "prev"))}` : sql<number>`0`,
-    })
-    .from(sql`(SELECT 1) AS one`)
-  const { perStage, stages, offset } = around
-  const owners = around.owners.map((x) => x.name.trim()).filter(Boolean)
+  // Someone searching for an archived record must be able to tell that it exists.
+  const archivedRows = search
+    ? select(columns)
+        .where(and(all, isNotNull(s.leads.archivedAt), search))
+        .orderBy(desc(s.leads.archivedAt), desc(s.leads.id))
+        .limit(ARCHIVED_MATCH_LIMIT + 1)
+    : NOTHING
+  const asked = pageAt(input.cursor ?? null)
+  const [rows, perStage, stages, people, counted, archived] = await together(
+    db,
+    asked.read,
+    perStageRows,
+    stageRows,
+    ownerRows,
+    filtered ? count() : NOTHING,
+    archivedRows,
+  )
+  let page = asked.of(rows)
+  // A cursor from before a change can point past every row that is left: show the first page, not an empty one.
+  if (!page.rows.length && input.cursor) {
+    const first = pageAt(null)
+    page = first.of(await first.read)
+  }
+  const top = page.rows[0]
+  const [before] = page.prevCursor && top ? await count(beyond({ k: top.ck, id: top.id }, "prev")) : []
+  const owners = people.map((x) => x.name!.trim()).filter(Boolean)
 
   const inStage = new Map(perStage.map((x) => [x.id, x.all]))
   const counts = Object.fromEntries([
-    ...["all", ...Object.keys(conditions)].map((k) => [k, perStage.reduce((sum, x) => sum + x[k], 0)]),
+    ...["all", ...Object.keys(conditions)].map((k) => [k, perStage.reduce((sum, x) => sum + (x as Record<string, number>)[k], 0)]),
     ...Object.entries<StageCategory[]>(spec.categories as Record<string, StageCategory[]>).map(([k, list]) => [
       k,
       stages.filter((x) => (list as string[]).includes(x.category)).reduce((sum, x) => sum + (inStage.get(x.id) ?? 0), 0),
     ]),
   ]) as Record<V, number>
 
-  const total = around.total ?? counts["all" as V]
-
-  // Someone searching for an archived record must be able to tell that it exists.
-  const archived = search
-    ? await select(columns)
-        .where(and(all, isNotNull(s.leads.archivedAt), search))
-        .orderBy(desc(s.leads.archivedAt), desc(s.leads.id))
-        .limit(ARCHIVED_MATCH_LIMIT + 1)
-    : []
+  const total = (counted as { n: number }[])[0]?.n ?? counts["all" as V]
 
   return {
     rows: page.rows.map(toRow),
     nextCursor: page.nextCursor,
     prevCursor: page.prevCursor,
     total,
-    offset,
+    offset: before?.n ?? 0,
     counts,
     stages: stages.filter((x) => x.isActive || inStage.has(x.id)).map((x): LeadStage => ({ ...x, count: inStage.get(x.id) ?? 0 })),
     owners,
