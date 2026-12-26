@@ -127,6 +127,9 @@ export function pct(a: number, b: number): number | null {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+/** One date of a lead; `at` = the place of the lead in its list. */
+type DatedLead = { date: ISODate; at: number; lead: RLead }
+
 export class MisEngine {
   readonly stages: RStage[]
   readonly stageById: Map<number, RStage>
@@ -337,14 +340,7 @@ export class MisEngine {
    * engine (`what` names them), so a figure only looks at the leads of its own period: a report asks for hundreds of figures.
    */
   private selectDated(r: Range, f: LeadFilter, what: string, dates: (l: RLead) => readonly (ISODate | null | undefined)[]): RLead[] {
-    const key = `${what}|${f.type ?? ""}|${f.platform ?? ""}`
-    let index = this.dateIndex.get(key)
-    if (!index) {
-      index = this.bucket(f.type, f.platform)
-        .flatMap((lead, at) => dates(lead).flatMap((date) => (date ? [{ date, at, lead }] : [])))
-        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-      this.dateIndex.set(key, index)
-    }
+    const index = this.datesInOrder(f, what, dates)
     const firstWhere = (is: (date: ISODate) => boolean) => {
       let low = 0
       let high = index.length
@@ -365,7 +361,22 @@ export class MisEngine {
       .filter((x, i, all) => (!i || all[i - 1].at !== x.at) && (!pred || pred(x.lead)))
       .map((x) => x.lead)
   }
-  private readonly dateIndex = new Map<string, { date: ISODate; at: number; lead: RLead }[]>()
+  private readonly dateIndex = new Map<string, DatedLead[]>()
+
+  /** One platform's dates are picked from everybody's: reading and sorting the dates is the slow part, and reports ask for all platforms. */
+  private datesInOrder(f: LeadFilter, what: string, dates: (l: RLead) => readonly (ISODate | null | undefined)[]): DatedLead[] {
+    const key = `${what}|${f.type ?? ""}|${f.platform ?? ""}`
+    let index = this.dateIndex.get(key)
+    if (!index) {
+      index = f.platform
+        ? this.datesInOrder({ type: f.type }, what, dates).filter((x) => x.lead.platform === f.platform)
+        : this.bucket(f.type)
+            .flatMap((lead, at) => dates(lead).flatMap((date) => (date ? [{ date, at, lead }] : [])))
+            .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+      this.dateIndex.set(key, index)
+    }
+    return index
+  }
 
   leadsOf(f: LeadFilter = {}) {
     return this.select(f)

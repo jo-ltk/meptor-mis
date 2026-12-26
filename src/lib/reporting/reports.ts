@@ -431,7 +431,8 @@ export function unpaidByCurrency(m: MisEngine, asOf: ISODate, owed?: BdIncome): 
 }
 
 /** `bd`: BD payments received in the week. `owed`: BD money unpaid at its end (bdReport's outstandingMinor). */
-export function weekly(m: MisEngine, r: Range, bd?: BdIncome, owed?: BdIncome) {
+export const weekly = oncePerEngine(weeklyOf)
+function weeklyOf(m: MisEngine, r: Range, bd?: BdIncome, owed?: BdIncome) {
   const sections: ReportSection[] = []
   const byPlatform = (fn: (p: Platform | null) => number): Pick<PlatformRow, "google" | "meta" | "other" | "total"> => ({
     google: fn("google"),
@@ -640,7 +641,8 @@ export function monthlyRanges(month: ISODate, fyStartMonth: number): [Range, Ran
 export const monthlyOwedDates = (month: ISODate): ISODate[] => [monthRange(month).to, previousMonth(month).to]
 
 /** `owed`: BD money unpaid at the end of the month and of the month before (bdOutstanding of monthlyOwedDates). */
-export function monthly(
+export const monthly = oncePerEngine(monthlyOf)
+function monthlyOf(
   m: MisEngine,
   month: ISODate,
   bd?: readonly NonNullable<BdIncome>[] | null,
