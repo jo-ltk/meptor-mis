@@ -17,6 +17,6 @@ export function onReach<P extends object>(load: () => Promise<ComponentType<P & 
     const { reached, button } = useReached(code)
     const Loaded = code.now
     if (!reached || !Loaded) return <Button type="button" aria-haspopup="menu" aria-expanded={false} {...trigger} {...button} />
-    return <Loaded {...(props as unknown as P)} trigger={{ ...trigger, autoFocus: reached === "focus" }} startOpen={reached === "open"} />
+    return <Loaded {...(props as unknown as P)} trigger={{ ...trigger, autoFocus: reached !== "pointer" }} startOpen={reached === "open"} />
   }
 }

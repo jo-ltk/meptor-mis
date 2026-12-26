@@ -1,6 +1,6 @@
 "use client"
 
-import { lazy, Suspense } from "react"
+import { lazy, Suspense, useState } from "react"
 import { ChevronDownIcon } from "lucide-react"
 import { controlClass } from "@/components/ui/control"
 import { onDemand } from "@/lib/on-demand"
@@ -23,6 +23,8 @@ export type DropdownProps = {
   required?: boolean
   placeholder?: string
   disabled?: boolean
+  /** false: a press outside closes the list and also reaches what it was aimed at. */
+  modal?: false
   className?: string
   id?: string
   "aria-label"?: string
@@ -32,8 +34,10 @@ export type DropdownProps = {
 const LONG = 20
 const code = onDemand(() => import("./dropdown-list"), true)
 // For a form's dropdown, which is there from the start.
-const Short = lazy(() => import("./dropdown-list").then((m) => ({ default: m.ShortDropdown })))
-const Search = lazy(() => import("./dropdown-list").then((m) => ({ default: m.SearchDropdown })))
+const FORM = {
+  ShortDropdown: lazy(() => import("./dropdown-list").then((m) => ({ default: m.ShortDropdown }))),
+  SearchDropdown: lazy(() => import("./dropdown-list").then((m) => ({ default: m.SearchDropdown }))),
+}
 
 const CLOSED = { type: "button", role: "combobox", "aria-haspopup": "listbox", "aria-expanded": false } as const
 export const TRIGGER = "flex cursor-pointer items-center justify-between gap-2 text-start data-open:border-ring"
@@ -43,6 +47,8 @@ export const TRIGGER = "flex cursor-pointer items-center justify-between gap-2 t
  */
 export function AppDropdown(props: DropdownProps) {
   const { reached, button } = useReached(code)
+  // Chosen once: another component in its place would forget what was picked in the form.
+  const [form] = useState(() => code.now ?? FORM)
   const long = isLong(props)
   const { id, disabled, name, value = props.defaultValue, "aria-label": label, "aria-invalid": invalid } = props
   const chosen = props.options.find((o) => o.value === value)?.label
@@ -60,7 +66,7 @@ export function AppDropdown(props: DropdownProps) {
   )
   // With a name it holds the form's value, so it must work from the start.
   if (!reached && name === undefined) return closed
-  const Dropdown = long ? (code.now?.SearchDropdown ?? Search) : (code.now?.ShortDropdown ?? Short)
+  const Dropdown = ((name === undefined && code.now) || form)[long ? "SearchDropdown" : "ShortDropdown"]
   return (
     <Suspense
       fallback={
@@ -70,7 +76,7 @@ export function AppDropdown(props: DropdownProps) {
         </>
       }
     >
-      <Dropdown {...props} startOpen={reached === "open"} autoFocus={reached === "focus"} />
+      <Dropdown {...props} startOpen={reached === "open"} autoFocus={reached === "focus" || reached === "open"} />
     </Suspense>
   )
 }

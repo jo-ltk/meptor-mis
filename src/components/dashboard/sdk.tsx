@@ -54,6 +54,7 @@ export function CurrencySelect({
   return (
     <AppDropdown
       {...props}
+      modal={false}
       aria-label={label}
       options={options.map((c) => ({ value: c, label: c }))}
       className="h-8 w-24 rounded-full border-border bg-card px-3 text-label sm:h-8"

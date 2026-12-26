@@ -28,8 +28,10 @@ export function onDemand<T>(load: () => Promise<T>, soon = false): OnDemand<T> {
   return code
 }
 
+export const notLoaded = () => void toast.error("This could not be opened. Check your connection, then reload the page.", { id: "not-loaded" })
+
 /** Runs `then` at once when the code is there, else as soon as it is. (Suspense would hold it back for up to 300 ms.) */
-export function whenLoaded(code: OnDemand<unknown>, then: () => void) {
+export function whenLoaded(code: OnDemand<unknown>, then: () => void, failed: () => void = notLoaded) {
   if (code.now) then()
-  else code.load().then(then, () => toast.error("This could not be opened. Check your connection, then reload the page."))
+  else code.load().then(then, failed)
 }

@@ -40,6 +40,7 @@ export function ShortDropdown({
   required,
   placeholder,
   disabled,
+  modal,
   className,
   startOpen,
   ...trigger
@@ -57,6 +58,7 @@ export function ShortDropdown({
       required={required}
       placeholder={placeholder}
       disabled={disabled}
+      modal={modal}
       {...useOpen((open) => !open && onClose?.(), startOpen)}
     >
       <SelectTrigger {...trigger} className={cn(controlClass, TRIGGER, className)}>
@@ -91,6 +93,7 @@ export function SearchDropdown({
   required,
   placeholder,
   disabled,
+  modal,
   className,
   startOpen,
   ...trigger
@@ -128,6 +131,7 @@ export function SearchDropdown({
       name={name}
       required={required}
       disabled={disabled}
+      modal={modal}
       {...useOpen((open) => (open ? setQuery("") : onClose?.()), startOpen)}
       onOpenChangeComplete={(open) => !open && button?.focus()}
     >
