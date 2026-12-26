@@ -5,6 +5,7 @@ import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import * as s from "@/db/schema"
+import { together } from "@/db/together"
 import { requirePage } from "@/lib/session"
 import { getConfig, getSettings, inCurrentOrg } from "@/lib/settings"
 import { SettingsNav } from "@/components/settings/settings-nav"
@@ -34,8 +35,11 @@ async function Content() {
   const [cfg, settings, fx, mappings, aiRow, profile] = await organisationPageData("settings", user, [String(canManageAi)], async (tx) => {
     const cfg = await getConfig(tx)
     const settings = await getSettings(tx)
-    const fx = await tx.select().from(s.exchangeRates).where(inCurrentOrg(s.exchangeRates.organisationId)).orderBy(desc(s.exchangeRates.effectiveFrom))
-    const mappings = await tx.select().from(s.importMappings).where(inCurrentOrg(s.importMappings.organisationId)).orderBy(desc(s.importMappings.updatedAt))
+    const [fx, mappings] = await together(
+      tx,
+      tx.select().from(s.exchangeRates).where(inCurrentOrg(s.exchangeRates.organisationId)).orderBy(desc(s.exchangeRates.effectiveFrom)),
+      tx.select().from(s.importMappings).where(inCurrentOrg(s.importMappings.organisationId)).orderBy(desc(s.importMappings.updatedAt)),
+    )
     const aiRow = canManageAi && active
       ? (await tx.select({ aiEnabled: s.organisationSettings.aiEnabled }).from(s.organisationSettings)
           .where(eq(s.organisationSettings.organisationId, active.organisationId)).limit(1))[0] ?? null

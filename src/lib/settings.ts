@@ -4,6 +4,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import { getDb, type DbOrTx } from "@/db"
 import { getCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
+import { together } from "@/db/together"
 import { clientProfile } from "@/lib/client-profile"
 import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/config/defaults"
 import { LOOKUP_LISTS, normaliseKey, type LookupList } from "@/lib/domain"
@@ -61,7 +62,7 @@ export function inCurrentOrg(column: AnyPgColumn) {
   return org ? eq(column, org) : undefined
 }
 
-export async function getStages(db: DbOrTx = getDb()) {
+export function getStages(db: DbOrTx = getDb()) {
   return db
     .select()
     .from(s.stageDefinitions)
@@ -70,13 +71,14 @@ export async function getStages(db: DbOrTx = getDb()) {
 }
 
 export async function getConfig(db: DbOrTx = getDb()) {
-  // Sequential: pool max 1, parallel bursts on one tx crashed Settings.
-  const stages = await getStages(db)
-  const stageAliases = await db.select().from(s.stageAliases).where(inCurrentOrg(s.stageAliases.organisationId))
-  const sources = await db.select().from(s.leadSources).where(inCurrentOrg(s.leadSources.organisationId)).orderBy(asc(s.leadSources.sortOrder))
-  const sourceAliases = await db.select().from(s.sourceAliases).where(inCurrentOrg(s.sourceAliases.organisationId))
-  const lookups = await db.select().from(s.lookupValues).where(inCurrentOrg(s.lookupValues.organisationId))
-    .orderBy(asc(s.lookupValues.list), asc(s.lookupValues.sortOrder))
+  const [stages, stageAliases, sources, sourceAliases, lookups] = await together(
+    db,
+    getStages(db),
+    db.select().from(s.stageAliases).where(inCurrentOrg(s.stageAliases.organisationId)),
+    db.select().from(s.leadSources).where(inCurrentOrg(s.leadSources.organisationId)).orderBy(asc(s.leadSources.sortOrder)),
+    db.select().from(s.sourceAliases).where(inCurrentOrg(s.sourceAliases.organisationId)),
+    db.select().from(s.lookupValues).where(inCurrentOrg(s.lookupValues.organisationId)).orderBy(asc(s.lookupValues.list), asc(s.lookupValues.sortOrder)),
+  )
   const lookupMap = Object.fromEntries(LOOKUP_LISTS.map((l) => [l, [] as string[]])) as Record<LookupList, string[]>
   for (const l of lookups) if (l.isActive && l.list in lookupMap) lookupMap[l.list as LookupList].push(l.value)
   return {
