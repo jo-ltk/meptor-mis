@@ -253,7 +253,7 @@ function ShareWithout({ employer, today, shares }: { employer: Employer; today: 
                   <Button
                     aria-label={`Share the CV of ${c.name}`}
                     disabled={shares.busy.has(`${c.id}:${employer.id}:`)}
-                    className={buttonVariants({ size: "sm" })}
+                    className={buttonVariants({ size: "sm", variant: "outline" })}
                     onClick={async () => {
                       await shares.share({ candidate: c, employerLeadId: employer.id, vacancyId: "", sharedDate, label: employer.name })
                       people.setText("")

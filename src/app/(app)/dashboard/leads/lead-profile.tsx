@@ -225,23 +225,20 @@ export function LeadProfile<R extends LeadRow>({
                   Change stage
                 </Button>
                 {(!finished || type !== "candidate") && (
-                  <Button className={SMALL} onClick={() => onFollowUp(row)}>
+                  <Button className={finished || tools ? SMALL : buttonVariants({ size: "sm" })} onClick={() => onFollowUp(row)}>
                     {finished ? <MessageSquareTextIcon /> : <CalendarClockIcon />}
                     {finished ? "Add note" : "Follow-up"}
                   </Button>
                 )}
                 {tools?.({ row, editable, setTab })}
-                <Button className={SMALL} onClick={() => setWantsEdit("name")} disabled={!!wantsEdit} aria-busy={!!wantsEdit}>
-                  <PencilIcon />
-                  Edit
-                </Button>
               </>
             )}
-            {!lead.archived && (canArchive || extraMenu) && (
+            {!lead.archived && (editable || canArchive || extraMenu) && (
               <Menu {...actions}>
                 <MenuTrigger
                   aria-label="More actions"
-                  disabled={archiving}
+                  disabled={archiving || !!wantsEdit}
+                  aria-busy={!!wantsEdit}
                   className={cn(buttonVariants({ size: "icon-sm", variant: "ghost" }), "grow-0!")}
                 >
                   <MoreHorizontalIcon />
@@ -256,6 +253,12 @@ export function LeadProfile<R extends LeadRow>({
                   )}
                 </MenuContent>
               </Menu>
+                  {editable && (
+                    <MenuItem className={MENU_ITEM} onClick={() => setWantsEdit("name")}>
+                      <PencilIcon />
+                      Edit
+                    </MenuItem>
+                  )}
             )}
           </div>
         ) : undefined

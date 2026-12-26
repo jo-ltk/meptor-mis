@@ -142,7 +142,7 @@ export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: str
                   <Button
                     aria-label={`Share the CV for ${x.title}`}
                     disabled={shares.busy.has(`${candidateId}:${x.employerLeadId}:${x.vacancyId}`)}
-                    className={buttonVariants({ size: "sm" })}
+                    className={buttonVariants({ size: "sm", variant: "outline" })}
                     onClick={() =>
                       void shares.share({
                         candidate: { id: candidateId, name },

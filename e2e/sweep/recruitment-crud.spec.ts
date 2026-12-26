@@ -24,7 +24,10 @@ test("candidate create, update, stale-version refusal, archive and restore", asy
   if (!leadId) throw new Error("Candidate save did not return the new lead id.")
 
   // The post-create URL includes ?lead=<id>, so the detail sheet opens directly.
-  const openEdit = () => page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }).click()
+  const openEdit = async () => {
+    await page.getByRole("dialog").getByRole("button", { name: "More actions" }).click()
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
+  }
   await openEdit()
   const edit = page.getByRole("dialog").locator("form").first()
   await expect(edit).toBeVisible({ timeout: 30_000 })

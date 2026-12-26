@@ -271,7 +271,7 @@ function MatchCard({ person, saving, canEdit, onShare }: { person: Match; saving
         <Button
           aria-label={`Share the CV of ${person.name}`}
           disabled={saving}
-          className={cn(buttonVariants({ size: "sm" }), "mt-2.5 w-full")}
+          className={cn(buttonVariants({ size: "sm", variant: "outline" }), "mt-2.5 w-full")}
           onClick={onShare}
         >
           {saving ? "Saving…" : "Share CV"}
