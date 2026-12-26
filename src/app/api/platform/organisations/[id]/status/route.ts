@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { revalidatePath } from "next/cache"
 import { requirePlatformAdmin, updatePlatformOrganisationStatus } from "@/lib/platform-admin"
-import { PermissionError, SessionEndedError } from "@/lib/session"
+import { routeError } from "@/lib/api"
 import { readJsonBody } from "@/lib/json-body"
 
 export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -23,13 +23,6 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     revalidatePath("/dashboard", "layout")
     return NextResponse.json({ organisation: updated })
   } catch (err) {
-    if (err instanceof SessionEndedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 })
-    }
-    if (err instanceof PermissionError) {
-      return NextResponse.json({ error: err.message }, { status: 403 })
-    }
-    const message = err instanceof Error ? err.message : "Failed to update organisation status."
-    return NextResponse.json({ error: message }, { status: 400 })
+    return routeError(err, "Failed to update organisation status.")
   }
 }
