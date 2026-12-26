@@ -69,6 +69,7 @@ import type { ClientProfile } from "@/lib/client-profile"
 import { navPathFor, pagesForRole, phoneTabs, sidebarRows, type NavBadges, type NavRow } from "@/lib/nav"
 import type { ModuleId, PartId } from "@/lib/modules/registry"
 import { ROLE_LABEL, type Role } from "@/lib/permissions"
+import { initials } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 /** Icon names used in `src/lib/nav.ts` (shared with the top navbar). */
@@ -106,15 +107,6 @@ export const ICONS: Record<string, LucideIcon> = {
 }
 
 export type SidebarUser = { name: string; email: string; role: Role }
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("")
-}
 
 /** Sidebar shell: rendered immediately (no Suspense) so mobile/desktop hydration always matches. */
 export function AppSidebar({

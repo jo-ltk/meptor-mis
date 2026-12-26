@@ -5,7 +5,7 @@
  * memory only. Answers stream from /api/assistant; record cards and links come from the server and
  * are re-checked against the approved route list before rendering.
  */
-import { showingLabel } from "@/lib/format"
+import { initials, showingLabel } from "@/lib/format"
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import { HoverLink as Link } from "@/components/hover-link"
 import {
@@ -323,12 +323,6 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
       p.onSend()
     }
   }
-  const initials = p.userName
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase()
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -398,7 +392,7 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
                   <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 break-words whitespace-pre-wrap text-primary-foreground">
                     {m.content}
                   </div>
-                  <Avatar className="mt-0.5 size-6 text-xs">{initials || "U"}</Avatar>
+                  <Avatar className="mt-0.5 size-6 text-xs">{p.userName.trim() ? initials(p.userName) : "U"}</Avatar>
                 </div>
               ) : (
                 <AssistantMessage key={m.id} m={m} onRetry={p.onRetry} onNavigate={p.onNavigate} />

@@ -43,21 +43,12 @@ import { MODULE_LABEL, type NavAction } from "@/lib/nav"
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
 import { answerOf } from "@/lib/use-action"
 import { useOpen } from "@/lib/use-open"
+import { timeAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // The menus of the top bar, loaded when their button is reached.
 
 const SEPARATOR = "mx-1 my-1 h-px bg-border"
-
-function timeAgo(at: number) {
-  const mins = Math.round((Date.now() - at) / 60000)
-  if (mins < 1) return "just now"
-  if (mins < 60) return `${mins} min ago`
-  const hours = Math.round(mins / 60)
-  if (hours < 24) return `${hours} h ago`
-  const days = Math.round(hours / 24)
-  return days === 1 ? "yesterday" : `${days} days ago`
-}
 
 /** "+ New": start a record from anywhere, grouped by module. */
 export function CreateMenu({ actions, trigger, startOpen }: Reached & { actions: NavAction[] }) {

@@ -40,6 +40,7 @@ import {
 import type { ModuleId, PartId } from "@/lib/modules/registry"
 import type { Role } from "@/lib/permissions"
 import { onDemand, whenLoaded } from "@/lib/on-demand"
+import { initials } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { BrandMark } from "@/components/brand-mark"
 import { FrostedCard } from "@/components/frosted-card"
@@ -95,17 +96,6 @@ const THUMB = "relative max-sm:after:absolute max-sm:after:-inset-1 max-sm:after
 
 export function iconFor(name: string): LucideIcon {
   return ICONS[name] ?? LayoutDashboardIcon
-}
-
-function initials(name: string) {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((p) => p[0]?.toUpperCase())
-      .join("") || "?"
-  )
 }
 
 /* ----------------------------------------------------------------------------------------------------------------

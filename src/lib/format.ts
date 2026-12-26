@@ -35,6 +35,25 @@ export function formatValue(v: number | null | undefined, fmt: "int" | "money" |
   return formatInt(v)
 }
 
+/** "AN" for "Anjali Nair": what stands in a person's round badge. */
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join("") || "?"
+
+export function timeAgo(at: number | string) {
+  const mins = Math.round((Date.now() - new Date(at).getTime()) / 60000)
+  if (mins < 1) return "just now"
+  if (mins < 60) return `${mins} min ago`
+  const hours = Math.round(mins / 60)
+  if (hours < 24) return `${hours} h ago`
+  const days = Math.round(hours / 24)
+  return days === 1 ? "yesterday" : `${days} days ago`
+}
+
 /** Signed percentage with a true minus: +8.4% · −3.1% · 0.0%. */
 export function formatSignedPct(n: number | null | undefined) {
   if (n === null || n === undefined || Number.isNaN(n)) return "—"
