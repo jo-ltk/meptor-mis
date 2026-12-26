@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
+    "cn:tables": "cn build --full --no-css --config scripts/cn-classes.mjs --out src/lib/cn-tables.ts",
     "db:generate": "drizzle-kit generate",
     "test:pg": "vitest run --config vitest.pg.config.ts",
     "qa:bd:seed": "tsx scripts/seed-bd-qa50.ts",
