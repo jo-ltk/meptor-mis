@@ -277,7 +277,10 @@ function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"):
       openTransactions++
       progressAt = wallClock()
       try {
-        return await transactionOwner.run(h, () => fn(tx))
+        const result = await transactionOwner.run(h, () => fn(tx))
+        // Its last statement was answered. Work waiting behind a long report counts from here, not from when that report was asked for.
+        progressAt = wallClock()
+        return result
       } finally {
         openTransactions--
       }
@@ -324,6 +327,8 @@ export class ConnectionStalledError extends Error {
 export const FIRST_ANSWER_MS = 4_000
 /** An open transaction has had an answer already, so its socket lives: pages wait this long for the statement it runs. */
 const SLOW_STATEMENT_MS = 15_000
+/** A timer this late means that this thread was busy, or the instance was suspended. */
+const LATE_MS = 100
 
 /**
  * Waits for `answer` at most `ms`, or for as long as the page queues behind work that is getting answers on the same connection: replacing
@@ -342,9 +347,18 @@ export async function firstAnswer<T>(kind: "app" | "auth", start: () => Promise<
   if (!used?.discard) return work
   let timer: ReturnType<typeof setTimeout> | undefined
   const stalled = new Promise<never>((_, reject) => {
+    let due = 0
+    const wait = (time: number) => {
+      due = wallClock() + time
+      timer = setTimeout(giveUp, time)
+    }
     const giveUp = () => {
-      const quiet = wallClock() - (used.movedAt?.() ?? 0)
-      if (ms >= FIRST_ANSWER_MS && quiet < ms) return void (timer = setTimeout(giveUp, ms - quiet))
+      const now = wallClock()
+      const quiet = now - (used.movedAt?.() ?? 0)
+      if (ms >= FIRST_ANSWER_MS && quiet < ms) return wait(ms - quiet)
+      // Busy with a big report, this thread has not read what arrived meanwhile, and timers run before reading: good connections were
+      // thrown away with the work on them. One more moment to read; a dead connection is still silent after it.
+      if (now - due > LATE_MS) return wait(Math.min(ms, 500))
       if (g[key] === used) {
         g[key] = undefined
         used.discard?.(REPLACED_GRACE_SECONDS)
@@ -352,7 +366,7 @@ export async function firstAnswer<T>(kind: "app" | "auth", start: () => Promise<
       console.warn(`[db] no answer on the ${kind} connection within ${ms}ms; replaced`)
       reject(new ConnectionStalledError())
     }
-    timer = setTimeout(giveUp, ms)
+    wait(ms)
   })
   work.catch(() => {})
   try {

@@ -1,4 +1,6 @@
 /** R6-01 / R6-03 (22 Dec 2026): every create answers within 10 s, stores one record and never says "not saved" about a stored one. */
+import { once } from "node:events"
+import { connect, createServer, type AddressInfo } from "node:net"
 import { PGlite } from "@electric-sql/pglite"
 import { drizzle } from "drizzle-orm/pglite"
 import { eq } from "drizzle-orm"
@@ -378,6 +380,20 @@ describe("R6-03 a database connection that died while the server slept", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+  it("is kept when this thread was too busy to read an answer that had arrived", async () => {
+    const alive = holderOf({})
+    await withHolder(alive, async () => {
+      // A real answer over a socket, and a report that keeps the thread busy past the limit.
+      const server = createServer((socket) => socket.end("ok")).listen(0, "127.0.0.1")
+      await once(server, "listening")
+      const answer = firstAnswer("app", async () => String((await once(connect((server.address() as AddressInfo).port, "127.0.0.1"), "data"))[0]), 60)
+      await new Promise((resolve) => setImmediate(resolve))
+      for (const until = performance.now() + 250; performance.now() < until; );
+      expect(await answer).toBe("ok")
+      expect(alive.discard).not.toHaveBeenCalled()
+      server.close()
+    })
   })
   it("runs the query it watches once", async () => {
     let runs = 0
