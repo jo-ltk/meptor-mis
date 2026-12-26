@@ -37,7 +37,7 @@ export type LoadEngineOptions = {
   /**
    * Reuse the loaded history across requests for this caller: `organisation|roles` (see `engineCacheScope`).
    * Every request still runs a cheap fingerprint query inside its own RLS transaction; the stored rows are used only when
-   * nothing in any reporting table changed since they were read. Omit it (exports, the assistant) to always read afresh.
+   * nothing in any reporting table changed since they were read. Omit it to always read afresh.
    */
   cacheScope?: string
 }

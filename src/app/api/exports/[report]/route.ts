@@ -28,14 +28,14 @@ import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import { clientProfile } from "@/lib/client-profile"
 import { clientSheets, monthlySheets, weeklySheets } from "@/lib/reporting/exports"
 import { clientBlocks, parseAdsFilter } from "@/lib/reporting/client"
-import { loadConsultantBudgets, loadEngine } from "@/lib/reporting/load"
+import { engineCacheScope, loadConsultantBudgets, loadEngine } from "@/lib/reporting/load"
 import { monthly, monthlyOwedDates, monthlyRanges, previousRange, weekly } from "@/lib/reporting/reports"
 import { bdOutstanding, bdPaymentsReceived, bdReport, invoicePage, paymentRegister } from "@/lib/business-development/service"
 import { requireLeadTypeModule, requirePermission } from "@/lib/session"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { rateLimitedResponse } from "@/lib/rate-limit"
 import { getDataMode, getSettings } from "@/lib/settings"
-import { withActiveOrganisationContext, withOrganisationContext } from "@/lib/organisation-context"
+import { resolveActiveOrganisationMemo, withActiveOrganisationContext, withOrganisationContext } from "@/lib/organisation-context"
 import { withRequestUser } from "@/lib/session"
 import { EXPORT_MAX_ROWS, EXPORT_PAGE, exportTooLarge, parseExportRange } from "@/lib/export-limits"
 import { SaveTimeoutError, withSaveTimeout } from "@/lib/save-timeout"
@@ -86,9 +86,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
         const dateIn = (col: Parameters<typeof gte>[0]): SQL | undefined =>
           and(range.from ? gte(col, range.from) : undefined, range.to ? lte(col, range.to) : undefined)
 
+        // The history the Weekly and Monthly pages already hold, while nothing in it has changed (load.ts).
+        const reportEngine = async () => {
+          const member = await resolveActiveOrganisationMemo(user.id, user.activeOrganisationId)
+          const cacheScope = member ? engineCacheScope(member.organisationId, member.role, user.role) : undefined
+          return loadEngine(tx, { today, settings, dataMode: demo ? "demo" : "live", cacheScope })
+        }
         if (report === "weekly") {
           const w = resolveWeek(url.searchParams.get("week") ?? undefined, today, settings.weekStartDay)
-          const engine = await loadEngine(tx, { today, settings, dataMode: demo ? "demo" : "live" })
+          const engine = await reportEngine()
           const bd = client || bdOff ? null : await bdReport(w.range.from, w.range.to)
           const prevWeek = previousRange(w.range)
           sheets = weeklySheets(
@@ -108,7 +114,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
         } else if (report === "monthly") {
           const m = resolveMonth(url.searchParams.get("month") ?? undefined, today)
           const month = monthRange(m.month)
-          const engine = await loadEngine(tx, { today, settings, dataMode: demo ? "demo" : "live" })
+          const engine = await reportEngine()
           const bd = client || bdOff ? null : await bdReport(month.from, month.to)
           const rep = monthly(engine, m.month, bd ? await bdPaymentsReceived(monthlyRanges(m.month, settings.fyStartMonth)) : null, bd ? await bdOutstanding(monthlyOwedDates(m.month)) : null)
           const budgets = client ? await loadConsultantBudgets(tx) : []
