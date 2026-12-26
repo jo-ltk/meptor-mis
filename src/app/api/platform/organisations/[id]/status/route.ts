@@ -23,6 +23,6 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     revalidatePath("/dashboard", "layout")
     return NextResponse.json({ organisation: updated })
   } catch (err) {
-    return routeError(err, "Failed to update organisation status.")
+    return routeError(err, "Failed to update organisation status.", 400)
   }
 }
