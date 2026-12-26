@@ -219,13 +219,16 @@ export function getLocalStorage() {
   return s as LocalStorage
 }
 
-/** Expiring token that binds one upload key to the verified user who requested it. */
+/** How long a stored upload may still be read by the import screen: matching the columns of a big sheet takes longer than the upload. */
+export const UPLOADED_FILE_MS = 12 * 60 * 60_000
+
+/** Expiring token that binds one upload key to the verified user who requested it. `graceMs` = accepted for so long after it expired. */
 export function uploadToken(key: string, userId: string, expiresAt: number) {
   return signPayload(`upload|${key}|${userId}|${expiresAt}`)
 }
 
-export function verifyUploadToken(key: string, userId: string, expiresAt: number, token: string, now = Date.now()) {
-  if (!Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + SIGNED_TTL_SECONDS * 1000 + 5_000) return false
+export function verifyUploadToken(key: string, userId: string, expiresAt: number, token: string, now = Date.now(), graceMs = 0) {
+  if (!Number.isSafeInteger(expiresAt) || expiresAt + graceMs <= now || expiresAt > now + SIGNED_TTL_SECONDS * 1000 + 5_000) return false
   const expected = Buffer.from(uploadToken(key, userId, expiresAt))
   const given = Buffer.from(token)
   return expected.length === given.length && crypto.timingSafeEqual(expected, given)

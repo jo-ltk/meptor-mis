@@ -16,7 +16,7 @@ import { analyzeFile, cancelBatch, commitBatch, ImportError, stageImport, undoIm
 import { requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { requireCurrentOrgId } from "@/db/rls"
-import { getStorage, newStorageKey, sha256, uploadToken, verifyUploadToken } from "@/lib/storage"
+import { getStorage, newStorageKey, sha256, UPLOADED_FILE_MS, uploadToken, verifyUploadToken } from "@/lib/storage"
 import { enforceRateLimit } from "@/lib/rate-limit"
 
 const dataType = z.enum(DATA_TYPES)
@@ -64,7 +64,7 @@ export async function requestUpload(input: { filename: string; size: number; con
 }
 
 async function readUpload(key: string, token: string, expiresAt: number, userId: string, maxUploadMb: number) {
-  if (!verifyUploadToken(key, userId, expiresAt, token))
+  if (!verifyUploadToken(key, userId, expiresAt, token, Date.now(), UPLOADED_FILE_MS))
     throw new ImportError("This upload link has expired or is invalid. Please choose the file again.")
   const buf = await getStorage().read(key)
   if (buf.byteLength > maxUploadMb * 1024 * 1024) throw new FileRejectedError(`The file is larger than ${maxUploadMb} MB.`)
