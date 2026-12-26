@@ -191,14 +191,18 @@ export function BdCursorPager({
             Previous
           </Link>
         ) : (
-          <span className={off}>Previous</span>
+          <span role="link" aria-disabled="true" className={off}>
+            Previous
+          </span>
         )}
         {nextCursor ? (
           <Link className={secondaryButtonClass} href={href(nextCursor)}>
             Next
           </Link>
         ) : (
-          <span className={off}>Next</span>
+          <span role="link" aria-disabled="true" className={off}>
+            Next
+          </span>
         )}
       </span>
     </nav>
