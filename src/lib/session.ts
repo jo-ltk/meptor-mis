@@ -199,7 +199,20 @@ async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<Cu
 const hasActiveOrganisation = async (user: CurrentUser) =>
   !!(await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null))
 
-/** For pages: redirect to login when signed out, to the dashboard with a notice when not allowed. */
+/** A page every signed-in person can open; it asks for no permission itself, so nothing can send them round in circles. */
+export const NO_ACCESS_PATH = "/dashboard/no-access"
+
+/**
+ * The first page this person can open here, or null when there is none. Roles without report access (Employee) have no dashboard; their
+ * page is Business Development, which a recruitment-only company does not have and the proxy sends back to the dashboard.
+ */
+export async function homePathFor(user: CurrentUser): Promise<string | null> {
+  if (can(user.role, "reports:view")) return "/dashboard"
+  if (can(user.role, "bd:view") && (await isModuleEnabledFor(user, "business-development"))) return "/dashboard/business-development"
+  return can(user.role, "leads:view") ? "/dashboard/candidates" : null
+}
+
+/** For pages: redirect to login when signed out, to a page they can open (with a notice) when not allowed. */
 export async function requirePage(permission: Permission = "reports:view"): Promise<CurrentUser> {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
@@ -220,17 +233,8 @@ export async function requirePage(permission: Permission = "reports:view"): Prom
   // gate to pages that load their data without requirePage.
   if (enrolmentRequired) redirect(TWO_FACTOR_ENROLMENT_PATH)
   if (!can(user.role, permission)) {
-    // Send the user to a page their role CAN open. Roles without report access (Employee) have no dashboard, and
-    // redirecting them to "/dashboard?denied=1" - the dashboard itself - would loop forever.
-    redirect(
-      can(user.role, "reports:view")
-        ? "/dashboard?denied=1"
-        : can(user.role, "bd:view")
-          ? "/dashboard/business-development?denied=1"
-          : can(user.role, "leads:view")
-            ? "/dashboard/candidates?denied=1"
-            : "/login",
-    )
+    const home = await homePathFor(user)
+    redirect(home ? home + "?denied=1" : NO_ACCESS_PATH)
   }
   // Module availability is a second, separate check: a switched-off module is not found, whatever the role may do.
   if (owner && !moduleEnabled) notFound()
