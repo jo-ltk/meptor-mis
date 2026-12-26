@@ -31,7 +31,7 @@ type Holder = {
   /** Stop using this client: work on it may finish, but once it shows no progress for `graceSeconds` its socket is closed. */
   discard?: (graceSeconds?: number) => void
   ready: Promise<void>
-  /** Wall-clock time of the last answer inside a transaction. */
+  /** Wall-clock time of the last sign of life inside a transaction: now, while one may still be waiting for a slow statement. */
   movedAt?: () => number
   /** Wall-clock time of the last statement sent, and how long an unused socket may be trusted. */
   lastUsed: number
@@ -245,7 +245,7 @@ function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"):
     discard,
     ready: Promise.resolve(),
     lastUsed: wallClock(),
-    movedAt: () => progressAt,
+    movedAt: () => (openTransactions > 0 && wallClock() - progressAt < SLOW_STATEMENT_MS ? wallClock() : progressAt),
     staleAfterMs: (options.idle_timeout + 1) * 1000,
   }
   h.db = drizzle({
@@ -310,6 +310,8 @@ export class ConnectionStalledError extends Error {
 
 /** The first answer of a connection takes milliseconds. This long without one, and without other work moving on it, means a dead socket. */
 export const FIRST_ANSWER_MS = 4_000
+/** An open transaction has had an answer already, so its socket lives: pages wait this long for the statement it runs. */
+const SLOW_STATEMENT_MS = 15_000
 
 /**
  * Waits for `answer` at most `ms`, or for as long as the page queues behind work that is getting answers on the same connection: replacing
