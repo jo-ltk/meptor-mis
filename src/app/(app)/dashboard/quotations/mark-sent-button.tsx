@@ -16,7 +16,7 @@ import { quotationWasSent } from "@/lib/quotation-sent"
  * quotation showed Sent on refresh, and a retry wrote a second Sent history row). Now:
  *  - the button optimistically shows the in-flight/sent state immediately;
  *  - after 12 s without an answer it stops waiting and VERIFIES the quotation status with a
- *    lightweight read, polling a few times, instead of declaring failure;
+ *    lightweight read, polling a few times, instead of declaring failure. The same when the connection drops;
  *  - the server action itself is idempotent, so pressing again after a late success is a no-op
  *    success rather than an error or a duplicate history row.
  */
@@ -61,23 +61,22 @@ export function MarkSentButton({
     toast.error(message)
   }
 
-  async function verifyAfterTimeout() {
+  async function verify() {
+    if (settled.current || phaseRef.current !== "sending") return
     setPhase("checking")
-    for (let i = 0; i < VERIFY_POLLS; i++) {
-      await new Promise((r) => setTimeout(r, VERIFY_DELAY_MS))
+    let unreachable = 0
+    for (let i = 0; i < VERIFY_POLLS && unreachable < 2; i++) {
+      await new Promise((r) => setTimeout(r, i ? VERIFY_DELAY_MS : 500))
       if (settled.current) return
       const status = await quotationStatusAction(quotationId).catch(() => null)
+      if (!status) unreachable++
       if (status?.ok && status.status && status.status !== "Draft") return succeed()
       if (status?.ok && status.status === "Draft" && i === VERIFY_POLLS - 1)
         return fail(`Quotation ${quoteNumber} is still a draft — the save did not go through. Press Sent again; retrying is safe.`)
     }
-    if (!settled.current) {
-      settled.current = true
-      setPhase("idle")
-      toast.error(
-        `Could not confirm whether quotation ${quoteNumber} was marked as sent. Refresh the page to check before trying again — retrying is safe either way.`,
-      )
-    }
+    fail(
+      `Could not confirm whether quotation ${quoteNumber} was marked as sent. Refresh the page to check before trying again — retrying is safe either way.`,
+    )
   }
 
   async function onClick() {
@@ -90,15 +89,10 @@ export function MarkSentButton({
     setPhase("sending") // optimistic: the row reads as in-flight/sent from the click, not from the server reply
     const work = markQuotationSentAction(quotationId)
     // If the original request lands after the timeout, its result still wins over the polling below.
-    void work.then(
-      (r) => (r.ok ? succeed() : phaseRef.current === "sending" && fail(r.error)),
-      () => {},
-    )
-    const timedOut = await Promise.race([
-      work.then(() => false),
-      new Promise<true>((r) => setTimeout(() => r(true), MARK_SENT_TIMEOUT_MS)),
-    ]).catch(() => false)
-    if (timedOut && !settled.current) void verifyAfterTimeout()
+    const timer = setTimeout(verify, MARK_SENT_TIMEOUT_MS)
+    void work
+      .finally(() => clearTimeout(timer))
+      .then((r) => (r.ok ? succeed() : phaseRef.current === "sending" && fail(r.error)), verify)
   }
 
   const busy = phase === "sending" || phase === "checking"
