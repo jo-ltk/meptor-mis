@@ -8,6 +8,7 @@ import { Input } from "@ui-sdk/react/input"
 import { Textarea } from "@ui-sdk/react/textarea"
 import { Icon } from "@/components/site-ui/Icon"
 import { EMAIL_HINT, isEmail } from "@/lib/validation"
+import { timeoutSignal } from "@/lib/request-timeout"
 
 type Fields = { name: string; email: string; company: string; msg: string }
 const EMPTY: Fields = { name: "", email: "", company: "", msg: "" }
@@ -45,6 +46,7 @@ export function ContactForm() {
       submissionId.current ||= crypto.randomUUID()
       const res = await fetch("/api/demo-request", {
         method: "POST",
+        signal: timeoutSignal(30_000).signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ submissionId: submissionId.current, intent: "contact", ...f, website }),
       })

@@ -14,6 +14,7 @@ import { Icon } from "@/components/site-ui/Icon"
 import { siteConfig, formatInr } from "@/config/site"
 import { useCurtainLink } from "@/lib/motion/curtain"
 import { EMAIL_HINT, isEmail } from "@/lib/validation"
+import { timeoutSignal } from "@/lib/request-timeout"
 
 export type Intent = "demo" | "buy"
 type Mods = { rec: boolean; hr: boolean; bd: boolean }
@@ -116,6 +117,7 @@ export function DemoForm({ intent, onIntent, notice }: DemoFormProps) {
       submissionId.current ||= crypto.randomUUID()
       const res = await fetch("/api/demo-request", {
         method: "POST",
+        signal: timeoutSignal(30_000).signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ submissionId: submissionId.current, intent, ...f, modules: mods, website }),
       })

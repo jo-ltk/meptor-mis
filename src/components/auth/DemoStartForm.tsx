@@ -15,6 +15,7 @@ import { googleErrorMessage, signIn, signUpWithGoogle } from "@/lib/auth-adapter
 import { useCurtainLink } from "@/lib/motion/curtain"
 import { EMAIL_HINT, isEmail } from "@/lib/validation"
 import { useRedirectSignedInToDashboard } from "@/lib/use-signed-in"
+import { timeoutSignal } from "@/lib/request-timeout"
 
 const noSubscribe = () => () => {}
 
@@ -100,6 +101,7 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
     try {
       const res = await fetch("/api/demo/start", {
         method: "POST",
+        signal: timeoutSignal(30_000).signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: f.name.trim(), email: f.email.trim(), password: f.password, website }),
       })
