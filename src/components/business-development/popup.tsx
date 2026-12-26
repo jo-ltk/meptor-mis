@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { FormHostContext, confirmDiscard, type FormHost } from "@/components/form/form-kit"
 import { RecordDialog } from "@/components/records/record-dialog"
@@ -111,7 +111,9 @@ type Answer<T> = { ok: true; data: T } | { ok: false; error: string }
 
 /** Loads what a popup's form opens with, then shows the form. */
 export function Loaded<T>({ load, children }: { load: () => Promise<Answer<T | null>>; children: (data: T) => React.ReactNode }) {
-  const [answer, setAnswer] = useState<Answer<T | null> | null>(null)
+  const [loaded, setAnswer] = useState<Answer<T | null> | null>(null)
+  // The form is drawn in small pieces, so the popup keeps moving. Not startTransition: that would wait for a save still running.
+  const answer = useDeferredValue(loaded)
   const [attempt, setAttempt] = useState(0)
   const [first] = useState(() => load)
   useEffect(() => {
