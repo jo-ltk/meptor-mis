@@ -232,7 +232,7 @@ describe("toast / notification theme", () => {
   })
 
   it("themes the notification bell panel with brand tokens and no hardcoded colours", () => {
-    const bell = readFileSync(path.join(process.cwd(), "src/components/notifications/notification-bell.tsx"), "utf8")
+    const bell = ["notification-bell", "notification-list"].map((f) => readFileSync(`src/components/notifications/${f}.tsx`, "utf8")).join("")
     expect(bell).not.toMatch(/#[0-9a-f]{3,8}\b/i)
     expect(bell).toContain("bg-primary") // unread badge and dot
     expect(bell).toContain("data-highlighted:bg-primary/10") // row highlight follows the brand, not the teal --accent

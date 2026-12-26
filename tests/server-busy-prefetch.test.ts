@@ -15,7 +15,7 @@ describe("server-busy: sidebar prefetch burst", () => {
     expect(sidebar).toContain("warmedHrefs.current.has(href)")
     expect(sidebar).toContain("clearTimeout(intentTimer.current)")
     // Account-security menu link must not viewport-prefetch either.
-    expect(sidebar).toContain('<Link href="/dashboard/account/security" prefetch={false} />')
+    expect(read("src/components/user-menu.tsx")).toContain('<Link href="/dashboard/account/security" prefetch={false} />')
   })
 
   it("notification bell polls slower with jitter and re-checks on open", () => {

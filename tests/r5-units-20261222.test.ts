@@ -216,7 +216,7 @@ describe("R5-15 search popup", () => {
     expect(say(true, 3)).toBeNull()
     expect(say(true, 0, true)).toMatch(/could not be searched/)
     // The list's own "No results." is only there when no record search is speaking.
-    expect(readFileSync("src/components/app-navbar.tsx", "utf8")).toMatch(/searchState === "off" && \(\s*<CommandEmpty/)
+    expect(readFileSync("src/components/search-palette.tsx", "utf8")).toMatch(/searchState === "off" && \(\s*<CommandEmpty/)
   })
 })
 

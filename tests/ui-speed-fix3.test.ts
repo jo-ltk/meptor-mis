@@ -30,7 +30,7 @@ describe("UI misc + speed fix round 3", () => {
   it("toasts sit below menus but above dialogs, and below the navbar", () => {
     expect(read("src/components/ui/sonner.tsx")).toContain("zIndex: 70")
     expect(read("src/components/ui/sonner.tsx")).toContain("offset={{ top: 72")
-    for (const f of ["dropdown-menu", "popover", "app-dropdown"]) expect(read(`src/components/ui/${f}.tsx`)).toContain("POPUP")
+    for (const f of ["dropdown-menu", "popover", "dropdown-list"]) expect(read(`src/components/ui/${f}.tsx`)).toContain("POPUP")
     expect(read("src/components/ui/tooltip.tsx")).toContain("z-[80]")
     expect(read("src/components/sdk/styles.ts")).toContain('POPUP = cn("z-[80]')
   })
@@ -43,7 +43,7 @@ describe("UI misc + speed fix round 3", () => {
     // The lead list wraps it so rows on screen narrow at once while the server search runs.
     expect(read("src/app/(app)/dashboard/leads/lead-list-shell.tsx")).toContain("onTyping={list.onTyping}")
     // Palette prefetches the first target once the query settles.
-    expect(read("src/components/app-navbar.tsx")).toContain("router.prefetch(searchHref(firstTarget, q))")
+    expect(read("src/components/search-palette.tsx")).toContain("router.prefetch(searchHref(firstTarget, q))")
     // Sidebar links: prefetch={false} + single intent prefetch. Warming all ~29 links on mount
     // burst the session pool (15 backends/role, max 1/instance) and made the server busy/slow.
     const sidebar = read("src/components/app-sidebar.tsx")

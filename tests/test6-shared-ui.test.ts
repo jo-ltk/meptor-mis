@@ -33,7 +33,7 @@ describe("TEST6 #9 first click swallowed after a menu/select closes", () => {
   it("ui-sdk menus pass modal={false} (default 'pointer' consumes the outside press)", () => {
     expect(read("src/components/dashboard/sdk.tsx")).toContain("<Menu {...menu} modal={false}>")
     expect(read("src/components/report-actions.tsx")).toContain("<Menu {...menu} modal={false}")
-    expect(read("src/components/notifications/notification-bell.tsx")).toMatch(/<Menu\s+modal=\{false\}/)
+    expect(read("src/components/notifications/notification-list.tsx")).toMatch(/<Menu\s+modal=\{false\}/)
   })
 
   it("form-kit select is non-modal on desktop and keeps the modal sheet on phones", () => {

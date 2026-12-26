@@ -2,14 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useQuery } from "@tanstack/react-query"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { BellIcon, CheckCheckIcon } from "lucide-react"
+import { BellIcon } from "lucide-react"
 import { toast } from "sonner"
-import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu"
 import { Mascot } from "@/components/fun/mascot"
-import { MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
+import { onReach } from "@/components/ui/on-reach"
 import { BELL_COOKIE, bellCookieValue } from "@/lib/notifications/badge-cookie"
 import { NOTIFICATION_MASCOT, NOTIFICATION_TONE, toAnnounce, unreadOf, type NotificationItem } from "@/lib/notifications/model"
 import {
@@ -26,6 +24,9 @@ import {
 import { ApiError, apiKey, isDenied } from "@/lib/query/api"
 import { READ_TIMEOUT_MS, timeoutSignal } from "@/lib/request-timeout"
 import { cn } from "@/lib/utils"
+import type { ListProps } from "./notification-list"
+
+const List = onReach<ListProps>(() => import("./notification-list").then((m) => m.default))
 
 /**
  * Background poll cadence. Each poll is a full session+membership+notifications read on the single
@@ -57,16 +58,6 @@ async function fetchNotifications({ signal }: { signal: AbortSignal }) {
   } finally {
     limit.done()
   }
-}
-
-function timeAgo(iso: string) {
-  const mins = Math.round((Date.now() - Date.parse(iso)) / 60000)
-  if (mins < 1) return "just now"
-  if (mins < 60) return `${mins} min ago`
-  const hours = Math.round(mins / 60)
-  if (hours < 24) return `${hours} h ago`
-  const days = Math.round(hours / 24)
-  return days === 1 ? "yesterday" : `${days} days ago`
 }
 
 /**
@@ -175,8 +166,12 @@ export function NotificationBell({
   const checking = !data && fetchStatus !== "paused" && (isPending || fetchStatus === "fetching")
 
   return (
-    <Menu
-      modal={false}
+    <List
+      items={items}
+      openUnread={openUnread}
+      checking={checking}
+      failed={isError}
+      retry={() => void refetch()}
       onOpenChange={(open) => {
         // Opening the bell reads everything; the dots stay on this time's new items until it closes.
         isOpen.current = open
@@ -191,99 +186,38 @@ export function NotificationBell({
           if (isStale(dataUpdatedAt)) void refetch()
         }
       }}
-    >
-      <MenuTrigger
-        aria-label={count ? `Notifications, ${count} new` : "Notifications"}
-        className={cn(
+      trigger={{
+        "aria-label": count ? `Notifications, ${count} new` : "Notifications",
+        className: cn(
           buttonVariants({
             variant: "ghost",
             size: "icon-sm",
-            className: "relative size-9 shrink-0 max-sm:after:absolute max-sm:after:-inset-1 max-sm:after:content-[''] text-muted-foreground hover:text-foreground max-sm:border-0 max-sm:bg-muted max-sm:text-foreground",
+            className:
+              "relative size-9 shrink-0 max-sm:after:absolute max-sm:after:-inset-1 max-sm:after:content-[''] text-muted-foreground hover:text-foreground max-sm:border-0 max-sm:bg-muted max-sm:text-foreground",
           }),
           count > 0 && "bell-ring",
-        )}
-      >
-        <BellIcon aria-hidden />
-        {checking && !last && initialUnread === null && (
-          <span
-            aria-hidden
-            data-slot="badge-placeholder"
-            className="absolute top-0 right-0 size-4 animate-pulse rounded-full bg-muted-foreground/25 ring-2 ring-background motion-reduce:animate-none"
-          />
-        )}
-        {count > 0 && (
-          <span
-            aria-hidden
-            className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background"
-          >
-            {count > 9 ? "9+" : count}
-          </span>
-        )}
-      </MenuTrigger>
-      <MenuContent align="end" sideOffset={8} collisionPadding={12} className={cn(POPUP, "w-[min(24rem,calc(100vw-24px))] p-1.5")}>
-        <MenuGroup>
-          <MenuGroupLabel className={cn(MENU_LABEL, "flex items-center justify-between")}>
-            Notifications
-            {items.length > 0 &&
-              (openUnread.size ? (
-                <span className="font-normal normal-case">{openUnread.size} new</span>
-              ) : (
-                <span className="inline-flex items-center gap-1 font-normal normal-case">
-                  <CheckCheckIcon aria-hidden className="size-3.5" />
-                  All read
-                </span>
-              ))}
-          </MenuGroupLabel>
-          {checking && (
-            <p role="status" className="m-0 px-3 py-6 text-center text-sm text-muted-foreground">
-              Loading notifications…
-            </p>
-          )}
-          {/* A failed check is not "all caught up". */}
-          {!checking && isError && !data && (
-            <div role="alert" className="flex flex-col items-center gap-3 px-3 py-6 text-center text-sm text-muted-foreground">
-              Notifications could not be loaded.
-              <Button size="sm" variant="outline" onClick={() => void refetch()}>
-                Retry
-              </Button>
-            </div>
-          )}
-          {!checking && !isError && items.length === 0 && (
-            <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
-              <Mascot name="curious-ghost" size={72} plain decorative />
-              <p className="m-0 text-sm font-medium text-foreground">All caught up ✨</p>
-              <p className="m-0 text-xs text-muted-foreground">New payments, quotations, imports and due follow-ups show up here.</p>
-            </div>
-          )}
-          <div className="max-h-[min(28rem,70vh)] overflow-y-auto">
-            {items.map((n) => (
-              <MenuItem
-                key={n.id}
-                render={<Link href={n.href} prefetch={false} />}
-                className={cn(MENU_ITEM, "items-start gap-3 py-2.5 data-highlighted:bg-primary/10")}
-              >
-                <Mascot name={NOTIFICATION_MASCOT[n.kind]} size={40} plain decorative />
-                <span className="grid min-w-0 flex-1 gap-0.5 leading-snug">
-                  <span className="flex items-center gap-1.5">
-                    <span className="truncate font-medium text-foreground">{n.title}</span>
-                    {openUnread.has(n.id) && <span aria-label="New" className="size-2 shrink-0 rounded-full bg-primary" />}
-                  </span>
-                  <span className="line-clamp-2 text-xs text-muted-foreground">{n.body}</span>
-                  <span className="text-[11px] text-muted-foreground/80">
-                    {n.id.startsWith(n.kind + ":") && n.kind !== "payment" && n.kind !== "import" ? "Today" : timeAgo(n.at)}
-                  </span>
-                </span>
-              </MenuItem>
-            ))}
-          </div>
-        </MenuGroup>
-        {items.length > 0 && (
+        ),
+        children: (
           <>
-            <MenuSeparator className="mx-1 my-1 h-px bg-border" />
-            <p className="m-0 px-2.5 py-1.5 text-[11px] text-muted-foreground">Showing the last 7 days.</p>
+            <BellIcon aria-hidden />
+            {checking && !last && initialUnread === null && (
+              <span
+                aria-hidden
+                data-slot="badge-placeholder"
+                className="absolute top-0 right-0 size-4 animate-pulse rounded-full bg-muted-foreground/25 ring-2 ring-background motion-reduce:animate-none"
+              />
+            )}
+            {count > 0 && (
+              <span
+                aria-hidden
+                className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background"
+              >
+                {count > 9 ? "9+" : count}
+              </span>
+            )}
           </>
-        )}
-      </MenuContent>
-    </Menu>
+        ),
+      }}
+    />
   )
 }

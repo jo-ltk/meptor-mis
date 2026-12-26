@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useEffect, useRef, useState } from "react"
+import { type ComponentProps, Fragment, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
@@ -25,8 +25,6 @@ import {
   HistoryIcon,
   LayoutDashboardIcon,
   Loader2Icon,
-  LogOutIcon,
-  MoonIcon,
   PaletteIcon,
   PhoneIcon,
   BlocksIcon,
@@ -37,25 +35,15 @@ import {
   ReceiptIcon,
   SettingsIcon,
   ShieldIcon,
-  SunIcon,
   UserPlusIcon,
   UsersIcon,
   WalletIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useTheme } from "next-themes"
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
 import { FOCUS } from "@/components/sdk/styles"
 import { Avatar } from "@/components/ui/avatar"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { onReach } from "@/components/ui/on-reach"
 import {
   Sidebar,
   SidebarContent,
@@ -73,7 +61,8 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { OrganisationMenuItems, type SwitcherOrg } from "@/components/organisation-switcher"
+import type { SwitcherOrg } from "@/components/organisation-switcher"
+import type { UserMenuProps } from "@/components/user-menu"
 import { SidebarScene } from "@/components/sidebar-scene"
 import { ThemeToggle } from "@/components/theme-toggle"
 import type { ClientProfile } from "@/lib/client-profile"
@@ -498,6 +487,9 @@ export function PhoneTabs({ badges = {}, ...access }: NavProps) {
   )
 }
 
+const UserMenu = onReach<UserMenuProps>(() => import("@/components/user-menu").then((m) => m.default))
+const BigButton = (props: ComponentProps<"button">) => <SidebarMenuButton size="lg" {...props} />
+
 export function NavUser({
   user,
   organisations,
@@ -507,53 +499,30 @@ export function NavUser({
   organisations: SwitcherOrg[]
   activeOrganisationId: string | null
 }) {
-  const router = useRouter()
-  const { isMobile } = useSidebar()
-  const { resolvedTheme, setTheme } = useTheme()
   return (
     <div className="flex items-center gap-1">
       <SidebarMenu className="min-w-0 flex-1">
         <SidebarMenuItem>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              data-testid="user-menu-trigger"
-              render={<SidebarMenuButton size="lg" className="rounded-xl px-2 data-open:bg-sidebar-accent" />}
-            >
-              <Avatar className="bg-secondary text-xs font-semibold text-secondary-foreground">{initials(user.name)}</Avatar>
-              <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-                <span className="truncate font-medium">{user.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{ROLE_LABEL[user.role]}</span>
-              </div>
-              <ChevronsUpDownIcon className="ml-auto size-4 text-muted-foreground group-data-[collapsible=icon]:hidden" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="min-w-56" side={isMobile ? "bottom" : "right"} align="end">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className="font-normal">
-                  <div className="grid text-left text-sm leading-tight">
-                    <span className="truncate font-medium text-foreground">{user.name}</span>
-                    <span className="text-xs break-all text-muted-foreground">{user.email}</span>
+          <UserMenu
+            user={user}
+            organisations={organisations}
+            activeOrganisationId={activeOrganisationId}
+            as={BigButton}
+            trigger={{
+              ...{ "data-testid": "user-menu-trigger" },
+              className: "rounded-xl px-2 data-open:bg-sidebar-accent",
+              children: (
+                <>
+                  <Avatar className="bg-secondary text-xs font-semibold text-secondary-foreground">{initials(user.name)}</Avatar>
+                  <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
+                    <span className="truncate font-medium">{user.name}</span>
+                    <span className="truncate text-xs text-muted-foreground">{ROLE_LABEL[user.role]}</span>
                   </div>
-                </DropdownMenuLabel>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <OrganisationMenuItems organisations={organisations} activeOrganisationId={activeOrganisationId} />
-              <DropdownMenuItem render={<Link href="/dashboard/account/security" prefetch={false} />}>Account security</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
-                {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
-                {resolvedTheme === "dark" ? "Light mode" : "Dark mode"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={async () => {
-                  await (await import("@/lib/auth-client")).authClient.signOut()
-                  router.replace("/")
-                }}
-              >
-                <LogOutIcon />
-                Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  <ChevronsUpDownIcon className="ml-auto size-4 text-muted-foreground group-data-[collapsible=icon]:hidden" />
+                </>
+              ),
+            }}
+          />
         </SidebarMenuItem>
       </SidebarMenu>
       {/* The top bar has no room for it on a phone. */}

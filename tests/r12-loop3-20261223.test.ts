@@ -83,7 +83,7 @@ describe("N6/N7 pagination and notifications", () => {
   })
   it("bell says N new while dots show; expired quotations notify", () => {
     const bell = read("src/components/notifications/notification-bell.tsx")
-    expect(bell).toContain("openUnread.size} new")
+    expect(read("src/components/notifications/notification-list.tsx")).toContain("openUnread.size} new")
     expect(bell).toContain("if (!open) setOpenUnread(new Set())")
     expect(read("src/lib/business-development/reports.ts")).toContain('"Accepted", "Rejected", "Expired"')
     expect(read("src/lib/notifications/service.ts")).toContain("Quotation expired")

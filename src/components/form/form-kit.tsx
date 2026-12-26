@@ -48,7 +48,8 @@ import {
   DatePickerTrigger,
 } from "@ui-sdk/react/date-picker"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field"
-import { isLong, SearchDropdown, type DropdownOption, type DropdownSearch } from "@/components/ui/app-dropdown"
+import { isLong, type DropdownOption, type DropdownSearch } from "@/components/ui/app-dropdown"
+import { SearchDropdown } from "@/components/ui/dropdown-list"
 import { Input } from "@ui-sdk/react/input"
 import { Radio, RadioGroup } from "@ui-sdk/react/radio"
 import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText, SelectTrigger, SelectValue } from "@ui-sdk/react/select"

@@ -33,7 +33,7 @@ describe("layers and clipping", () => {
     expect(content).not.toContain("group-data-[collapsible=icon]:overflow-hidden")
     // Organisations are switched inside the user menu, and only by people who have more than one.
     expect(read("src/app/(app)/dashboard/layout.tsx")).not.toContain("organisation-switcher")
-    expect(read("src/components/app-sidebar.tsx")).toContain("<OrganisationMenuItems")
+    expect(read("src/components/user-menu.tsx")).toContain("<OrganisationMenuItems")
     expect(read("src/components/organisation-switcher.tsx")).toContain("if (organisations.length < 2) return null")
   })
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { CalendarIcon } from "lucide-react"
+import { whenLoaded, type OnDemand } from "@/lib/on-demand"
 
 /**
  * The calendar button of a date box and its popup. The popup is a native popover next to the box: it paints above every dialog and is
@@ -12,6 +13,7 @@ export function PickerButton({
   popupLabel,
   anchor,
   disabled,
+  code,
   children,
 }: {
   label: string
@@ -19,6 +21,8 @@ export function PickerButton({
   /** The box the popup is placed under. */
   anchor: RefObject<HTMLElement | null>
   disabled?: boolean
+  /** What the popup needs, loaded when the button is reached. */
+  code?: OnDemand<unknown>
   /** Drawn only while open. `close` also returns focus to the button. */
   children: (close: () => void) => ReactNode
 }) {
@@ -33,7 +37,9 @@ export function PickerButton({
         aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onPointerEnter={() => void code?.load().catch(() => {})}
+        onFocus={() => void code?.load().catch(() => {})}
+        onClick={() => (code ? whenLoaded(code, () => setOpen((o) => !o)) : setOpen((o) => !o))}
         className="absolute end-1 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <CalendarIcon aria-hidden className="size-4" />

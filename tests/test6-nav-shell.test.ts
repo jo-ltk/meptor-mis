@@ -81,12 +81,15 @@ describe("TEST6 #1 mobile navigation and page search", () => {
     expect(navbar).toContain(
       "pagesForRole(user.role, { profile, enabled: enabledModules, disabledParts, unavailable, canViewOrganisation })",
     )
-    expect(navbar).toContain("filter={paletteScore}")
-    expect(navbar).toContain("<CommandGroupLabel className={PALETTE_LABEL}>Go to</CommandGroupLabel>")
-    expect(navbar).toContain('kind === "page"')
-    expect(navbar).not.toContain("keywords={[q]}")
-    expect(navbar).toContain('if (event.key !== "Escape" || event.nativeEvent.isComposing) return')
-    expect(navbar).toContain('if (!next) setQuery("")')
+    const palette = read("src/components/search-palette.tsx")
+    expect(palette).toContain("filter={paletteScore}")
+    expect(palette).toContain("<CommandGroupLabel className={PALETTE_LABEL}>Go to</CommandGroupLabel>")
+    expect(palette).toContain('kind === "page"')
+    expect(palette).not.toContain("keywords={[q]}")
+    expect(palette).toContain('if (event.key !== "Escape" || event.nativeEvent.isComposing) return')
+    // A new one, with an empty search, each time it opens.
+    expect(navbar).toContain("setOpened(opened + 1)")
+    expect(navbar).toContain("<Palette key={opened}")
     // A fading backdrop no longer eats the first click after closing.
     expect(navbar).toContain("data-ending-style:pointer-events-none")
     // The mobile brand is not capped at 26vw (it cut the logo/wordmark at 375px).
@@ -199,6 +202,6 @@ describe("TEST6 #10 banner vs sticky header", () => {
 
 describe("TEST6 #9 first click after closing an overlay", () => {
   it("the phone drawer's backdrop lets taps through while it slides out", () => {
-    expect(read("src/components/ui/sidebar.tsx")).toContain("data-ending-style:pointer-events-none")
+    expect(read("src/components/ui/sidebar-drawer.tsx")).toContain("data-ending-style:pointer-events-none")
   })
 })

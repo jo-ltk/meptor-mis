@@ -1,13 +1,16 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ComponentProps } from "react"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { PickerButton } from "@/components/form/picker-button"
 import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
 import { controlClass } from "@/components/ui/control"
 import { formatDate, MONTHS_LONG, showTypedDay, showTypedMonth, today, typedDay, typedMonth, type ISODate } from "@/lib/dates"
+import { onDemand } from "@/lib/on-demand"
 import { cn } from "@/lib/utils"
+
+/** The calendar with its library, loaded when somebody reaches for a date button. */
+export const calendarCode = onDemand(() => import("@/components/ui/calendar").then((m) => m.Calendar))
 
 type BoxProps = {
   name?: string
@@ -66,7 +69,7 @@ export function DayInput(props: BoxProps) {
   return (
     <TypedBox {...props} kind="day">
       {(iso, pick) => (
-        <Calendar
+        <DayCalendar
           mode="single"
           weekStartsOn={1}
           captionLayout="dropdown"
@@ -82,6 +85,11 @@ export function DayInput(props: BoxProps) {
       )}
     </TypedBox>
   )
+}
+
+export function DayCalendar(props: ComponentProps<NonNullable<typeof calendarCode.now>>) {
+  const Calendar = calendarCode.now
+  return Calendar && <Calendar {...props} />
 }
 
 /** The same box for a whole month: reads mm/yyyy, the value is YYYY-MM. */
@@ -209,6 +217,7 @@ function TypedBox({
         popupLabel={kind === "day" ? "Choose a date" : "Choose a month"}
         anchor={box}
         disabled={disabled}
+        code={kind === "day" ? calendarCode : undefined}
       >
         {(close) =>
           children(iso, (picked) => {
