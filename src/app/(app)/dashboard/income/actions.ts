@@ -248,6 +248,8 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
         .select()
         .from(s.incomeEntries)
         .where(and(eq(s.incomeEntries.id, p.id), eq(s.incomeEntries.organisationId, organisationId)))
+        // Locked before the payments are read: a payment being recorded right now must be counted, not added a second time.
+        .for("update")
       if (!old) throw new BusinessRuleError("Income record not found.")
       const received = await db.select().from(s.incomePayments).where(eq(s.incomePayments.incomeEntryId, p.id))
       const total = received.reduce((sum, x) => sum + Number(x.amount), 0)
