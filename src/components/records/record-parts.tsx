@@ -1,3 +1,4 @@
+import { firstLetter } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 /** Company endings say nothing about who it is: without this most employers became "?L". */
@@ -7,7 +8,7 @@ const initials = (name: string) => {
     .trim()
     .split(/\s+/)
     .filter((w, i) => i === 0 || !ENDINGS.test(w))
-  return ((p[0]?.[0] ?? "") + (p.length > 1 ? (p.at(-1)?.[0] ?? "") : "")).toUpperCase() || "?"
+  return (firstLetter(p[0]) + (p.length > 1 ? firstLetter(p.at(-1)) : "")).toUpperCase() || "?"
 }
 
 export function RecordAvatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {

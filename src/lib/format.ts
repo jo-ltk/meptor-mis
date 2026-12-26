@@ -35,13 +35,16 @@ export function formatValue(v: number | null | undefined, fmt: "int" | "money" |
   return formatInt(v)
 }
 
+/** The first character of a word. word[0] is half of an emoji, which the server and the browser write differently: React then draws the whole page again. */
+export const firstLetter = (word = "") => [...word][0] ?? ""
+
 /** "AN" for "Anjali Nair": what stands in a person's round badge. */
 export const initials = (name: string) =>
   name
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
+    .map((p) => firstLetter(p).toUpperCase())
     .join("") || "?"
 
 export function timeAgo(at: number | string) {
