@@ -6,7 +6,6 @@ import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { PeriodFilter } from "@/components/period-filter"
 import { Disclosure } from "@/components/sdk/disclosure"
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import { RecordAvatar } from "@/components/records/record-parts"
 import { StageBadge } from "@/components/sdk/stage-badge"
 import { Badge } from "@/components/ui/badge"
@@ -70,7 +69,7 @@ function Counts({ rows, empty }: { rows: { label: string; count: number }[]; emp
 }
 
 /** The recruitment-client dashboard (MEPTOR_CLIENT_PROFILE=recruitment): only Candidate / Employer / HR service leads, Paid Ads and income. */
-export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean }) {
+export function ClientDashboardView({ ctx }: { ctx: Ctx }) {
   const d = clientDashboard(ctx.engine, ctx.range)
   const k = d.kpis
   const periodName = formatRangeShort(ctx.range)
@@ -99,11 +98,6 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />}
         filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
       />
-      {denied && (
-        <Alert variant="info">
-          <AlertDescription>That page is not part of this MIS, or your role does not have access to it.</AlertDescription>
-        </Alert>
-      )}
       {!d.hasData ? (
         <NoDataEmpty canImport={ctx.canImport} />
       ) : (

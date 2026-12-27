@@ -1,5 +1,5 @@
 import { Fragment, Suspense } from "react"
-import { ChartNoAxesCombinedIcon, FileSpreadsheetIcon, InfoIcon, TrophyIcon, UserRoundPlusIcon } from "lucide-react"
+import { ChartNoAxesCombinedIcon, FileSpreadsheetIcon, TrophyIcon, UserRoundPlusIcon } from "lucide-react"
 import { serverEnv } from "@/config/server"
 import { DataFreshness } from "@/components/data-freshness"
 import { KpiCard } from "@/components/dashboard/kpi-card"
@@ -14,7 +14,6 @@ import { Disclosure } from "@/components/sdk/disclosure"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PeriodFilter } from "@/components/period-filter"
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import { formatLongDate, formatRangeShort } from "@/lib/dates"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import { clientProfile } from "@/lib/client-profile"
@@ -147,11 +146,10 @@ async function Dashboard({ searchParams }: Props) {
   ])
   // A new organisation's administrator finishes the guided setup first (everyone else, and every existing organisation, goes straight in).
   if (onboarding?.status === "in_progress") redirect("/dashboard/onboarding")
-  if (clientProfile(serverEnv) === "recruitment") return <ClientDashboardView ctx={ctx} denied={ctx.sp.denied === "1"} />
+  if (clientProfile(serverEnv) === "recruitment") return <ClientDashboardView ctx={ctx} />
   // Headline figures only; the charts are computed below, and only when the "Charts and analysis" widget is shown.
   const d = dashboardSummary(ctx.engine, ctx.range)
   const k = d.kpis
-  const denied = ctx.sp.denied === "1"
   const periodName = formatRangeShort(ctx.range)
   const welcome = normaliseBranding(ctx.settings.branding).dashboard.welcomeMessage
   // Organisation modules: lead widgets of a switched-off module are left out (shared metrics, charts and income stay).
@@ -446,12 +444,6 @@ async function Dashboard({ searchParams }: Props) {
           tabs={overviewTabs("/dashboard")}
           tabsLabel="Dashboard"
         />
-        {denied && (
-          <Alert variant="info">
-            <InfoIcon />
-            <AlertDescription>Your role does not have access to that page.</AlertDescription>
-          </Alert>
-        )}
         {withTarget?.achievement != null && withTarget.achievement >= 100 && ctx.range.to >= ctx.today && (
           <TargetCheer periodKey={`${ctx.range.from}_${ctx.range.to}`} currency={withTarget.currency} />
         )}

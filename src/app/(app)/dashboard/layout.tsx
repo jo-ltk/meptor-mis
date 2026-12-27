@@ -7,6 +7,7 @@ import { redirect } from "next/navigation"
 import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
 import { HoverLink as Link } from "@/components/hover-link"
+import { AccessNotice } from "@/components/access-notice"
 import { AppNavbar } from "@/components/app-navbar"
 import { AppSidebar, NavUser, SidebarNav } from "@/components/app-sidebar"
 import { BrandingRuntime } from "@/components/branding/branding-runtime"
@@ -252,6 +253,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </Suspense>
             <Suspense fallback={null}>
               <DemoWorkspaceBanner />
+            </Suspense>
+            <Suspense fallback={null}>
+              <AccessNotice />
             </Suspense>
             {children}
             <NextStepTip />
