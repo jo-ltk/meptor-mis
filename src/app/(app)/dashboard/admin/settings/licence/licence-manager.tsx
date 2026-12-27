@@ -174,7 +174,7 @@ export function LicenceManager({
             </dl>
             {licence.revokedReason && <p className="text-body-sm text-muted-foreground">Reason given: {licence.revokedReason}</p>}
             <div>
-              <h3 className="mb-1.5 text-label font-medium">Included</h3>
+              <h3 className="mb-1.5 text-label">Included</h3>
               <ul className="flex flex-wrap gap-1.5">
                 {licence.features.map((f) => (
                   <li key={f}>

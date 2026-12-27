@@ -33,7 +33,7 @@ const columns: ColumnDef<HistoryRow, unknown>[] = [
     cell: ({ row }) => (
       <div className="min-w-48">
         <Link
-          className="rounded-sm font-medium whitespace-normal underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          className="rounded-sm font-medium whitespace-normal underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
           href={`/dashboard/imports/${row.original.id}`}
         >
           {row.original.filename}
@@ -70,7 +70,7 @@ const columns: ColumnDef<HistoryRow, unknown>[] = [
   {
     accessorKey: "total",
     header: () => <div className="text-right">Rows</div>,
-    cell: ({ row }) => <div className="text-right font-semibold">{formatInt(row.original.total)}</div>,
+    cell: ({ row }) => <div className="text-right font-medium">{formatInt(row.original.total)}</div>,
     meta: { label: "Rows" },
   },
   {

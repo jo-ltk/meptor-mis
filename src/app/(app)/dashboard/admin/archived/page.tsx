@@ -71,7 +71,6 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
     return (
       <PageContainer>
         <PageHero
-          eyebrow="Administration"
           title="Archived records"
           chips={<HeroChip label="Archived records" value="—" />}
         />
@@ -100,7 +99,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   if (!result.ok)
     return (
       <PageContainer>
-        <PageHero eyebrow="Administration" title="Archived records" chips={<HeroChip label="Archived records" value="—" />} />
+        <PageHero title="Archived records" chips={<HeroChip label="Archived records" value="—" />} />
         {tabs}
         {intro}
         <p className="text-destructive">{result.error}</p>

@@ -38,6 +38,7 @@ import { ColumnEditor } from "./column-editor"
 import { counts, inSaveOrder, openQuestion, planSection, WORDS, wordFor, type Analysis, type Section } from "./import-sections"
 import { SectionCard, type SourceOption, type StageOption } from "./section-card"
 import { UndoImportButton } from "./undo-import-button"
+import { cheer } from "@/components/fun/cheer"
 
 type Upload = { key: string; token: string; expiresAt: number; filename: string }
 type Screen = { name: "upload" | "look" | "done" } | { name: "type" | "name" | "columns"; index: number }
@@ -287,6 +288,7 @@ export function ImportWizard({
       }
       for (const s of list) if (!s.result) discard(s.batchId)
       setScreen({ name: "done" })
+      cheer()
       const type = list.find((s) => s.result?.inserted && isLeadType(s.type!))?.type
       const added = list.reduce((sum, s) => sum + (s.type === type ? (s.result?.inserted ?? 0) : 0), 0)
       if (type)
@@ -354,7 +356,7 @@ export function ImportWizard({
         <Card>
           <CardContent role="status" aria-live="polite" className="flex flex-col items-center gap-3 py-10 text-center">
             <Mascot name="running-cat" size={140} plain play="loop" />
-            <p className="text-section-title font-semibold">{busy}</p>
+            <p className="text-section-title">{busy}</p>
             <p className="text-sm text-muted-foreground">Please keep this page open.</p>
           </CardContent>
         </Card>
@@ -372,16 +374,16 @@ export function ImportWizard({
           <CardContent className="space-y-4">
             <label
               htmlFor="file"
-              className="relative flex min-h-56 cursor-pointer flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/5 px-6 py-10 text-center transition-colors duration-150 focus-within:ring-2 focus-within:ring-ring hover:bg-primary/10"
+              className="relative flex min-h-56 cursor-pointer flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/5 px-6 py-10 text-center transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-primary/10"
             >
-              <span className="flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                <UploadCloudIcon className="size-8" aria-hidden />
+              <span className="flex size-10 items-center justify-center text-primary-ink">
+                <UploadCloudIcon className="size-6" aria-hidden />
               </span>
-              <span className="text-lg font-semibold">Drag your file here</span>
+              <span className="text-section-title">Drag your file here</span>
               <span className={buttonVariants({ size: "lg" })}>Choose file</span>
               <span className="flex flex-wrap justify-center gap-2 text-xs font-medium">
-                <span className="rounded-full border bg-background px-3 py-1">Excel (.xlsx)</span>
-                <span className="rounded-full border bg-background px-3 py-1">CSV (.csv)</span>
+                <span className="px-1">Excel (.xlsx)</span>
+                <span className="px-1">CSV (.csv)</span>
               </span>
               <FileDropCover drag={drag} />
               <input
@@ -528,7 +530,7 @@ export function ImportWizard({
               s.result ? (
                 <div key={s.sheet.name} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
                   <div>
-                    <p className="font-semibold">
+                    <p className="font-medium">
                       {formatInt(s.result.inserted)} {wordFor(s.type!, s.result.inserted)} added
                     </p>
                     <p className="text-sm text-muted-foreground">

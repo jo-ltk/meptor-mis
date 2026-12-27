@@ -92,7 +92,7 @@ export function ModulesManager({ saved }: { saved: ModulesConfig }) {
                 </div>
                 <p className="text-body-sm text-muted-foreground">{def.description}</p>
                 <details className="text-caption text-muted-foreground">
-                  <summary className="w-fit cursor-pointer rounded outline-none focus-visible:ring-2 focus-visible:ring-ring">What is in it</summary>
+                  <summary className="w-fit cursor-pointer rounded outline-none focus-visible:ring-3 focus-visible:ring-ring/45">What is in it</summary>
                   <p className="mt-1">{def.provides.join(" · ")}</p>
                   {entries.length > 0 && <p className="mt-1">In the menu: {entries.join(", ")}</p>}
                 </details>

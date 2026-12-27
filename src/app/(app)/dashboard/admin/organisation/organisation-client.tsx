@@ -34,6 +34,8 @@ import type { OrganisationInvitationRow, OrganisationMemberRow, OrganisationOver
 import type { KeysetPage } from "@/lib/pagination"
 import { assignableOrgRoles } from "@/lib/team/rules"
 import { useConfirmedChanges } from "@/lib/use-confirmed-changes"
+import { TAB, TAB_LIST } from "@/components/sdk/styles"
+import { GlidePill } from "@/components/sdk/glide-pill"
 
 const OrganisationBilling = dynamic(() => import("./organisation-billing").then((m) => m.OrganisationBilling))
 const OrganisationPayments = dynamic(() => import("./organisation-billing").then((m) => m.OrganisationPayments))
@@ -50,9 +52,7 @@ type Props = {
   initialTab: string
 }
 
-const TAB =
-  "h-11 shrink-0 cursor-pointer rounded-full px-4 text-label whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-primary aria-selected:text-primary-foreground sm:h-9"
-const CARD = "min-w-0 rounded-2xl border border-border bg-card shadow-card"
+const CARD = "min-w-0 rounded-xl border border-border bg-card shadow-card"
 const ROW = "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5"
 const PLATFORM_LINKS = [
   ["Billing overview", "/dashboard/admin/platform/billing"],
@@ -267,7 +267,8 @@ export function OrganisationClient({
       )}
 
       <Tabs value={tab} onValueChange={(value) => value && setTab(value)}>
-        <TabsList aria-label="Organisation sections" className="flex gap-1 overflow-x-auto p-1 [scrollbar-width:none]">
+        <TabsList aria-label="Organisation sections" className={TAB_LIST}>
+          <GlidePill />
           {tabs.map(([value, label]) => (
             <TabsTab key={value} value={value} className={TAB}>
               {label}

@@ -160,7 +160,7 @@ async function Content({ params }: Props) {
             {counts.map(([k, v]) => (
               <div key={k} className="rounded-lg bg-muted p-4">
                 <dt className="text-caption text-muted-foreground">{k}</dt>
-                <dd className="mt-1 text-kpi-sm tabular-nums">{v.toLocaleString("en-IN")}</dd>
+                <dd className="mt-1 text-kpi tabular-nums">{v.toLocaleString("en-IN")}</dd>
               </div>
             ))}
           </dl>

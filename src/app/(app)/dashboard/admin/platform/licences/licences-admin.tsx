@@ -253,7 +253,7 @@ function ManageDialog({ row, onClose }: { row: PlatformLicenceView; onClose: () 
           </DialogDescription>
         </DialogHeader>
         <section className="space-y-2">
-          <h3 className="text-label font-medium">Status</h3>
+          <h3 className="text-label">Status</h3>
           {needReason && (
             <Input
               value={reason}
@@ -322,7 +322,7 @@ function ManageDialog({ row, onClose }: { row: PlatformLicenceView; onClose: () 
         </section>
         {row.status !== "revoked" && (
           <section className="space-y-2 border-t pt-3">
-            <h3 className="text-label font-medium">Terms</h3>
+            <h3 className="text-label">Terms</h3>
             <p className="text-caption text-muted-foreground">
               Feature choices below replace the edition defaults. Leave the first box ticked unless you need a custom set.
             </p>

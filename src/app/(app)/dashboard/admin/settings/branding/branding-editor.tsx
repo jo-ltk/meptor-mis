@@ -344,7 +344,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
       <aside className="space-y-3 xl:sticky xl:top-20" aria-label="Live preview">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-card-title">Live preview</h2>
-          <div role="group" aria-label="Preview mode" className="inline-flex rounded-full border bg-card p-0.5">
+          <div role="group" aria-label="Preview mode" className="inline-flex rounded-lg bg-secondary p-1">
             {(["light", "dark"] as const).map((s) => (
               <button
                 key={s}
@@ -352,8 +352,8 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
                 aria-pressed={scheme === s}
                 onClick={() => setScheme(s)}
                 className={cn(
-                  "rounded-full px-3 py-1 text-caption capitalize outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  scheme === s ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                  "rounded-sm px-3 py-1 text-caption capitalize outline-none focus-visible:ring-3 focus-visible:ring-ring/45",
+                  scheme === s ? "bg-card text-foreground" : "text-muted-foreground",
                 )}
               >
                 {s}
@@ -367,7 +367,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
       <div
         className={cn(
           "z-20 -mx-1 mt-2 mr-14 flex flex-wrap items-center gap-2 rounded-xl border bg-card py-3 pr-4 pl-4 shadow-pop sm:mr-[4.75rem] md:mr-20 xl:col-span-2 print:hidden",
-          (dirty || pending) && "sticky bottom-[calc(var(--app-tabs-h)+0.75rem)]",
+          (dirty || pending) && "sticky bottom-3",
         )}
       >
         <p role="status" className="mr-auto text-body-sm text-muted-foreground">

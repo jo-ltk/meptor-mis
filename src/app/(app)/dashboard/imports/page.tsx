@@ -6,7 +6,7 @@ import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { Button } from "@/components/ui/button"
-import { formatLongDate, today as todayFn } from "@/lib/dates"
+import { today as todayFn } from "@/lib/dates"
 import { isDataType } from "@/lib/domain"
 import { importableTypes } from "@/lib/imports/access"
 import { can } from "@/lib/permissions"
@@ -41,7 +41,6 @@ async function Content({ searchParams }: Props) {
   return (
     <PageContainer>
       <PageHero
-        eyebrow={formatLongDate(todayFn(settings.timeZone))}
         title="Excel imports"
         chips={<HeroChip label="Nothing is saved until you press Add" />}
         action={

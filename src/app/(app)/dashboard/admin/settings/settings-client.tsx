@@ -588,7 +588,7 @@ function ReportingTab({ settings }: { settings: AppSettings }) {
           </Field>
         </FieldGroup>
         <details className="mt-4 text-body-sm">
-          <summary className="w-fit cursor-pointer rounded text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <summary className="w-fit cursor-pointer rounded text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/45">
             Limits for uploaded files
           </summary>
           <div className="mt-3 grid gap-4 md:grid-cols-2">
@@ -963,11 +963,11 @@ export function SettingsTabs(props: {
   return (
     <Tabs defaultValue={openGroup.value} className="gap-4">
       <TabsList
-        className="flex h-auto w-full justify-start overflow-x-auto rounded-2xl [scrollbar-width:none] max-sm:flex-nowrap sm:w-fit sm:flex-wrap"
+        className="flex h-auto w-full justify-start overflow-x-auto [scrollbar-width:none] max-sm:flex-nowrap sm:w-fit sm:flex-wrap"
         aria-label="Settings groups"
       >
         {groups.map((g) => (
-          <TabsTrigger key={g.value} value={g.value} className="min-h-9 px-4 max-sm:min-h-11">
+          <TabsTrigger key={g.value} value={g.value} className="min-h-8 px-3 max-sm:min-h-11">
             {g.label}
           </TabsTrigger>
         ))}

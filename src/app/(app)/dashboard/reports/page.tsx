@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { DayInput } from "@/components/form/day-input"
-import { formatLongDate, isISODate, today as todayFn } from "@/lib/dates"
+import { isISODate, today as todayFn } from "@/lib/dates"
 import { PLATFORM_LABEL, PLATFORMS } from "@/lib/domain"
 import { formatInt, formatPct } from "@/lib/format"
 import { isModuleEnabledFor } from "@/lib/modules/access"
@@ -157,7 +157,6 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   return (
     <PageContainer>
       <PageHero
-        eyebrow={formatLongDate(today)}
         title="Reports and exports"
         chips={
           <>
@@ -166,7 +165,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           </>
         }
         action={
-          <Button nativeButton={false} size="lg" render={<a href="/api/template" />}>
+          <Button nativeButton={false} size="lg" variant="outline" render={<a href="/api/template" />}>
             <DownloadIcon />
             Import template
           </Button>
@@ -182,11 +181,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
             {shown.map((r) => (
               <li key={r.title} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0 flex-[1_1_16rem]">
-                  <h3 className="text-label font-semibold">
+                  <h3 className="text-label">
                     <Link
                       href={r.view}
                       title="Open on screen"
-                      className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                      className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
                     >
                       {r.title}
                     </Link>
@@ -272,7 +271,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                   ] as const
                 ).map(([title, rows]) => (
                   <div key={title}>
-                    <h3 className="mb-2 text-label font-semibold">{title}</h3>
+                    <h3 className="mb-2 text-label">{title}</h3>
                     {rows.length ? (
                       <Table>
                         <TableHeader>
@@ -285,7 +284,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                           {rows.map((r) => (
                             <TableRow key={r.label}>
                               <TableCell className="whitespace-normal">{r.label}</TableCell>
-                              <TableCell className="text-right font-semibold">{formatInt(r.count)}</TableCell>
+                              <TableCell className="text-right font-medium">{formatInt(r.count)}</TableCell>
                             </TableRow>
                           ))}
                         </TableBody>

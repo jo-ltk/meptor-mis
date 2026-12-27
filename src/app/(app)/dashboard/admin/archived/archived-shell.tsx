@@ -52,11 +52,7 @@ export function ArchivedShell(props: Props) {
   const onRemoved = (ids: string[]) => setRemovedIds((h) => new Set([...h, ...ids]))
   return (
     <>
-      <PageHero
-        eyebrow="Administration"
-        title="Archived records"
-        chips={<HeroChip label="Archived records" value={total.toLocaleString("en-IN")} />}
-      />
+      <PageHero title="Archived records" chips={<HeroChip label="Archived records" value={total.toLocaleString("en-IN")} />} />
       {props.tabs}
       {props.intro}
       {props.variant === "business" ? (

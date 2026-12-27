@@ -214,7 +214,7 @@ export function AccountSecurity({
                   “Time based”.
                 </span>
                 <div className="flex gap-2">
-                  <code className="min-w-0 flex-1 break-all rounded border bg-muted p-3 font-mono text-sm tracking-wider">
+                  <code className="min-w-0 flex-1 break-all rounded border bg-muted p-3 font-mono text-sm">
                     {setupKey(uri)}
                   </code>
                   <Button
@@ -338,7 +338,7 @@ export function ChangePassword() {
     ["New password again", "new-password", confirm, setConfirm],
   ] as const
   return (
-    <Disclosure title="Change password" summary="Your other devices are signed out" className="bg-card">
+    <Disclosure title="Change password" summary="Your other devices are signed out">
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>

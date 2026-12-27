@@ -78,7 +78,7 @@ export default function PlatformBillingInvoicesPage() {
       <div className="flex items-center gap-2">
         <ShieldCheck className="h-6 w-6 text-primary" />
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Billing Invoices</h1>
+          <h1 className="text-page-title">Billing Invoices</h1>
           <p className="text-sm text-muted-foreground">View all SaaS subscription invoices and payments</p>
         </div>
       </div>

@@ -84,7 +84,7 @@ export default function PlatformAdminPage() {
       <div className="flex items-center gap-2">
         <ShieldCheck className="h-6 w-6 text-primary" />
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Platform Administration</h1>
+          <h1 className="text-page-title">Platform Administration</h1>
           <p className="text-sm text-muted-foreground">Manage tenant organisations, statuses, billing, and platform-level governance.</p>
         </div>
       </div>

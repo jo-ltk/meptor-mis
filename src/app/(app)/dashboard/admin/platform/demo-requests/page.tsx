@@ -18,7 +18,7 @@ export default async function DemoRequestsPage() {
   const rows = await getDb().select().from(schema.demoRequests).orderBy(desc(schema.demoRequests.createdAt)).limit(200)
   return (
     <PageContainer>
-      <PageHero eyebrow="Platform" title="Demo requests" chips={<HeroChip label={`${rows.length} recent requests`} />} />
+      <PageHero title="Demo requests" chips={<HeroChip label={`${rows.length} recent requests`} />} />
       <DemoRequestsAdmin
         emailProblems={emailHealth().problems}
         rows={rows.map((r) => ({

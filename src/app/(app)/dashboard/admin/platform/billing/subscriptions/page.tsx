@@ -76,7 +76,7 @@ export default function PlatformBillingSubscriptionsPage() {
       <div className="flex items-center gap-2">
         <ShieldCheck className="h-6 w-6 text-primary" />
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Organisation Subscriptions</h1>
+          <h1 className="text-page-title">Organisation Subscriptions</h1>
           <p className="text-sm text-muted-foreground">View and manage all organisation subscriptions</p>
         </div>
       </div>

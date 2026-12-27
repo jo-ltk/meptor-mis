@@ -67,7 +67,7 @@ export default function PlatformBillingPage() {
       <div className="flex items-center gap-2">
         <ShieldCheck className="h-6 w-6 text-primary" />
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Platform Billing</h1>
+          <h1 className="text-page-title">Platform Billing</h1>
           <p className="text-sm text-muted-foreground">Manage subscription plans, organisation subscriptions, and billing.</p>
         </div>
       </div>
@@ -91,7 +91,7 @@ export default function PlatformBillingPage() {
                 <Users className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{overview.totalOrganisations}</div>
+                <div className="text-kpi tabular-nums">{overview.totalOrganisations}</div>
               </CardContent>
             </Card>
 
@@ -101,7 +101,7 @@ export default function PlatformBillingPage() {
                 <CreditCard className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{overview.activeSubscriptions}</div>
+                <div className="text-kpi tabular-nums">{overview.activeSubscriptions}</div>
               </CardContent>
             </Card>
 
@@ -111,7 +111,7 @@ export default function PlatformBillingPage() {
                 <Users className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{overview.freePlanOrgs}</div>
+                <div className="text-kpi tabular-nums">{overview.freePlanOrgs}</div>
               </CardContent>
             </Card>
 
@@ -121,7 +121,7 @@ export default function PlatformBillingPage() {
                 <TrendingUp className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{overview.trialSubscriptions}</div>
+                <div className="text-kpi tabular-nums">{overview.trialSubscriptions}</div>
               </CardContent>
             </Card>
 
@@ -131,7 +131,7 @@ export default function PlatformBillingPage() {
                 <AlertCircle className="h-4 w-4 text-destructive" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-destructive">{overview.pastDueSubscriptions}</div>
+                <div className="text-kpi tabular-nums text-destructive">{overview.pastDueSubscriptions}</div>
               </CardContent>
             </Card>
 
@@ -141,7 +141,7 @@ export default function PlatformBillingPage() {
                 <AlertCircle className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{overview.cancelledSubscriptions}</div>
+                <div className="text-kpi tabular-nums">{overview.cancelledSubscriptions}</div>
               </CardContent>
             </Card>
 
@@ -151,7 +151,7 @@ export default function PlatformBillingPage() {
                 <DollarSign className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">₹{overview.mrr.toLocaleString("en-IN")}</div>
+                <div className="text-kpi tabular-nums">₹{overview.mrr.toLocaleString("en-IN")}</div>
                 <p className="text-xs text-muted-foreground">Monthly Recurring Revenue</p>
               </CardContent>
             </Card>
@@ -162,7 +162,7 @@ export default function PlatformBillingPage() {
                 <DollarSign className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">₹{overview.arr.toLocaleString("en-IN")}</div>
+                <div className="text-kpi tabular-nums">₹{overview.arr.toLocaleString("en-IN")}</div>
                 <p className="text-xs text-muted-foreground">Annual Recurring Revenue</p>
               </CardContent>
             </Card>

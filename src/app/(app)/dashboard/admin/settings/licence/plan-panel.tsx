@@ -182,7 +182,7 @@ export function PlanPanel({ view, payer }: Props) {
                 <li key={plan.code} className={`flex flex-col gap-3 rounded-lg border p-4 ${mine ? "border-primary" : ""}`}>
                   <div>
                     <h3 className="font-medium">{plan.name}</h3>
-                    <p className="text-lg font-semibold tabular-nums">
+                    <p className="text-section-title tabular-nums">
                       {formatInr(plan.priceInr)} <span className="text-sm font-normal text-muted-foreground">for {planLength(plan.months)}</span>
                     </p>
                     <p className="text-muted-foreground">{plan.maxUsers ? `Up to ${plan.maxUsers} staff` : "Any number of staff"}</p>

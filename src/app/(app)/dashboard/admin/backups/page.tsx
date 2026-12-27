@@ -35,7 +35,6 @@ async function Content() {
   return (
     <PageContainer>
       <PageHero
-        eyebrow="Administration"
         title="Backups"
         chips={
           <>

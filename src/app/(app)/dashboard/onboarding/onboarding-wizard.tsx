@@ -452,7 +452,7 @@ export function OnboardingWizard(props: WizardProps) {
             />
           </section>
           <details className="group rounded-xl border bg-card p-3">
-            <summary className="cursor-pointer select-none text-body-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <summary className="cursor-pointer select-none text-body-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/45">
               Customise colours (advanced)
             </summary>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -472,7 +472,7 @@ export function OnboardingWizard(props: WizardProps) {
         <aside className="space-y-3 lg:sticky lg:top-20" aria-label="Live preview">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-card-title">Live preview</h2>
-            <div role="group" aria-label="Preview mode" className="inline-flex rounded-full border bg-card p-0.5">
+            <div role="group" aria-label="Preview mode" className="inline-flex rounded-lg bg-secondary p-1">
               {(["light", "dark"] as const).map((sc) => (
                 <button
                   key={sc}
@@ -480,8 +480,8 @@ export function OnboardingWizard(props: WizardProps) {
                   aria-pressed={scheme === sc}
                   onClick={() => setScheme(sc)}
                   className={cn(
-                    "min-h-6 rounded-full px-3 py-1 text-caption capitalize outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    scheme === sc ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                    "min-h-6 rounded-sm px-3 py-1 text-caption capitalize outline-none focus-visible:ring-3 focus-visible:ring-ring/45",
+                    scheme === sc ? "bg-card text-foreground" : "text-muted-foreground",
                   )}
                 >
                   {sc}

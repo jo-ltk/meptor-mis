@@ -120,7 +120,7 @@ export function OrganisationBilling() {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
+      <section className="rounded-xl border border-border bg-card p-5">
         <h2 className="text-section-title text-foreground">Plan and billing</h2>
         <p className="mt-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
           Billing is not enabled in this release. Any subscription details shown below are read-only.
@@ -197,7 +197,7 @@ export function OrganisationBilling() {
 
       {billingLoaded && (
         <div className="grid gap-5 lg:grid-cols-2">
-          <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
+          <section className="rounded-xl border border-border bg-card p-5">
             <h3 className="text-section-title text-foreground">Invoices</h3>
             {invoices.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">No billing invoices.</p>
@@ -232,7 +232,7 @@ export function OrganisationBilling() {
               )}
             </div>
           </section>
-          <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
+          <section className="rounded-xl border border-border bg-card p-5">
             <h3 className="text-section-title text-foreground">Payments</h3>
             {payments.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">No billing payments.</p>
@@ -277,7 +277,7 @@ export function OrganisationBilling() {
 
 export function OrganisationPayments() {
   return (
-    <section className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm">
+    <section className="space-y-4 rounded-xl border border-border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-section-title text-foreground">Online payments with Razorpay</h2>

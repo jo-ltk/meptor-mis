@@ -25,7 +25,7 @@ async function Content() {
   return (
     <main className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
       <Mascot name="curious-ghost" size={140} />
-      <h1 className="text-2xl font-semibold tracking-tight">There is nothing here for you yet</h1>
+      <h1 className="text-page-title">There is nothing here for you yet</h1>
       <p className="text-sm text-muted-foreground">
         You are signed in as <span className="font-medium break-all text-foreground">{user.email}</span>, but your role has no pages in this
         company. Ask your administrator to change your role, then check again.

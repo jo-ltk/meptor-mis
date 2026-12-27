@@ -109,7 +109,7 @@ export function OrganisationIntegrationsClient() {
       <div className="flex items-center gap-2">
         <Plug className="h-6 w-6 text-primary" />
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Organisation Integrations</h1>
+          <h1 className="text-page-title">Organisation Integrations</h1>
           <p className="text-sm text-muted-foreground">Credentials are encrypted at rest and never exposed after saving.</p>
         </div>
       </div>

@@ -44,7 +44,7 @@ async function Content() {
   const licensed = new Set(rows.map((r) => r.organisationId))
   return (
     <PageContainer>
-      <PageHero eyebrow="Platform" title="Licences" chips={<HeroChip label="Platform administrators only" />} />
+      <PageHero title="Licences" chips={<HeroChip label="Platform administrators only" />} />
       <LicencesAdmin rows={rows} unlicensed={orgs.filter((o) => !licensed.has(o.id)).map((o) => ({ id: o.id, name: o.name }))} />
     </PageContainer>
   )

@@ -21,7 +21,7 @@ export function PresetPicker({ selectedId, onSelect }: { selectedId: string | nu
             data-preset={p.id}
             onClick={() => onSelect(p)}
             className={cn(
-              "group relative flex flex-col gap-2.5 rounded-xl border bg-card p-2.5 text-left outline-none transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring",
+              "group relative flex flex-col gap-2.5 rounded-xl border bg-card p-2.5 text-left outline-none transition-[border-color,box-shadow] focus-visible:ring-3 focus-visible:ring-ring/45",
               on ? "border-primary ring-1 ring-primary" : "hover:border-foreground/30",
             )}
           >
@@ -82,7 +82,7 @@ export function LogoPlacements({ logoUrl, name, primary }: { logoUrl: string | n
       <img src={logoUrl} alt="" className={cn(size, "w-auto max-w-[6rem] object-contain")} />
     ) : (
       <span
-        className={cn(size, "grid aspect-square place-items-center rounded-md text-xs font-semibold")}
+        className={cn(size, "grid aspect-square place-items-center rounded-md text-xs font-medium")}
         style={{ background: primary, color: readableOn(primary) }}
       >
         {(name || "M").slice(0, 1).toUpperCase()}
@@ -100,7 +100,7 @@ export function LogoPlacements({ logoUrl, name, primary }: { logoUrl: string | n
         "Sidebar",
         <span className="flex min-w-0 items-center gap-1.5">
           {mark("h-6")}
-          <span className="truncate text-caption font-semibold">{name}</span>
+          <span className="truncate text-caption font-medium">{name}</span>
         </span>,
       )}
       {tile(

@@ -40,6 +40,8 @@ import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-un
 import { SelectField, SubmitButton, TextField, ValidatedForm, useFormValue, validators } from "@/components/form/form-kit"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
 import { answerOf } from "@/lib/use-action"
+import { BACKDROP, DIALOG } from "@/components/sdk/styles"
+import { cn } from "@/lib/utils"
 
 function randomPassword() {
   const a = new Uint8Array(12)
@@ -92,10 +94,10 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
           if (!o) reset()
         }}
       >
-        <SdkDialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
-        <SdkDialogContent ref={setDialogEl} className="fixed top-1/2 left-1/2 z-50 m-0 grid max-h-[calc(100dvh-1rem)] w-[min(32rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-border bg-popover p-4 text-sm text-popover-foreground [&_label]:text-popover-foreground [&_input]:bg-background [&_input]:text-foreground shadow-pop transition-[opacity,scale] duration-200 data-ending-style:pointer-events-none data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none">
+        <SdkDialogBackdrop className={BACKDROP} />
+        <SdkDialogContent ref={setDialogEl} className={cn(DIALOG, "grid gap-4 overflow-y-auto p-4 text-sm max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))] sm:max-h-[calc(100dvh-2rem)] sm:w-[32rem] sm:p-6")}>
           <DialogHeader>
-            <SdkDialogTitle className="text-base leading-none font-medium">{added ? "User added" : "Add a user"}</SdkDialogTitle>
+            <SdkDialogTitle className="text-section-title">{added ? "User added" : "Add a user"}</SdkDialogTitle>
             <SdkDialogDescription className="text-sm text-muted-foreground">
               {added
                 ? "They can sign in now. Share the email and temporary password with them securely."
@@ -181,7 +183,7 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
                   variant="outline"
                   size="lg"
                   // Label row (1.25rem) + its gap (0.375rem) puts the button level with the input.
-                  className="mt-[1.625rem] shrink-0 font-semibold shadow-xs"
+                  className="mt-[1.625rem] shrink-0 font-medium"
                   onClick={() => setPassword(randomPassword())}
                 >
                   Generate
@@ -789,7 +791,7 @@ function RoleHint() {
 
 function RoleBadge({ role }: { role: string }) {
   return (
-    <Badge variant={role === "owner" || role === "admin" ? "default" : "secondary"}>{isOrgRole(role) ? ORG_ROLE_LABEL[role] : role}</Badge>
+    <Badge variant="secondary">{isOrgRole(role) ? ORG_ROLE_LABEL[role] : role}</Badge>
   )
 }
 
@@ -797,7 +799,7 @@ function RoleBadge({ role }: { role: string }) {
 function TestAccountBadge() {
   return (
     <span
-      className="ml-1.5 rounded border border-warning/40 bg-warning/10 px-1 py-px align-middle text-[0.6875rem] font-normal text-foreground"
+      className="ml-2 text-caption font-normal text-warning"
       title="Looks like a test account. Remove it from the organisation if it is not a real person."
     >
       Test account

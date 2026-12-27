@@ -108,7 +108,7 @@ export function ColourField({
           title="Reset to default"
           disabled={valid === defaultValue}
           onClick={() => onChange(defaultValue)}
-          className="grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30"
+          className="grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/45 disabled:opacity-30"
         >
           <RotateCcwIcon className="size-4" />
         </button>

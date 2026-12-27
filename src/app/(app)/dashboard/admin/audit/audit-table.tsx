@@ -108,7 +108,7 @@ const columns: ColumnDef<AuditRow, unknown>[] = [
     accessorKey: "action",
     header: "Action",
     cell: ({ row }) => (
-      <Badge variant="outline" className="h-auto max-w-56 whitespace-normal text-left" title={row.original.actionCode}>
+      <Badge variant="outline" className="h-auto max-w-56 border-transparent px-0 whitespace-normal text-left text-sm" title={row.original.actionCode}>
         {row.original.action}
       </Badge>
     ),

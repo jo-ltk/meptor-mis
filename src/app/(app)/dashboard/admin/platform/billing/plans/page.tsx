@@ -49,7 +49,7 @@ export default function PlatformBillingPlansPage() {
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-6 w-6 text-primary" />
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Subscription Plans</h1>
+            <h1 className="text-page-title">Subscription Plans</h1>
             <p className="text-sm text-muted-foreground">Manage subscription plans, pricing, and feature entitlements</p>
           </div>
         </div>

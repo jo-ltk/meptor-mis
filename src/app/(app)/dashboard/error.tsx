@@ -27,7 +27,7 @@ export default function AppError({ error, retry }: { error: Error & { digest?: s
   return (
     <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
       <Mascot name="curious-ghost" size={150} plain />
-      <h2 className="text-lg font-semibold">Something went wrong</h2>
+      <h2 className="text-section-title">Something went wrong</h2>
       <p className="text-sm text-muted-foreground">This page didn&apos;t load. Try again?</p>
       {error.digest && <p className="text-xs text-muted-foreground">Reference: {error.digest}</p>}
       <div className="flex gap-2">

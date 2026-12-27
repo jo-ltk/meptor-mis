@@ -98,7 +98,7 @@ async function Content() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {roleMatrix().map(({ role, groups }) => (
             <section key={role} aria-label={ROLE_LABEL[role]} className="min-w-0 space-y-2">
-              <h3 className="text-label font-semibold">{ROLE_LABEL[role]}</h3>
+              <h3 className="text-label">{ROLE_LABEL[role]}</h3>
               <p className="text-body-sm text-muted-foreground">{ROLE_DESCRIPTION[role]}</p>
               {groups.map((g) => (
                 <div key={g.title}>

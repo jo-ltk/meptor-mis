@@ -81,7 +81,6 @@ async function Content() {
   return (
     <PageContainer>
       <PageHero
-        eyebrow="Settings"
         title="Licence"
         chips={
           <>

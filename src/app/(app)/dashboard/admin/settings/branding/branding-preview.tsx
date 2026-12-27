@@ -55,20 +55,20 @@ export function BrandingPreview({
                 // eslint-disable-next-line @next/next/no-img-element -- local object URL or private same-origin image
                 <img src={logoUrl} alt="" className="h-6 max-w-[5.5rem] object-contain" />
               ) : (
-                <span className="grid size-6 shrink-0 place-items-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
+                <span className="grid size-6 shrink-0 place-items-center rounded-md bg-primary text-xs font-medium text-primary-foreground">
                   {initial}
                 </span>
               ))}
-            {sb.showName && <span className="truncate text-sm font-semibold text-foreground">{displayName}</span>}
+            {sb.showName && <span className="truncate text-sm font-medium text-foreground">{displayName}</span>}
           </div>
           <ul className="space-y-0.5 p-2">
             {NAV.map(({ label, icon: Icon }, i) => (
               <li
                 key={label}
                 className={cn(
-                  "flex items-center gap-2 rounded-full px-2.5 text-xs",
+                  "flex items-center gap-2 rounded-sm px-2.5 text-xs",
                   compactSb ? "py-1" : "py-2",
-                  i === 0 ? "bg-sidebar-primary font-medium text-sidebar-primary-foreground" : "text-sidebar-foreground",
+                  i === 0 ? "bg-primary/10 font-medium text-primary-ink" : "text-sidebar-foreground",
                 )}
               >
                 <Icon className="size-3.5" />
@@ -79,24 +79,24 @@ export function BrandingPreview({
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-11 items-center gap-2 border-b bg-background px-3">
-            <span className="flex h-7 flex-1 items-center gap-1.5 rounded-full border bg-input-background px-2.5 text-xs text-muted-foreground">
+            <span className="flex h-7 flex-1 items-center gap-1.5 rounded-md border bg-input-background px-2.5 text-xs text-muted-foreground">
               <SearchIcon className="size-3" /> Search
             </span>
             <BellIcon className="size-4 text-muted-foreground" />
-            <span className="grid size-6 place-items-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground">
+            <span className="grid size-6 place-items-center rounded-full bg-secondary text-xs font-medium text-secondary-foreground">
               AB
             </span>
           </header>
           <div className={cn("flex flex-1 flex-col p-3", compactDash ? "gap-2" : "gap-3")}>
-            <section className="hero-surface hero-scope relative isolate overflow-hidden rounded-xl px-4 py-3">
-              <p className="text-overline uppercase text-hero-muted">{identity.tagline || "Today"}</p>
+            <section>
+              <p className="text-caption text-muted-foreground">{identity.tagline || "Today"}</p>
               <p className="text-section-title">{dash.welcomeMessage || "Dashboard"}</p>
             </section>
             <div className="grid grid-cols-3 gap-2">
               {["Enquiries", "Quotes", "Income"].map((k, i) => (
                 <div key={k} className={cn("rounded-xl border bg-card text-card-foreground shadow-card", compactDash ? "p-2" : "p-3")}>
-                  <p className="text-[11px] text-muted-foreground">{k}</p>
-                  <p className="text-kpi-sm">{[128, 42, "4.2L"][i]}</p>
+                  <p className="text-xs text-muted-foreground">{k}</p>
+                  <p className="text-kpi">{[128, 42, "4.2L"][i]}</p>
                 </div>
               ))}
             </div>
@@ -112,10 +112,10 @@ export function BrandingPreview({
               </div>
             </div>
             <div className="space-y-2.5 rounded-xl border bg-popover p-3 text-popover-foreground shadow-pop">
-              <p className="flex items-center justify-between gap-2 text-sm font-semibold">
+              <p className="flex items-center justify-between gap-2 text-sm font-medium">
                 New enquiry <span className="text-xs font-medium text-primary underline">Link</span>
               </p>
-              <p className="rounded-md border bg-input-background px-2.5 py-1.5 text-xs ring-2 ring-ring">Company name</p>
+              <p className="rounded-md border bg-input-background px-2.5 py-1.5 text-xs border-ring ring-3 ring-ring/20">Company name</p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" tabIndex={-1}>
                   Save
