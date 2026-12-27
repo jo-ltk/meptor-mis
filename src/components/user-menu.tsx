@@ -40,7 +40,11 @@ export default function UserMenu({
           <DropdownMenuLabel className="font-normal">
             <div className="grid text-left text-sm leading-tight">
               <span className="truncate font-medium text-foreground">{user.name}</span>
-              <span className="text-xs break-all text-muted-foreground">{user.email}</span>
+              {/* A long address breaks before the @, not in the middle of the company's name. */}
+              <span className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+                {user.email.split("@")[0]}
+                <wbr />@{user.email.split("@")[1]}
+              </span>
             </div>
           </DropdownMenuLabel>
         </DropdownMenuGroup>

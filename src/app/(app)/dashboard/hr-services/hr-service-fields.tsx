@@ -56,7 +56,7 @@ export function HrServiceFields({
           autoComplete="off"
           autoFocus={focus === "name"}
           icon={Building2Icon}
-          placeholder="e.g. Acme Foods Pvt Ltd"
+          placeholder="e.g. Acme Foods"
           defaultValue={values?.name}
         />
         <TextField

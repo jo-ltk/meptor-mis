@@ -49,7 +49,7 @@ export function AssistantWidget({ userName, profile }: { userName: string; profi
                 setOpen((o) => !o)
               }}
               className={cn(
-                "fixed right-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 rounded-full border-border bg-popover p-0 text-primary-ink shadow-pop max-sm:hidden sm:size-11 print:hidden",
+                "fixed right-2 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 rounded-full border-border bg-popover p-0 text-primary-ink shadow-pop max-sm:hidden sm:size-11 print:hidden",
                 open && isMobile && "hidden",
               )}
             />

@@ -87,7 +87,7 @@ export function EmployerFields({
           autoComplete="off"
           autoFocus={focus === "name"}
           icon={Building2Icon}
-          placeholder="e.g. Acme Hospitals Pvt Ltd"
+          placeholder="e.g. Acme Hospital"
           defaultValue={values?.name}
           className="sm:col-span-2"
         />
