@@ -254,6 +254,9 @@ function RoundIcon(props: { name: string; pending: boolean }) {
   )
 }
 
+/** How much of a list just opened has to be in sight: its heading and three pages. */
+const PEEK = 140
+
 /** The daily pages, always on screen, then "More" with everything else. One list is open at a time, so the menu stays short; on a phone "More" is always open. */
 export function SidebarNav({ badges = {}, ...access }: NavProps) {
   const nav = useNav(access)
@@ -281,9 +284,20 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
   // Keep the current page, or the section just opened, in view on a short screen. The phone drawer has its lists open from the start.
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const panel = list.current?.querySelector("[data-nav-pages]")
-    const target = panel?.querySelector('[aria-current="page"]') ?? (isMobile ? null : panel) ?? list.current?.querySelector('[aria-current="page"]')
-    target?.scrollIntoView({ block: "nearest" })
+    const box = list.current
+    const panel = box?.querySelector("[data-nav-pages]")
+    const current = panel?.querySelector('[aria-current="page"]') ?? (isMobile || !panel ? box?.querySelector('[aria-current="page"]') : null)
+    if (current) current.scrollIntoView({ block: "nearest" })
+    else if (box && panel) {
+      // Only its first few pages: bringing the whole list into view pushed the daily pages off the top.
+      const { top, height } = panel.getBoundingClientRect()
+      box.scrollTop += Math.max(0, top + Math.min(height, PEEK) - box.getBoundingClientRect().bottom)
+    }
+    if (!box || isMobile) return
+    // Never half a row under the logo.
+    const edge = box.getBoundingClientRect().top
+    const cut = [...box.querySelectorAll("a, button")].map((e) => e.getBoundingClientRect()).find((r) => r.top < edge - 1 && r.bottom > edge + 1)
+    if (cut) box.scrollTop += cut.bottom - edge
   }, [nav.currentHref, openTitle, isMobile])
 
   const link = (href: string, title: string) => {
