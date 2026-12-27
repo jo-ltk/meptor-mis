@@ -1,7 +1,7 @@
 import { HoverLink as Link } from "@/components/hover-link"
 import { HeroFiltersSheet } from "@/components/page-hero-client"
 import { OtherTabs } from "@/components/records/action-menu"
-import { foldTabs } from "@/lib/fold-tabs"
+import { foldTabsByWidth } from "@/lib/fold-tabs"
 import { cn } from "@/lib/utils"
 import { GlidePill } from "@/components/sdk/glide-pill"
 
@@ -56,7 +56,7 @@ export function PageHero({
   const hasBottom = !!(tabs?.length || filters)
   const inMore = phoneBar && !!filters
   const manyTabs = !!tabs && tabs.length > 4
-  const { shown, rest } = foldTabs(tabs ?? [], (t) => !!t.active)
+  const { shown, menus } = foldTabsByWidth(tabs ?? [], (t) => !!t.active)
   return (
     <section
       aria-labelledby="page-hero-title"
@@ -132,7 +132,8 @@ export function PageHero({
       {hasBottom && (
         <div
           className={cn(
-            "relative z-10 mt-4 flex flex-col-reverse gap-3 sm:gap-4 md:flex-row md:items-end md:justify-between",
+            // Tabs and controls that do not fit on one line: the controls go above. In a reversed wrap "start" is the bottom edge.
+            "relative z-10 mt-4 flex flex-col-reverse gap-3 sm:gap-4 md:flex-row md:flex-wrap-reverse md:items-start md:justify-between",
             phoneBar && "max-md:mt-2.5 max-md:gap-1.5",
             inMore && "max-md:flex-row max-md:items-center",
           )}
@@ -141,7 +142,7 @@ export function PageHero({
             <nav
               aria-label={tabsLabel}
               data-print="hide"
-              className={cn("-mx-1 flex min-w-0 items-center px-1", phoneBar && "max-md:mx-0 max-md:flex-1 max-md:px-0")}
+              className={cn("-mx-1 flex max-w-full min-w-0 items-center px-1", phoneBar && "max-md:mx-0 max-md:flex-1 max-md:px-0")}
             >
               {/* The marker glides to the pressed tab (.hero-tabs in globals.css): underlined on the band's edge, a white pill on phones. */}
               <div
@@ -151,21 +152,30 @@ export function PageHero({
                 )}
               >
                 <GlidePill />
-                {shown.map((t) => (
+                {shown.map(({ tab: t, className }) => (
                   <Link
                     key={t.href}
                     href={t.href}
                     aria-current={t.active ? "page" : undefined}
-                    className="relative inline-flex h-10 shrink-0 items-center justify-center px-3 text-label whitespace-nowrap text-hero-muted transition-colors outline-none hover:text-hero-foreground focus-visible:ring-2 focus-visible:ring-hero-foreground focus-visible:ring-inset max-md:h-11"
+                    className={cn(
+                      "relative inline-flex h-10 shrink-0 items-center justify-center px-3 text-label whitespace-nowrap text-hero-muted transition-colors outline-none hover:text-hero-foreground focus-visible:ring-2 focus-visible:ring-hero-foreground focus-visible:ring-inset max-md:h-11",
+                      className,
+                    )}
                   >
                     {t.label}
                   </Link>
                 ))}
               </div>
-              <OtherTabs
-                tabs={rest}
-                className="text-hero-muted hover:bg-hero-chip hover:text-hero-foreground focus-visible:ring-hero-foreground max-md:h-11"
-              />
+              {menus.map((m) => (
+                <OtherTabs
+                  key={m.className}
+                  tabs={m.rest}
+                  className={cn(
+                    "text-hero-muted hover:bg-hero-chip hover:text-hero-foreground focus-visible:ring-hero-foreground max-md:h-11",
+                    m.className,
+                  )}
+                />
+              ))}
             </nav>
           ) : (
             <span className="hidden md:block" />
@@ -175,7 +185,7 @@ export function PageHero({
               data-print="hide"
               className={cn(
                 // Phone: controls share the row (one control fills it); md+: natural width, right-aligned.
-                "flex min-w-0 flex-wrap items-center gap-2 max-md:[&>*]:min-w-fit max-md:[&>*]:flex-1 max-md:[&>a]:h-11 max-md:[&>button]:h-11 max-md:[&_button]:min-h-11 md:justify-end",
+                "flex min-w-0 flex-wrap items-center gap-2 max-md:[&>*]:min-w-fit max-md:[&>*]:flex-1 max-md:[&>a]:h-11 max-md:[&>button]:h-11 max-md:[&_button]:min-h-11 md:ml-auto md:justify-end",
                 tabs?.length ? "md:pb-3" : !phoneBar && "border-t border-hero-line pt-3 sm:pt-4 md:border-0 md:pt-0",
                 inMore && "max-md:shrink-0",
               )}
