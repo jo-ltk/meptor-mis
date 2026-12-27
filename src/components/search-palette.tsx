@@ -136,7 +136,10 @@ export default function SearchPalette({
                   <CommandItemIcon className="text-primary">
                     <SearchIcon />
                   </CommandItemIcon>
-                  <span className="min-w-0 break-words">{r.title}</span>
+                  <span className="min-w-0 break-words">
+                    {r.title}
+                    {r.match && <span className="block text-xs text-muted-foreground">{r.match}</span>}
+                  </span>
                   <span className="ml-auto min-w-0 text-right text-xs break-all text-muted-foreground">{r.subtitle}</span>
                 </CommandItem>
               ))}

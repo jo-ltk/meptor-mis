@@ -13,7 +13,7 @@ import { bdRecordHref, isApprovedHref } from "@/lib/assistant/links"
 import { finalPlan, heuristicPlan } from "@/lib/assistant/planner"
 import { retrieve } from "@/lib/assistant/retrieve"
 import { heuristicFields } from "@/lib/cv-autofill/heuristic"
-import { searchRecords, type SearchScope } from "@/lib/global-search"
+import { matchReason, searchRecords, type SearchScope } from "@/lib/global-search"
 import { isPlaceholderPhone, phoneProblem, phoneShapeProblem } from "@/lib/phone"
 import { loadEngine } from "@/lib/reporting/load"
 import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
@@ -192,6 +192,18 @@ describe("L1 global search finds BD documents", () => {
     expect(byCompany.map((r) => r.kind).sort()).toEqual(
       ["company", "enquiry", "invoice", "payment", "quotation", "work_order"].sort(),
     )
+  })
+
+  it("says why a record matched when the row does not show it", async () => {
+    const [byDescription] = await searchRecords(db, scope, "staffing")
+    expect(byDescription).toMatchObject({ kind: "enquiry", match: "Description: Staffing" })
+    expect((await searchRecords(db, scope, "zebulon")).map((r) => r.match).filter(Boolean)).toEqual([])
+    expect(matchReason("nurse", "Asha Verma Candidate", [["Job role", "Staff Nurse"]])).toBe("Job role: Staff Nurse")
+    expect(matchReason("98765 43210", "Asha Verma", [], { email: null, phone: "+91 9876543210" })).toBe("Phone: +91 9876543210")
+    expect(matchReason("asha@example.com", "Asha Verma", [], { email: "Asha@Example.com", phone: null })).toBe("E-mail: Asha@Example.com")
+    const long = matchReason("needle", "Acme", [["Description", `${"before ".repeat(40)}needle${" after".repeat(40)}`]])!
+    expect(long).toMatch(/^Description: ….*needle.*…$/)
+    expect(long.length).toBeLessThan(80)
   })
 
   it("employee scope: own chain only, no payments; switched-off kinds stay hidden", async () => {

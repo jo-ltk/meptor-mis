@@ -13,7 +13,33 @@ export type SearchRecord = {
   id: string
   title: string
   subtitle: string
+  /** Why it was found, when the title and subtitle do not show it: "Job role: Staff nurse". */
+  match?: string
   href: string
+}
+
+/** The words around what was typed; a description can be pages long. */
+function excerpt(value: string, q: string) {
+  const text = value.replace(/\s+/g, " ").trim()
+  const at = text.toLowerCase().indexOf(q)
+  if (text.length <= 60 || at < 0) return text.slice(0, 60)
+  const from = Math.max(0, at - 20)
+  return `${from ? "…" : ""}${text.slice(from, from + 60).trim()}${from + 60 < text.length ? "…" : ""}`
+}
+
+/** The first hidden field that holds `q`, else the e-mail or phone number the search compared (they match in any spelling). */
+export function matchReason(
+  q: string,
+  shown: string,
+  fields: [label: string, value: string | null][],
+  contact?: { email: string | null; phone: string | null },
+) {
+  if (shown.toLowerCase().includes(q)) return undefined
+  const field = fields.find(([, value]) => value?.toLowerCase().includes(q))
+  if (field) return `${field[0]}: ${excerpt(field[1]!, q)}`
+  const { email, phone } = contactSearchKeys(q)
+  if (email && contact?.email) return `E-mail: ${contact.email}`
+  return phone && contact?.phone ? `Phone: ${contact.phone}` : undefined
 }
 
 const PER_GROUP = 5
@@ -51,6 +77,8 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
   const contact = (emailColumn: AnyColumn, phoneColumn: AnyColumn) =>
     email ? sql`${emailKeySql(emailColumn)} = ${email}` : phone ? sql`${phoneKeySql(phoneColumn)} = ${phone}` : undefined
   const found: SearchRecord[] = []
+  const add = (record: SearchRecord, fields: [string, string | null][], contact?: { email: string | null; phone: string | null }) =>
+    found.push({ ...record, match: matchReason(q, `${record.title} ${record.subtitle}`, fields, contact) })
 
   if (scope.leadTypes.length) {
     // One statement for all types, five of each: active records first, newest first.
@@ -58,10 +86,15 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .select({
         id: s.leads.id,
         leadType: s.leads.leadType,
-        rank: sql<number>`row_number() over (partition by ${s.leads.leadType} order by ${s.leads.archivedAt} IS NOT NULL, ${s.leads.enquiryDate} desc)`.as("rank"),
+        rank: sql<number>`row_number() over (partition by ${s.leads.leadType} order by ${s.leads.archivedAt} IS NOT NULL, ${s.leads.enquiryDate} desc)`.as(
+          "rank",
+        ),
         name: s.leads.name,
         externalId: s.leads.externalId,
         location: s.leads.location,
+        jobRole: s.leads.jobRole,
+        email: s.leads.email,
+        phone: s.leads.phone,
         archivedAt: s.leads.archivedAt,
       })
       .from(s.leads)
@@ -82,18 +115,28 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
     const rows = await tx.select().from(ranked).where(lte(ranked.rank, PER_GROUP)).orderBy(ranked.rank)
     for (const type of scope.leadTypes)
       for (const r of rows.filter((x) => x.leadType === type))
-        found.push({
-          kind: type,
-          id: r.id,
-          title: r.name,
-          subtitle: [LEAD_KIND[type], r.externalId, r.location, r.archivedAt ? "Archived" : null].filter(Boolean).join(" · "),
-          href: `${LEAD_PATH[type]}?scope=all&lead=${r.id}`,
-        })
+        add(
+          {
+            kind: type,
+            id: r.id,
+            title: r.name,
+            subtitle: [LEAD_KIND[type], r.externalId, r.location, r.archivedAt ? "Archived" : null].filter(Boolean).join(" · "),
+            href: `${LEAD_PATH[type]}?scope=all&lead=${r.id}`,
+          },
+          [["Job role", r.jobRole]],
+          r,
+        )
   }
 
   if (scope.bd && scope.bd.companies) {
     const rows = await tx
-      .select({ id: s.bdCompanies.id, name: s.bdCompanies.name, contact: s.bdCompanies.contact })
+      .select({
+        id: s.bdCompanies.id,
+        name: s.bdCompanies.name,
+        contact: s.bdCompanies.contact,
+        email: s.bdCompanies.email,
+        phone: s.bdCompanies.phone,
+      })
       .from(s.bdCompanies)
       .where(
         and(
@@ -109,13 +152,17 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .orderBy(s.bdCompanies.name)
       .limit(PER_GROUP)
     for (const r of rows)
-      found.push({
-        kind: "company",
-        id: r.id,
-        title: r.name,
-        subtitle: ["Company", r.contact].filter(Boolean).join(" · "),
-        href: `/dashboard/companies/${r.id}`,
-      })
+      add(
+        {
+          kind: "company",
+          id: r.id,
+          title: r.name,
+          subtitle: ["Company", r.contact].filter(Boolean).join(" · "),
+          href: `/dashboard/companies/${r.id}`,
+        },
+        [],
+        r,
+      )
   }
 
   if (scope.bd && scope.bd.enquiries) {
@@ -125,6 +172,10 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
         company: s.bdCompanies.name,
         date: s.bdEnquiries.enquiryDate,
         status: s.bdEnquiries.status,
+        contact: s.bdEnquiries.contact,
+        description: s.bdEnquiries.description,
+        email: s.bdEnquiries.email,
+        phone: s.bdEnquiries.phone,
       })
       .from(s.bdEnquiries)
       .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
@@ -145,13 +196,20 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .orderBy(desc(s.bdEnquiries.enquiryDate))
       .limit(PER_GROUP)
     for (const r of rows)
-      found.push({
-        kind: "enquiry",
-        id: r.id,
-        title: `Enquiry — ${r.company}`,
-        subtitle: ["Enquiry", formatDate(r.date), r.status].filter(Boolean).join(" · "),
-        href: `/dashboard/enquiries/${r.id}`,
-      })
+      add(
+        {
+          kind: "enquiry",
+          id: r.id,
+          title: `Enquiry — ${r.company}`,
+          subtitle: ["Enquiry", formatDate(r.date), r.status].filter(Boolean).join(" · "),
+          href: `/dashboard/enquiries/${r.id}`,
+        },
+        [
+          ["Contact", r.contact],
+          ["Description", r.description],
+        ],
+        r,
+      )
   }
   if (scope.bd && scope.bd.quotations) {
     const rows = await tx
@@ -163,6 +221,7 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
         status: s.bdQuotations.status,
         amountMinor: s.bdQuotations.amountMinor,
         currency: s.bdQuotations.currency,
+        description: s.bdQuotations.description,
       })
       .from(s.bdQuotations)
       .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
@@ -180,13 +239,18 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .orderBy(desc(s.bdQuotations.quoteDate))
       .limit(PER_GROUP)
     for (const r of rows)
-      found.push({
-        kind: "quotation",
-        id: r.id,
-        title: r.number,
-        subtitle: ["Quotation", r.company, r.status, formatDate(r.date), formatMoney(r.amountMinor / 100, r.currency)].filter(Boolean).join(" · "),
-        href: `/dashboard/quotations/${r.id}`,
-      })
+      add(
+        {
+          kind: "quotation",
+          id: r.id,
+          title: r.number,
+          subtitle: ["Quotation", r.company, r.status, formatDate(r.date), formatMoney(r.amountMinor / 100, r.currency)]
+            .filter(Boolean)
+            .join(" · "),
+          href: `/dashboard/quotations/${r.id}`,
+        },
+        [["Description", r.description]],
+      )
   }
 
   if (scope.bd && scope.bd.workOrders) {
@@ -199,6 +263,7 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
         status: s.bdWorkOrders.status,
         amountMinor: s.bdWorkOrders.agreedAmountMinor,
         currency: s.bdWorkOrders.currency,
+        description: s.bdWorkOrders.description,
       })
       .from(s.bdWorkOrders)
       .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
@@ -214,15 +279,18 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .orderBy(desc(s.bdWorkOrders.createdAt))
       .limit(PER_GROUP)
     for (const r of rows)
-      found.push({
-        kind: "work_order",
-        id: r.id,
-        title: r.number,
-        subtitle: ["Work order", r.company, r.status, r.date ? formatDate(r.date) : null, formatMoney(r.amountMinor / 100, r.currency)]
-          .filter(Boolean)
-          .join(" · "),
-        href: `/dashboard/work/${r.id}`,
-      })
+      add(
+        {
+          kind: "work_order",
+          id: r.id,
+          title: r.number,
+          subtitle: ["Work order", r.company, r.status, r.date ? formatDate(r.date) : null, formatMoney(r.amountMinor / 100, r.currency)]
+            .filter(Boolean)
+            .join(" · "),
+          href: `/dashboard/work/${r.id}`,
+        },
+        [["Description", r.description]],
+      )
   }
 
   if (scope.bd && scope.bd.invoices) {
@@ -252,13 +320,18 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .orderBy(desc(s.bdInvoices.invoiceDate))
       .limit(PER_GROUP)
     for (const r of rows)
-      found.push({
-        kind: "invoice",
-        id: r.id,
-        title: r.number,
-        subtitle: ["Invoice", r.company, r.status, formatDate(r.date), formatMoney(r.amountMinor / 100, r.currency)].filter(Boolean).join(" · "),
-        href: `/dashboard/invoices/${r.id}`,
-      })
+      add(
+        {
+          kind: "invoice",
+          id: r.id,
+          title: r.number,
+          subtitle: ["Invoice", r.company, r.status, formatDate(r.date), formatMoney(r.amountMinor / 100, r.currency)]
+            .filter(Boolean)
+            .join(" · "),
+          href: `/dashboard/invoices/${r.id}`,
+        },
+        [],
+      )
   }
 
   // The payments register is finance-only: employees (assignee-scoped) never get payment rows.
@@ -273,6 +346,7 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
         amountMinor: s.bdPayments.amountMinor,
         currency: s.bdPayments.currency,
         reversesPaymentId: s.bdPayments.reversesPaymentId,
+        notes: s.bdPayments.notes,
       })
       .from(s.bdPayments)
       .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
@@ -287,15 +361,27 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .orderBy(desc(s.bdPayments.paymentDate))
       .limit(PER_GROUP)
     for (const r of rows)
-      found.push({
-        kind: "payment",
-        id: r.id,
-        title: r.reference || "Payment",
-        subtitle: ["Payment", r.company, r.reversesPaymentId ? "Reversal" : r.method, formatDate(r.date), formatMoney(r.amountMinor / 100, r.currency)]
-          .filter(Boolean)
-          .join(" · "),
-        href: "/dashboard/payments",
-      })
+      add(
+        {
+          kind: "payment",
+          id: r.id,
+          title: r.reference || "Payment",
+          subtitle: [
+            "Payment",
+            r.company,
+            r.reversesPaymentId ? "Reversal" : r.method,
+            formatDate(r.date),
+            formatMoney(r.amountMinor / 100, r.currency),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          href: "/dashboard/payments",
+        },
+        [
+          ["Method", r.method],
+          ["Notes", r.notes],
+        ],
+      )
   }
 
   return found
