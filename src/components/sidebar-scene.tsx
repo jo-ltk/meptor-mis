@@ -1,11 +1,8 @@
 "use client"
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type PointerEvent } from "react"
-import Link from "next/link"
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react"
 import { Slider, SliderControl, SliderThumb, SliderTrack } from "@ui-sdk/react/slider"
-import { CoffeeIcon, type LucideIcon } from "lucide-react"
 import { firstName } from "@/components/fun/greeting"
-import { buttonVariants } from "@/components/ui/button"
 import { DEFAULT_TIME_ZONE, formatLongDate, today as todayIso } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import { daylight } from "@/lib/daylight"
@@ -126,13 +123,7 @@ function SunFace() {
  * it stays at the bottom and they scroll above it.
  * In the phone menu it is only a slim strip: the greeting, the time and a small sun (the next job has its own tab there).
  */
-export function SidebarScene({
-  name,
-  next,
-}: {
-  name: string
-  next: { icon: LucideIcon; text: string; link: ComponentProps<typeof Link> } | null
-}) {
+export function SidebarScene({ name }: { name: string }) {
   const nowMinute = useSyncExternalStore(subscribeClock, minuteNow, () => null)
   const now = nowMinute === null ? null : new Date(nowMinute * 60_000)
   // IST (UTC+5:30), like every other date and time in the app.
@@ -211,14 +202,15 @@ export function SidebarScene({
   }
 
   return (
-    <div className="min-h-38 flex-1 [container-type:size] max-lg:mt-auto max-lg:h-18 max-lg:min-h-0 max-lg:flex-none group-data-[collapsible=icon]:min-h-0 print:hidden [@media(max-height:30rem)]:min-h-0">
+    <div className="mt-auto h-18 shrink-0 [container-type:inline-size] group-data-[collapsible=icon]:hidden print:hidden [@media(max-height:30rem)]:hidden">
       <section
         aria-label="Today"
+        title={now ? formatLongDate(todayIso(DEFAULT_TIME_ZONE, now)) : undefined}
         data-light={light > 0.5 ? "day" : "night"}
         data-held={held || undefined}
         ref={sky}
         style={look as CSSProperties}
-        className="sidebar-scene relative mx-2 hidden h-[calc(100%-0.5rem)] overflow-hidden rounded-2xl select-none group-data-[collapsible=icon]:hidden! max-lg:block [@container(min-height:9rem)]:block"
+        className="sidebar-scene relative mx-2 h-16 overflow-hidden rounded-xl select-none"
       >
         <div aria-hidden className="absolute inset-0">
           <span className="sidebar-scene-stars" />
@@ -233,35 +225,11 @@ export function SidebarScene({
           </svg>
           {rain > 0 && <span className="sidebar-scene-rain" />}
         </div>
-        <div className="relative px-4 pt-3 max-lg:pt-2.5">
-          <p className="m-0 truncate text-xs font-medium [@container(max-height:17rem)]:max-w-[calc(50%+1.5rem)]">
+        <div className="relative px-3 pt-2.5">
+          <p className="m-0 truncate text-xs font-medium">
             {hello}, {firstName(name)}
           </p>
-          <p className="m-0 mt-0.5 h-8 text-[1.75rem] leading-8 max-lg:h-6 max-lg:text-xl max-lg:leading-6 font-semibold tracking-tight tabular-nums">
-            {now && clock(today)}
-          </p>
-          <p className="m-0 h-4 text-xs max-lg:hidden">{now && formatLongDate(todayIso(DEFAULT_TIME_ZONE, now))}</p>
-        </div>
-        <div className="absolute bottom-3 left-3 max-lg:hidden">
-          {next ? (
-            <Link
-              {...next.link}
-              className={cn(
-                buttonVariants({ size: "sm" }),
-                "group/next h-9 gap-2 bg-white pr-3.5 pl-1 text-[#0c2328] shadow-md [text-shadow:none] hover:bg-white",
-              )}
-            >
-              <span className="grid size-7 place-items-center rounded-full bg-primary text-primary-foreground">
-                <next.icon aria-hidden className="transition-transform group-hover/next:scale-110 motion-reduce:transition-none" />
-              </span>
-              {next.text}
-            </Link>
-          ) : (
-            <p className="m-0 flex h-9 items-center gap-2 rounded-full bg-white px-3.5 text-sm font-medium text-[#0c2328] shadow-md [text-shadow:none]">
-              <CoffeeIcon aria-hidden className="size-4" />
-              All caught up
-            </p>
-          )}
+          <p className="m-0 h-6 text-section-title tabular-nums">{now && clock(today)}</p>
         </div>
         {/* The keyboard moves the hour. The pointer takes the sun itself, so it can go anywhere and not only along the track. */}
         <Slider

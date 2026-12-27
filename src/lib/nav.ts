@@ -614,15 +614,6 @@ const BD_HOME = "/dashboard/business-development"
 /** The main lines of the sidebar. Everything else is in "More" or inside Business Development. */
 const DAILY = ["/dashboard", "/dashboard/candidates", "/dashboard/employers", "/dashboard/vacancies", "/dashboard/follow-ups", BD_HOME]
 
-/** The five pages staff open all day, by the word they use for them: the tabs at the bottom of a phone, in this order. */
-const TAB_WORD: Record<string, string> = {
-  "/dashboard/candidates": "Candidates",
-  "/dashboard/employers": "Employers",
-  "/dashboard/follow-ups": "Follow-ups",
-  [BD_HOME]: "BD",
-  "/dashboard/income": "Finance",
-}
-
 /** The headings inside "More", by menu group. A group nobody placed keeps its own name, so no page can go missing. */
 const HEADING: Record<string, string> = {
   Overview: "Reports and Excel",
@@ -665,13 +656,12 @@ export function sidebarRows(groups: NavGroup[], role: Role): NavRow[] {
   return rows
 }
 
-/** The phone's bottom tabs: the five daily words, topped up with the next pages for a role or organisation that has fewer. */
-export function phoneTabs(groups: NavGroup[], role: Role): NavRow[] {
-  const rows = sidebarRows(groups, role)
-  const words = Object.entries(TAB_WORD).flatMap(([href, title]) => rows.filter((r) => r.href === href).map((r) => ({ ...r, title })))
-  const spare = rows.filter((r) => r.href && !(r.href in TAB_WORD))
-  const rare = rows.flatMap((r) => r.items.map((i) => ({ ...i, items: [] })))
-  return [...words, ...spare, ...rare].slice(0, 5)
+/**
+ * Whether a list of the menu stands open in the phone's drawer: "More" always, and Business Development for someone who has only a few
+ * pages. Every daily page is then one tap away once the menu is open.
+ */
+export function openInDrawer(rows: NavRow[], row: NavRow): boolean {
+  return row.items.length > 0 && (!row.href || rows.filter((r) => r.href).length < 5)
 }
 
 /** Work waiting on a page, by its address: only things to act on now. */

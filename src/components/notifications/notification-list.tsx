@@ -91,7 +91,7 @@ export default function NotificationList({
                     {openUnread.has(n.id) && <span aria-label="New" className="size-2 shrink-0 rounded-full bg-primary" />}
                   </span>
                   <span className="line-clamp-2 text-xs text-muted-foreground">{n.body}</span>
-                  <span className="text-[11px] text-muted-foreground/80">
+                  <span className="text-xs text-muted-foreground/80">
                     {n.id.startsWith(n.kind + ":") && n.kind !== "payment" && n.kind !== "import" ? "Today" : timeAgo(n.at)}
                   </span>
                 </span>
@@ -102,7 +102,7 @@ export default function NotificationList({
         {items.length > 0 && (
           <>
             <MenuSeparator className="mx-1 my-1 h-px bg-border" />
-            <p className="m-0 px-2.5 py-1.5 text-[11px] text-muted-foreground">Showing the last 7 days.</p>
+            <p className="m-0 px-2.5 py-1.5 text-xs text-muted-foreground">Showing the last 7 days.</p>
           </>
         )}
       </MenuContent>

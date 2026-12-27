@@ -26,7 +26,6 @@ import {
   LayoutDashboardIcon,
   Loader2Icon,
   PaletteIcon,
-  PhoneIcon,
   BlocksIcon,
   MessageSquareTextIcon,
   ShieldCheckIcon,
@@ -66,11 +65,12 @@ import type { UserMenuProps } from "@/components/user-menu"
 import { SidebarScene } from "@/components/sidebar-scene"
 import { ThemeToggle } from "@/components/theme-toggle"
 import type { ClientProfile } from "@/lib/client-profile"
-import { navPathFor, pagesForRole, phoneTabs, sidebarRows, type NavBadges, type NavRow } from "@/lib/nav"
+import { navPathFor, pagesForRole, openInDrawer, sidebarRows, type NavBadges, type NavRow } from "@/lib/nav"
 import type { ModuleId, PartId } from "@/lib/modules/registry"
 import { ROLE_LABEL, type Role } from "@/lib/permissions"
 import { initials } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { GlidePill } from "@/components/sdk/glide-pill"
 
 /** Icon names used in `src/lib/nav.ts` (shared with the top navbar). */
 export const ICONS: Record<string, LucideIcon> = {
@@ -117,8 +117,8 @@ export function AppSidebar({
 }: React.ComponentProps<typeof Sidebar> & { nav: React.ReactNode; footer: React.ReactNode; brand: React.ReactNode }) {
   return (
     <Sidebar collapsible="icon" variant="sidebar" {...props}>
-      {/* Same height and bottom line as the top navbar (h-14 + border-b), so the two read as one bar. */}
-      <SidebarHeader className="h-14 shrink-0 justify-center border-b border-border/70 px-3 py-0">
+      {/* Same height as the top bar. */}
+      <SidebarHeader className="h-14 shrink-0 justify-center px-3 py-0">
         <div className="flex h-9 items-center justify-between gap-2 group-data-[collapsible=icon]:justify-center">
           {brand}
           <SidebarTrigger className="hidden text-muted-foreground lg:inline-flex" />
@@ -126,7 +126,7 @@ export function AppSidebar({
       </SidebarHeader>
       {nav}
       {/* A line of its own: without it a page link cut off at the end of the scrolling list ran straight into the user menu. */}
-      <SidebarFooter className="border-t border-border/70 pt-2.5">{footer}</SidebarFooter>
+      <SidebarFooter className="border-t border-border pt-2">{footer}</SidebarFooter>
       <SidebarRail />
     </Sidebar>
   )
@@ -143,7 +143,7 @@ type NavProps = NavAccess & { role: Role; name: string; badges?: NavBadges }
 
 /**
  * The pages this user may open (hiding is convenience only – pages check permissions on the server), which one is current, which one was
- * just clicked, and the props of a link to one. Shared by the sidebar, the phone drawer and the phone tabs.
+ * just clicked, and the props of a link to one. The phone's menu is this same list in a drawer.
  */
 function useNav({ role, profile, enabledModules, disabledParts, unavailable, canViewOrganisation }: NavProps) {
   // Same filtered list as the navbar search and the dashboard "Go to" menu (pagesForRole in src/lib/nav.ts).
@@ -227,7 +227,7 @@ function badgeOf(row: NavRow, badges: NavBadges, withPages = true) {
 }
 
 const BADGE =
-  "flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-semibold text-white tabular-nums dark:text-background"
+  "flex h-5 items-center text-xs font-medium text-destructive tabular-nums"
 
 function NavIcon({ name, pending }: { name: string; pending: boolean }) {
   const Icon = ICONS[name] ?? LayoutDashboardIcon
@@ -243,16 +243,7 @@ function NavIcon({ name, pending }: { name: string; pending: boolean }) {
   return slow ? <Loader2Icon className="animate-spin" aria-hidden /> : <Icon aria-hidden />
 }
 
-/** The icon of a menu row, in a circle that fills on hover and on the current page. */
-function RoundIcon(props: { name: string; pending: boolean }) {
-  return (
-    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/8 text-primary transition-colors group-hover/menu-button:bg-primary group-hover/menu-button:text-primary-foreground group-data-active/menu-button:bg-white/15 group-data-active/menu-button:text-inherit motion-reduce:transition-none lg:size-7">
-      <NavIcon {...props} />
-    </span>
-  )
-}
-
-/** The daily pages, always on screen, then "More" with everything else, then the scene in the room that is left. One list is open at a time, so the menu stays short. */
+/** The daily pages, always on screen, then "More" with everything else. One list is open at a time, so the menu stays short; on a phone "More" is always open. */
 export function SidebarNav({ badges = {}, ...access }: NavProps) {
   const nav = useNav(access)
   const rows = sidebarRows(nav.groups, access.role)
@@ -276,13 +267,13 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
     drawerPathRef.current = rawPathname
   }, [rawPathname, isMobile, setOpenMobile, drawerPathRef])
 
-  // Keep the current page, or the section just opened, in view on a short screen.
+  // Keep the current page, or the section just opened, in view on a short screen. The phone drawer has its lists open from the start.
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const panel = list.current?.querySelector("[data-nav-pages]")
-    const target = panel?.querySelector('[aria-current="page"]') ?? panel ?? list.current?.querySelector('[aria-current="page"]')
+    const target = panel?.querySelector('[aria-current="page"]') ?? (isMobile ? null : panel) ?? list.current?.querySelector('[aria-current="page"]')
     target?.scrollIntoView({ block: "nearest" })
-  }, [nav.currentHref, openTitle])
+  }, [nav.currentHref, openTitle, isMobile])
 
   const link = (href: string, title: string) => {
     const props = nav.linkProps(href)
@@ -300,18 +291,19 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
   }
 
   const renderRow = (row: NavRow) => {
-    const open = openTitle === row.title
+    const fixed = isMobile && openInDrawer(rows, row)
+    const open = fixed || openTitle === row.title
     const badge = badgeOf(row, badges, !open)
     const pending = !!row.href && nav.pendingHref === row.href
     const here = nav.currentHref === row.href || (!open && home === row.title)
     const button = {
       isActive: !nav.pendingHref && here,
       tooltip: row.title,
-      className: cn("px-1", pending && "bg-sidebar-accent text-sidebar-accent-foreground", open && !here && "font-medium text-foreground"),
+      className: "max-lg:h-12 max-lg:gap-3 max-lg:text-base",
     }
     const face = (
       <>
-        <RoundIcon name={row.icon} pending={pending} />
+        <NavIcon name={row.icon} pending={pending} />
         <span className="group-data-[collapsible=icon]:hidden">{row.title}</span>
       </>
     )
@@ -319,7 +311,7 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
       <ChevronRightIcon
         aria-hidden
         className={cn(
-          "transition-transform duration-150 motion-reduce:transition-none group-data-[collapsible=icon]:hidden",
+          "transition-transform motion-reduce:transition-none group-data-[collapsible=icon]:hidden",
           open && "rotate-90",
         )}
       />
@@ -328,8 +320,8 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
       <SidebarMenuBadge
         className={cn(
           BADGE,
-          "top-3! right-2 lg:top-2! group-data-[collapsible=icon]:top-0! group-data-[collapsible=icon]:right-0 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:size-2.5 group-data-[collapsible=icon]:min-w-0 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:text-[0px]",
-          row.items.length > 0 && "right-11 lg:right-9",
+          "top-3.5! right-3 lg:top-2! group-data-[collapsible=icon]:top-0! group-data-[collapsible=icon]:right-0 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:size-2.5 group-data-[collapsible=icon]:rounded-full group-data-[collapsible=icon]:bg-destructive group-data-[collapsible=icon]:text-[0px]",
+          row.items.length > 0 && !fixed && "right-11 lg:right-8",
         )}
       >
         <span aria-hidden>{badge.text}</span>
@@ -364,18 +356,18 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
             <CollapsibleTrigger
               aria-label={`${row.title} pages`}
               className={cn(
-                "absolute top-0 right-0 grid size-11 cursor-pointer place-items-center rounded-full text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:hidden lg:size-9 [&_svg]:size-4",
+                "absolute top-0 right-0 grid size-12 cursor-pointer place-items-center rounded-md text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:hidden lg:size-9 [&_svg]:size-4",
                 FOCUS,
-                button.isActive && "text-sidebar-primary-foreground hover:text-sidebar-primary-foreground",
+                fixed && "hidden",
               )}
             >
               {chevron}
             </CollapsibleTrigger>
           </>
-        ) : (
+        ) : fixed ? null : (
           <CollapsibleTrigger aria-label={row.title} render={<SidebarMenuButton {...button} />}>
             {face}
-            <span className="mr-2.5 ml-auto text-muted-foreground group-data-active/menu-button:text-inherit group-data-[collapsible=icon]:hidden lg:mr-1.5">
+            <span className="-mr-0.5 ml-auto group-data-[collapsible=icon]:hidden">
               {chevron}
             </span>
           </CollapsibleTrigger>
@@ -383,20 +375,20 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
         {count}
         <CollapsiblePanel
           data-nav-pages=""
-          className="transition-[opacity,translate] duration-150 data-starting-style:-translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none"
+          className="transition-[opacity,translate] data-starting-style:-translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none"
         >
-          <SidebarMenuSub className="mt-1 mr-0 mb-2 ml-5 gap-0.5 pr-0">
+          <SidebarMenuSub className={cn("mx-0 mt-0.5 mb-2 gap-0.5", !(fixed && !row.href) && "pl-4")}>
             {row.items.map((item, i) => {
               const waiting = badgeOf({ ...item, items: [] }, badges)
               return (
                 <Fragment key={item.href}>
                   {item.section && item.section !== row.items[i - 1]?.section && (
-                    <li className="px-2 pt-3 pb-1 text-caption text-muted-foreground first:pt-1">{item.section}</li>
+                    <li className="px-3 pt-4 pb-1 text-caption text-muted-foreground lg:pt-3 lg:first:pt-1">{item.section}</li>
                   )}
                   <SidebarMenuSubItem>
                     <SidebarMenuSubButton
                       isActive={!nav.pendingHref && item.href === nav.currentHref}
-                      className="h-10 data-active:font-medium lg:h-8"
+                      className="h-12 text-base! lg:h-8 lg:text-sm!"
                       render={link(item.href, item.title)}
                     >
                       <NavIcon name={item.icon} pending={nav.pendingHref === item.href} />
@@ -418,76 +410,17 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
     )
   }
 
-  const waiting = (href: string) => (nav.groups.some((g) => g.items.some((i) => i.href === href)) && badges[href]?.count) || 0
-  const calls = waiting("/dashboard/follow-ups") && (badges["/dashboard/follow-ups"].calls ?? 0)
-  const late = waiting("/dashboard/invoices")
-  const next = calls
-    ? { icon: PhoneIcon, text: `${calls} ${calls === 1 ? "person" : "people"} to call`, link: nav.linkProps("/dashboard/follow-ups") }
-    : late
-      ? { icon: WalletIcon, text: `${late} late ${late === 1 ? "payment" : "payments"}`, link: nav.linkProps("/dashboard/invoices") }
-      : null
-
   return (
     <>
       {/* No CSS mask on this list: a masked scroller inside the phone drawer (browser top layer) can paint as an empty panel. */}
       <SidebarContent ref={list} className="flex-initial scroll-pb-6 pb-6">
         <SidebarGroup>
-          <SidebarMenu>{rows.map(renderRow)}</SidebarMenu>
+          <GlidePill tint />
+          <SidebarMenu className="gap-0.5">{rows.map(renderRow)}</SidebarMenu>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarScene name={access.name} next={next} />
+      <SidebarScene name={access.name} />
     </>
-  )
-}
-
-/** Below 1024px: the five daily pages under the thumb, on every page. The menu button at the top opens the full list. */
-export function PhoneTabs({ badges = {}, ...access }: NavProps) {
-  const nav = useNav(access)
-  const tabs = phoneTabs(nav.groups, access.role)
-  // A page inside Business Development lights up BD, unless it has a tab of its own.
-  const current = tabs.find((t) => t.href === nav.currentHref) ?? tabs.find((t) => t.items.some((i) => i.href === nav.currentHref))
-  return (
-    <nav
-      aria-label="Daily pages"
-      className="fixed inset-x-0 bottom-0 z-40 h-(--app-tabs-h) border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
-    >
-      <ul className="mx-auto flex h-full max-w-xl">
-        {tabs.map((tab) => {
-          const badge = badgeOf(tab, badges)
-          const active = !nav.pendingHref && tab === current
-          const pending = nav.pendingHref === tab.href
-          return (
-            <li key={tab.href} className="min-w-0 flex-1">
-              <Link
-                {...nav.linkProps(tab.href!)}
-                aria-label={badge ? `${tab.title}, ${badge.label}` : tab.title}
-                className={cn(
-                  "group flex h-full flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] leading-4 font-medium text-muted-foreground [-webkit-tap-highlight-color:transparent]",
-                  FOCUS,
-                  "focus-visible:ring-inset focus-visible:ring-offset-0",
-                  (active || pending) && "text-primary",
-                )}
-              >
-                <span
-                  className={cn(
-                    "relative grid h-7 w-12 place-items-center rounded-full transition-[background-color,scale] duration-150 group-active:scale-90 motion-reduce:transition-none [&_svg]:size-5",
-                    active && "bg-secondary",
-                  )}
-                >
-                  <NavIcon name={tab.icon} pending={pending} />
-                  {badge && (
-                    <span aria-hidden className={cn(BADGE, "absolute -top-1 left-7 h-4 min-w-4 px-1 text-[10px] ring-2 ring-card")}>
-                      {badge.text}
-                    </span>
-                  )}
-                </span>
-                <span className="max-w-full truncate px-0.5">{tab.title}</span>
-              </Link>
-            </li>
-          )
-        })}
-      </ul>
-    </nav>
   )
 }
 
@@ -514,10 +447,10 @@ export function NavUser({
             as={BigButton}
             trigger={{
               ...{ "data-testid": "user-menu-trigger" },
-              className: "rounded-xl px-2 data-open:bg-sidebar-accent",
+              className: "px-2 data-open:bg-sidebar-accent",
               children: (
                 <>
-                  <Avatar className="bg-secondary text-xs font-semibold text-secondary-foreground">{initials(user.name)}</Avatar>
+                  <Avatar className="bg-secondary text-xs font-medium text-secondary-foreground">{initials(user.name)}</Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
                     <span className="truncate font-medium">{user.name}</span>
                     <span className="truncate text-xs text-muted-foreground">{ROLE_LABEL[user.role]}</span>
@@ -531,7 +464,7 @@ export function NavUser({
       </SidebarMenu>
       {/* The top bar has no room for it on a phone. */}
       <ThemeToggle
-        className={cn("grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-foreground sm:hidden [&_svg]:size-5", FOCUS)}
+        className={cn("grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground sm:hidden [&_svg]:size-5", FOCUS)}
       />
     </div>
   )

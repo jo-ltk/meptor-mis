@@ -7,7 +7,7 @@ import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
 import { HoverLink as Link } from "@/components/hover-link"
 import { AppNavbar } from "@/components/app-navbar"
-import { AppSidebar, NavUser, PhoneTabs, SidebarNav } from "@/components/app-sidebar"
+import { AppSidebar, NavUser, SidebarNav } from "@/components/app-sidebar"
 import { BrandingRuntime } from "@/components/branding/branding-runtime"
 import { DefaultSidebarBrand, SidebarBrand } from "@/components/branding/sidebar-brand"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
@@ -39,6 +39,7 @@ import { PATHNAME_HEADER } from "@/lib/request-id"
 import { TWO_FACTOR_ENROLMENT_PATH, isTwoFactorExemptPath } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
 import { navBadges } from "@/lib/follow-up-badge"
+import { KeyboardInset } from "@/components/keyboard-inset"
 
 /**
  * Forced two-step enrolment for organisation owners/admins (src/lib/two-factor-enrolment.ts):
@@ -57,7 +58,7 @@ async function TwoFactorEnrolmentGate() {
   return null
 }
 
-/** What this user's menus may show. Read once per render for the sidebar, the phone tabs and the top navbar. */
+/** What this user's menus may show. Read once per render for the sidebar and the top navbar. */
 const navAccess = cache(async (user: CurrentUser) => {
   const [enabledModules, disabledParts, active] = await Promise.all([
     enabledModulesFor(user),
@@ -73,7 +74,7 @@ const navAccess = cache(async (user: CurrentUser) => {
   }
 })
 
-/** The sidebar and the phone tabs: same pages, same badges, read once. */
+/** The sidebar and the phone's drawer: same pages, same badges, read once. */
 const menuProps = cache(async () => {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
@@ -86,10 +87,6 @@ const menuProps = cache(async () => {
 
 async function NavForUser() {
   return <SidebarNav {...await menuProps()} />
-}
-
-async function TabsForUser() {
-  return <PhoneTabs {...await menuProps()} />
 }
 
 async function UserMenu() {
@@ -124,7 +121,6 @@ async function TopNavbar() {
         initialUnread={bellCookieCount((await cookies()).get(BELL_COOKIE)?.value, user.email, user.activeOrganisationId ?? "")}
         demoRole={demoRole}
         {...access}
-        brand={<SidebarBrand />}
       />
     </>
   )
@@ -132,7 +128,7 @@ async function TopNavbar() {
 
 /** Same height as the navbar so the page does not jump when it streams in. */
 function NavbarFallback() {
-  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 border-b border-border/70 bg-card print:hidden" />
+  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 bg-background print:hidden" />
 }
 
 /** Floating AI assistant – only for signed-in users who may view reports (the API re-checks this). */
@@ -168,7 +164,7 @@ async function DemoBanner() {
       role="status"
       className="mx-auto mt-2 flex w-[calc(100%-2rem)] max-w-[1440px] flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-1 text-center sm:py-2 text-caption break-words text-warning md:mt-5 md:w-[calc(100%-2.5rem)]"
     >
-      <Badge variant="warning" className="gap-1 bg-card font-semibold">
+      <Badge variant="warning" className="gap-1 bg-card font-medium">
         <FlaskConicalIcon />
         DEMO DATA
       </Badge>
@@ -257,16 +253,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </Suspense>
             {children}
             <NextStepTip />
-            {/* Room below the content so the phone tabs and the floating assistant button never cover the last controls. */}
-            <div aria-hidden className="mb-(--app-tabs-h) h-24 shrink-0 print:hidden sm:h-20" />
+            {/* Room below the content so the floating assistant button never covers the last controls. */}
+            <div aria-hidden className="h-16 shrink-0 print:hidden" />
           </SidebarInset>
-          <Suspense fallback={null}>
-            <TabsForUser />
-          </Suspense>
           <Suspense fallback={null}>
             <Assistant />
           </Suspense>
           <LoadingWatch />
+          <KeyboardInset />
         </SidebarProvider>
       </NavigationProgressProvider>
     </QueryProvider>

@@ -16,17 +16,17 @@ export function BrandedLoader({ message, logoUrl, name }: { message: string; log
         ) : name ? (
           <span
             aria-hidden
-            className="grid size-9 place-items-center rounded-lg bg-primary text-base font-semibold text-primary-foreground"
+            className="grid size-9 place-items-center rounded-lg bg-primary text-base font-medium text-primary-foreground"
           >
             {name.slice(0, 1).toUpperCase()}
           </span>
         ) : (
           <BrandMark />
         )}
-        <span className="text-lg font-semibold tracking-tight">
+        <span className="text-section-title">
           {name || (
             <>
-              <span className="font-bold">Meptor</span>{" "}<span className="font-normal text-muted-foreground">MIS</span>
+              <span className="font-medium">Meptor</span>{" "}<span className="font-normal text-muted-foreground">MIS</span>
             </>
           )}
         </span>

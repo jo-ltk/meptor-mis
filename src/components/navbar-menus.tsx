@@ -175,7 +175,7 @@ export function ProfileMenu({ user, demoRole, trigger, startOpen }: Reached & { 
             <span className="truncate text-sm font-medium text-foreground">{user.name}</span>
             <span className="text-xs break-all text-muted-foreground">{user.email}</span>
           </div>
-          <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
+          <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
             {ROLE_LABEL[user.role]}
           </span>
         </div>

@@ -23,7 +23,7 @@ export default function SidebarDrawer({
   return (
     <Drawer open={open} onOpenChange={onOpenChange} side={side} preventEdgeSwipe>
       {/* While the drawer slides out its backdrop must not catch taps (the first tap after closing was swallowed). */}
-      <DrawerBackdrop className="fixed inset-0 z-50 bg-foreground/40 supports-backdrop-filter:backdrop-blur-xs data-ending-style:pointer-events-none" />
+      <DrawerBackdrop className="fixed inset-0 z-50 bg-scrim data-ending-style:pointer-events-none" />
       <DrawerContent
         ref={setDrawerEl}
         dir={dir}
@@ -32,7 +32,7 @@ export default function SidebarDrawer({
         data-mobile="true"
         aria-label="Main menu"
         // Never wider than the phone (leaves a strip of the page to tap), as tall as the visible screen, clear of the notch / home bar.
-        className="flex h-dvh w-[min(20rem,calc(100vw-2.5rem))] flex-col overflow-x-hidden overflow-y-auto overscroll-contain bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-sidebar-foreground shadow-2xl outline-none"
+        className="flex h-dvh w-[min(20rem,calc(100vw-2.5rem))] flex-col overflow-x-hidden overflow-y-auto overscroll-contain bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-sidebar-foreground shadow-pop outline-none"
         style={{ "--sidebar-width": "min(20rem, calc(100vw - 3rem))" } as CSSProperties}
       >
         <DrawerTitle className="sr-only">Main menu</DrawerTitle>

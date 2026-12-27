@@ -1,28 +1,21 @@
 "use client"
 
-import { useEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from "react"
+import { useEffect, useState, useSyncExternalStore, useTransition } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
-  BriefcaseBusinessIcon,
   ChevronDownIcon,
   ChevronRightIcon,
-  CircleUserRoundIcon,
-  HandshakeIcon,
-  HistoryIcon,
   LayoutDashboardIcon,
   PlusIcon,
   SearchIcon,
-  ShieldIcon,
-  UsersIcon,
-  WalletIcon,
   type LucideIcon,
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar"
 import { Dialog, DialogBackdrop, DialogContent, DialogShortcut, DialogTitle, DialogTrigger } from "@ui-sdk/react/dialog"
 import { ICONS } from "@/components/app-sidebar"
 import { HeroMenuButton } from "@/components/page-hero-client"
-import { FOCUS } from "@/components/sdk/styles"
+import { BACKDROP, FOCUS } from "@/components/sdk/styles"
 import { useNavigationPending } from "@/components/navigation-progress"
 import { buttonVariants } from "@/components/ui/button"
 import { onReach } from "@/components/ui/on-reach"
@@ -42,8 +35,6 @@ import { arrivedAt, tipsFor } from "@/lib/next-step-tip"
 import { onDemand, whenLoaded } from "@/lib/on-demand"
 import { initials } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { BrandMark } from "@/components/brand-mark"
-import { FrostedCard } from "@/components/frosted-card"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 
 export type NavbarUser = { name: string; email: string; role: Role }
@@ -74,18 +65,6 @@ export const AREA_LABEL: Record<Area, string> = {
   data: "Data",
   ads: "Ads",
 }
-export const AREA_ICON: Record<Area, LucideIcon> = {
-  recruitment: UsersIcon,
-  "hr-services": HandshakeIcon,
-  "business-development": BriefcaseBusinessIcon,
-  admin: ShieldIcon,
-  account: CircleUserRoundIcon,
-  finance: WalletIcon,
-  overview: LayoutDashboardIcon,
-  data: HistoryIcon,
-  ads: BriefcaseBusinessIcon,
-}
-
 /** The round buttons look 36px and take a 44px thumb on phones. */
 const THUMB = "relative max-sm:after:absolute max-sm:after:-inset-[5px] max-sm:after:content-['']"
 
@@ -213,6 +192,10 @@ function useRecentPages(key: string) {
  * they are (Recruitment or Business Development). Every shortcut is filtered by role – pages still check on the server.
  */
 const noSubscribe = () => () => {}
+const onScroll = (changed: () => void) => {
+  window.addEventListener("scroll", changed, { passive: true })
+  return () => window.removeEventListener("scroll", changed)
+}
 
 export function AppNavbar({
   user,
@@ -224,7 +207,6 @@ export function AppNavbar({
   disabledParts,
   unavailable,
   canViewOrganisation = false,
-  brand,
 }: {
   user: NavbarUser
   /** The active organisation: the bell remembers its last list per organisation. */
@@ -239,7 +221,6 @@ export function AppNavbar({
   unavailable?: readonly string[]
   /** Organisation-level "org:view" for the Organisation page (same flag as the sidebar). */
   canViewOrganisation?: boolean
-  /** The organisation's own logo and name (same as the sidebar); the Meptor mark when absent. */ brand?: ReactNode
 }) {
   // true once React has hydrated the bar (menus and the ⌘K shortcut work from then on); exposed as data-hydrated.
   const hydrated = useSyncExternalStore(
@@ -251,6 +232,8 @@ export function AppNavbar({
   // A new organisation or person starts without the next-step tip of the one before.
   useEffect(() => tipsFor(user.email), [user.email, organisationId])
   const pathname = usePathname()
+  // Quiet at the top of the page; a line and a light blur once something is under the bar.
+  const scrolled = useSyncExternalStore(onScroll, () => window.scrollY > 4, () => false)
   useEffect(() => arrivedAt(pathname), [pathname])
   // The page you are on is not "recent" – show the others.
   const others = recent.list.filter((r) => r.href !== pathname)
@@ -261,18 +244,17 @@ export function AppNavbar({
     <header
       data-slot="app-navbar"
       data-hydrated={hydrated ? "" : undefined}
-      className="sticky top-0 z-40 overflow-x-clip border-b border-border/70 print:hidden"
+      data-scrolled={scrolled ? "" : undefined}
+      className="sticky top-0 z-40 overflow-x-clip border-b border-transparent bg-background transition-[background-color,border-color] data-scrolled:border-border data-scrolled:bg-background/92 data-scrolled:backdrop-blur-sm print:hidden"
     >
-      {/* Solid, in the theme's card colour: the page scrolls under this bar and showed through the glass it used to be. */}
-      <FrostedCard blur={0} rim={{ alpha: 0 }} className="bg-card bg-linear-to-b from-white/50 to-transparent dark:bg-card dark:from-white/10 flex h-14 min-w-0 items-center gap-1 rounded-none px-2 min-[22.5rem]:gap-1.5 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5">
+      <div className="flex h-14 min-w-0 items-center gap-1 px-2 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5">
         <div className="flex min-w-0 items-center gap-1 min-[22.5rem]:gap-1.5 sm:shrink-0 sm:gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
           <HeroMenuButton
             className={cn(
               THUMB,
-              "size-9 border-0 bg-transparent text-muted-foreground hover:text-foreground max-sm:bg-muted max-sm:text-foreground",
+              "size-9 border-0 bg-transparent text-foreground",
             )}
           />
-          {brand ? <div className="flex min-w-0 items-center sm:shrink-0 lg:hidden">{brand}</div> : <Logo />}
           <Breadcrumb />
         </div>
         <div className="flex shrink-0 justify-end max-sm:ml-auto sm:min-w-0 sm:flex-1 sm:justify-center">
@@ -293,7 +275,7 @@ export function AppNavbar({
               actions={actions}
               trigger={{
                 "aria-label": "Create new",
-                className: cn(buttonVariants({ size: "sm" }), THUMB, "size-9 shrink-0 px-0 max-sm:border-0 sm:h-9 sm:w-auto sm:px-3"),
+                className: cn(buttonVariants({ size: "sm", variant: "outline" }), THUMB, "size-9 shrink-0 px-0 max-sm:border-0 max-sm:bg-transparent sm:h-9 sm:w-auto sm:px-3"),
                 children: (
                   <>
                     <PlusIcon aria-hidden />
@@ -311,7 +293,9 @@ export function AppNavbar({
               "aria-label": "Account menu",
               title: user.name,
               className: cn(
-                "flex h-9 w-9 shrink-0 items-center justify-center gap-0.5 rounded-full p-0 transition-colors hover:bg-accent data-open:bg-accent sm:w-auto sm:px-1",
+                "flex h-9 w-9 shrink-0 items-center justify-center gap-0.5 rounded-md p-0 transition-colors hover:bg-accent data-open:bg-accent sm:w-auto sm:px-1",
+                // On a phone the same menu is under your name in the drawer.
+                !demoRole && "max-sm:hidden",
                 THUMB,
                 FOCUS,
               ),
@@ -324,64 +308,47 @@ export function AppNavbar({
             }}
           />
         </div>
-      </FrostedCard>
+      </div>
     </header>
   )
 }
 
-/** Logo + word mark; only below 1024px, where the sidebar (which carries both) is hidden. */
-function Logo() {
-  return (
-    <Link
-      href="/dashboard"
-      prefetch={false}
-      aria-label="Meptor MIS home"
-      className={cn("flex shrink-0 items-center gap-2 rounded-md max-sm:min-h-11 lg:hidden", FOCUS)}
-    >
-      <BrandMark />
-      <span className="text-[15px] leading-none tracking-tight whitespace-nowrap text-foreground">
-        <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
-      </span>
-    </Link>
-  )
-}
-
-/** "Recruitment › Weekly MIS" – which module this page belongs to (desktop only; the page title says the rest). */
+/** Where you are: the page's name on a phone, "Recruitment › Employers › Details" from a laptop up. */
 function Breadcrumb() {
   const pathname = usePathname()
   const search = useSearchParams()
   const loc = locationForPath(pathname, { type: search.get("type"), intent: search.get("intent") })
   if (!loc) return null
-  const Icon = AREA_ICON[loc.module]
-  const leaf = loc.leaf ?? "Details"
+  const chevron = (
+    <li aria-hidden className="shrink-0 max-lg:hidden">
+      <ChevronRightIcon className="size-3.5" />
+    </li>
+  )
   return (
-    <nav aria-label="Breadcrumb" className="hidden min-w-0 lg:block">
-      <ol className="m-0 flex min-w-0 list-none items-center gap-1.5 p-0 text-sm">
-        <li className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground">
-          <Icon aria-hidden className="size-3.5" />
-          {AREA_LABEL[loc.module]}
-        </li>
-        <li aria-hidden className="shrink-0 text-muted-foreground">
-          <ChevronRightIcon className="size-3.5" />
-        </li>
-        <li className="min-w-0 truncate">
+    <nav aria-label="Breadcrumb" className="min-w-0">
+      <ol className="m-0 flex min-w-0 list-none items-center gap-1.5 p-0 text-sm text-muted-foreground">
+        {!loc.nested && AREA_LABEL[loc.module] !== loc.section && (
+          <>
+            <li className="shrink-0 max-lg:hidden">{AREA_LABEL[loc.module]}</li>
+            {chevron}
+          </>
+        )}
+        <li className="min-w-0 truncate max-lg:text-section-title max-lg:text-foreground">
           {loc.nested ? (
-            <Link href={loc.sectionHref} prefetch={false} className={cn("rounded-sm text-muted-foreground hover:text-foreground", FOCUS)}>
+            <Link href={loc.sectionHref} prefetch={false} className={cn("rounded-sm hover:text-foreground", FOCUS)}>
               {loc.section}
             </Link>
           ) : (
-            <span aria-current="page" className="font-medium text-foreground">
+            <span aria-current="page" className="text-foreground">
               {loc.section}
             </span>
           )}
         </li>
         {loc.nested && (
           <>
-            <li aria-hidden className="shrink-0 text-muted-foreground">
-              <ChevronRightIcon className="size-3.5" />
-            </li>
-            <li aria-current="page" className="shrink-0 font-medium text-foreground">
-              {leaf}
+            {chevron}
+            <li aria-current="page" className="shrink-0 text-foreground max-lg:hidden">
+              {loc.leaf ?? "Details"}
             </li>
           </>
         )}
@@ -422,25 +389,25 @@ function SearchPalette(props: PaletteProps) {
         onPointerEnter={loadPalette}
         onFocus={loadPalette}
         className={cn(
-          "inline-flex h-9 shrink-0 items-center gap-2 rounded-full text-sm text-muted-foreground transition-colors",
+          "inline-flex h-9 shrink-0 items-center gap-2 rounded-lg text-sm text-muted-foreground transition-colors",
           THUMB,
-          "size-9 justify-center hover:bg-accent hover:text-foreground max-sm:bg-muted max-sm:text-foreground sm:w-full",
-          "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-input sm:bg-card sm:px-3.5 sm:hover:border-primary/40 sm:hover:bg-card",
+          "size-9 justify-center hover:bg-accent hover:text-foreground max-sm:text-foreground sm:w-full",
+          "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-border sm:bg-card sm:px-3 sm:hover:border-input-hover sm:hover:bg-card",
           FOCUS,
         )}
       >
         <SearchIcon aria-hidden className="size-4 shrink-0" />
         <span className="hidden truncate sm:inline">Search pages, leads, companies, invoices…</span>
-        <kbd className="ml-auto hidden shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground md:inline-block">
+        <kbd className="ml-auto hidden shrink-0 font-sans text-xs text-muted-foreground md:inline-block">
           <DialogShortcut />
         </kbd>
       </DialogTrigger>
-      <DialogBackdrop className="fixed inset-0 z-[60] bg-foreground/30 transition-opacity duration-150 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+      <DialogBackdrop className={cn(BACKDROP, "z-[60]")} />
       <DialogContent
         className={cn(
           "data-ending-style:pointer-events-none",
           "fixed top-[10vh] left-1/2 z-[60] m-0 flex w-[min(40rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-popover p-0 text-popover-foreground shadow-pop",
-          "transition-[opacity,scale] duration-150 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 motion-reduce:transition-none",
+          "motion-popup",
         )}
       >
         <DialogTitle className="sr-only">Search and quick actions</DialogTitle>
@@ -455,7 +422,7 @@ function SearchPalette(props: PaletteProps) {
 export function UserAvatar({ name, className }: { name: string; className?: string }) {
   return (
     <Avatar className={cn("inline-flex size-8 shrink-0 overflow-hidden rounded-full bg-secondary select-none", className)}>
-      <AvatarFallback className="grid size-full place-items-center text-xs font-semibold text-secondary-foreground">
+      <AvatarFallback className="grid size-full place-items-center text-xs font-medium text-secondary-foreground">
         {initials(name)}
       </AvatarFallback>
     </Avatar>

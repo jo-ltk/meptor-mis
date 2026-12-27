@@ -90,10 +90,13 @@ export function NotificationBell({
   )
   /** The list is on screen: whatever arrives now is being read. */
   const isOpen = useRef(false)
+  /** New each time something has just come in: the bell then moves once. */
+  const [rings, setRings] = useState(0)
   const [openUnread, setOpenUnread] = useState<ReadonlySet<string>>(new Set())
 
   const announce = useCallback(
     (fresh: NotificationItem[]) => {
+      if (fresh.length) setRings((n) => n + 1)
       for (const n of fresh) {
         const tone = NOTIFICATION_TONE[n.kind]
         const show = tone === "good" ? toast.success : tone === "warn" ? toast.warning : toast.info
@@ -193,23 +196,23 @@ export function NotificationBell({
             variant: "ghost",
             size: "icon-sm",
             className:
-              "relative size-9 shrink-0 max-sm:after:absolute max-sm:after:-inset-1 max-sm:after:content-[''] text-muted-foreground hover:text-foreground max-sm:border-0 max-sm:bg-muted max-sm:text-foreground",
+              "relative size-9 shrink-0 max-sm:after:absolute max-sm:after:-inset-1 max-sm:after:content-[''] text-muted-foreground hover:text-foreground max-sm:text-foreground",
           }),
         ),
         children: (
           <>
-            <BellIcon aria-hidden />
+            <BellIcon key={rings} aria-hidden className={rings ? "bell-ring" : undefined} />
             {checking && !last && initialUnread === null && (
               <span
                 aria-hidden
                 data-slot="badge-placeholder"
-                className="absolute top-0 right-0 size-4 animate-pulse rounded-full bg-muted-foreground/25 ring-2 ring-background motion-reduce:animate-none"
+                className="absolute top-0 left-[1.125rem] size-4 animate-pulse rounded-full bg-muted-foreground/25 ring-2 ring-background motion-reduce:animate-none"
               />
             )}
             {count > 0 && (
               <span
                 aria-hidden
-                className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background"
+                className="absolute top-0 left-[1.125rem] flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs leading-none font-medium text-primary-foreground ring-2 ring-background"
               >
                 {count > 9 ? "9+" : count}
               </span>
