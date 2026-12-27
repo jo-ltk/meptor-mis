@@ -364,7 +364,7 @@ function Breadcrumb() {
         <li aria-hidden className="shrink-0 text-muted-foreground">
           <ChevronRightIcon className="size-3.5" />
         </li>
-        <li className="min-w-0 truncate">
+        <li className={loc.nested ? "shrink-0" : "min-w-0 truncate"}>
           {loc.nested ? (
             <Link href={loc.sectionHref} prefetch={false} className={cn("rounded-sm text-muted-foreground hover:text-foreground", FOCUS)}>
               {loc.section}
@@ -380,7 +380,7 @@ function Breadcrumb() {
             <li aria-hidden className="shrink-0 text-muted-foreground">
               <ChevronRightIcon className="size-3.5" />
             </li>
-            <li aria-current="page" className="shrink-0 font-medium text-foreground">
+            <li aria-current="page" className="min-w-0 truncate font-medium text-foreground">
               {leaf}
             </li>
           </>
