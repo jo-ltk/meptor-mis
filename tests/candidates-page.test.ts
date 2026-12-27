@@ -198,6 +198,17 @@ describe("candidateList", () => {
       expect(two.nextCursor).toBeNull()
       expect((await list({ sort, cursor: two.prevCursor })).rows.map((r) => r.id)).toEqual(one.rows.map((r) => r.id))
     }
+    // The same for a search, where the first page counts the matches itself.
+    await add("Somebody else")
+    for (const sort of ["newest", "name", "followup"] as const) {
+      const one = await list({ sort, search: "p0" })
+      const two = await list({ sort, search: "p0", cursor: one.nextCursor })
+      expect([one.total, two.total, one.rows.length, two.rows.length, two.offset]).toEqual([n, n, CANDIDATE_PAGE_SIZE, 7, CANDIDATE_PAGE_SIZE])
+      expect(new Set([...one.rows, ...two.rows].map((r) => r.id)).size).toBe(n)
+    }
+    expect((await list({ search: "p0", view: "joined" })).total).toBe(0)
+    expect((await list({ search: "nobody" })).total).toBe(0)
+    await db.delete(s.leads).where(eq(s.leads.name, "Somebody else"))
     expect((await names({ sort: "name" }))[0]).toBe("P000")
     expect((await names())[0]).toBe(`P${n - 1}`.replace(/^P(\d\d)$/, "P0$1"))
   }, 60_000)

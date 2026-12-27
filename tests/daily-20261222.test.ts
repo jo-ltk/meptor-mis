@@ -26,8 +26,9 @@ describe("daily test 2026-12-22 fixes", () => {
   })
   it("data as of uses global activity, not the scoped page load", () => {
     const load = read("src/lib/reporting/load.ts")
-    expect(load).toContain('AS "latestActivityDate"')
-    expect(load).toContain("globalLatestActivityDate: latestActivityDate ?? null")
+    // Read over every lead type (r_ids holds them all) and over the whole history.
+    expect(load).toContain("SELECT max(enquiry_date) AS d FROM r_ids WHERE is_demo")
+    expect(load).toContain("globalLatestActivityDate: latest([latestDate, ...Object.values(latestEvents)])")
     const engine = new MisEngine({
       stages: [],
       leads: [],

@@ -63,7 +63,11 @@ const mine = (type: LeadType, scope: LeadScope, platform?: Platform) =>
 export const liveLeads = (type: LeadType, scope: LeadScope, platform?: Platform) =>
   and(mine(type, scope, platform), isNull(s.leads.archivedAt))
 
-/** Text matches anywhere in what the list shows, the e-mail and the CRM ID; four or more digits also match inside the phone number. */
+/**
+ * Text matches anywhere in what the list shows, the e-mail and the CRM ID; four or more digits also match inside the phone number.
+ * The columns are joined into one text (with a character nobody can type between them), so each record is compared once. A text index
+ * would not help: PostgreSQL does not use one for LIKE on a table with row level security.
+ */
 function searchCondition(raw: string, spec: LeadListSpec<string>): SQL | undefined {
   const q = raw.trim().toLowerCase()
   if (!q) return undefined
@@ -76,13 +80,13 @@ function searchCondition(raw: string, spec: LeadListSpec<string>): SQL | undefin
     s.leads.location,
     s.leads.assignedTo,
     s.leads.sourceRaw,
-    s.leadSources.name,
-    s.stageDefinitions.label,
     ...spec.search,
   ]
   return sql`(${sql.join(
     [
-      ...columns.map((c) => sql`lower(${c}) LIKE ${like}`),
+      sql`lower(concat_ws(chr(1), ${sql.join(columns, sql`, `)})) LIKE ${like}`,
+      sql`${s.leads.sourceId} IN (SELECT id FROM ${s.leadSources} WHERE lower(name) LIKE ${like})`,
+      sql`${s.leads.stageId} IN (SELECT id FROM ${s.stageDefinitions} WHERE lower(label) LIKE ${like})`,
       ...(digits.length >= 4 ? [sql`regexp_replace(${s.leads.phone}, '[^0-9]', '', 'g') LIKE ${`%${digits}%`}`] : []),
       ...(spec.searchAlso ? [spec.searchAlso(like)] : []),
     ],
@@ -171,15 +175,15 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
     c && newest
       ? sql`(${s.leads.enquiryDate}, ${s.leads.createdAt}, ${s.leads.id}) ${sql.raw(dir === "next" ? "<" : ">")} (${c.k.slice(0, 10)}::date, ${c.k.slice(11)}::timestamp AT TIME ZONE 'UTC', ${c.id}::uuid)`
       : keysetPredicate(key, s.leads.id, c, dir, descending)
-  const select = (fields: typeof columns & { ck?: SQL<string> }) =>
+  const select = (fields: typeof columns & { ck?: SQL<string>; n?: SQL.Aliased<number> }) =>
     db
       .select(fields)
       .from(s.leads)
       .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
       .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
   const toRow = (row: Record<string, unknown>) => {
-    const { updatedAt, ck, ...rest } = row
-    void ck
+    const { updatedAt, ck, n, ...rest } = row
+    void [ck, n]
     return { ...rest, version: (updatedAt as Date).toISOString() } as unknown as R
   }
 
@@ -188,10 +192,24 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
     // A cursor of another order (or a changed one) starts at the first page.
     const { dir, cursor } = newest && parsed.cursor && !isNewestCursor(parsed.cursor) ? parseDirCursor(null) : parsed
     const back = queryDescending(descending, dir)
-    const read = select({ ...columns, ck: key })
-      .where(and(where, beyond(cursor, dir)))
-      .orderBy(...[...(newest ? [s.leads.enquiryDate, s.leads.createdAt] : [key]), s.leads.id].map((c) => (back ? desc(c) : asc(c))))
+    const order = [...(newest ? [s.leads.enquiryDate, s.leads.createdAt] : [key]), s.leads.id].map((c) => (back ? desc(c) : asc(c)))
+    const matching = and(where, beyond(cursor, dir))
+    // A search compares every record, so the first page counts the matches while it finds its own rows instead of comparing them all again.
+    const counts = !!search && !cursor
+    const found = db
+      .select({ id: s.leads.id, n: sql<number>`count(*) OVER ()`.as("n") })
+      .from(s.leads)
+      .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
+      .where(matching)
+      .orderBy(...order)
       .limit(LEAD_PAGE_SIZE + 1)
+      .as("found")
+    const read = counts
+      ? select({ ...columns, ck: key, n: found.n }).innerJoin(found, eq(found.id, s.leads.id)).orderBy(...order)
+      : select({ ...columns, ck: key })
+          .where(matching)
+          .orderBy(...order)
+          .limit(LEAD_PAGE_SIZE + 1)
     type Found = Record<string, unknown> & { ck: string; id: string }
     const of = (found: Record<string, unknown>[]) =>
       finishKeysetPage(
@@ -202,7 +220,7 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
         (r) => r.ck,
         (r) => r.id,
       )
-    return { read, of }
+    return { read, of, counts }
   }
   const count = (extra?: SQL) =>
     db
@@ -214,9 +232,12 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
 
   const filtered = view !== "all" || search || input.stageId || input.owner || input.period
 
+  // Per stage and person: the counts of every view, and the names on the records for the filter (older imports can hold people who are not
+  // in the team). One read of all records instead of one for each.
   const perStageRows = db
     .select({
       id: s.leads.stageId,
+      owner: s.leads.assignedTo,
       all: sql<number>`count(*)`,
       ...(Object.fromEntries(Object.entries(conditions).map(([k, c]) => [k, sql<number>`count(*) FILTER (WHERE ${c})`])) as Record<
         string,
@@ -226,7 +247,7 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
     .from(s.leads)
     .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
     .where(live)
-    .groupBy(s.leads.stageId)
+    .groupBy(s.leads.stageId, s.leads.assignedTo)
   const stageRows = db
     .select({
       id: s.stageDefinitions.id,
@@ -239,12 +260,6 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
     .from(s.stageDefinitions)
     .where(and(eq(s.stageDefinitions.organisationId, input.organisationId), eq(s.stageDefinitions.leadType, spec.type)))
     .orderBy(asc(s.stageDefinitions.sortOrder), asc(s.stageDefinitions.id))
-  // The names on the records, for the filter only: older imports can hold people who are not in the team.
-  const ownerRows = db
-    .selectDistinct({ name: s.leads.assignedTo })
-    .from(s.leads)
-    .where(and(live, isNotNull(s.leads.assignedTo)))
-    .orderBy(asc(s.leads.assignedTo))
   // Someone searching for an archived record must be able to tell that it exists.
   const archivedRows = search
     ? select(columns)
@@ -253,13 +268,12 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
         .limit(ARCHIVED_MATCH_LIMIT + 1)
     : NOTHING
   const asked = pageAt(input.cursor ?? null)
-  const [rows, perStage, stages, people, counted, archived] = await together(
+  const [rows, perStage, stages, counted, archived] = await together(
     db,
     asked.read,
     perStageRows,
     stageRows,
-    ownerRows,
-    filtered ? count() : NOTHING,
+    filtered && !asked.counts ? count() : NOTHING,
     archivedRows,
   )
   let page = asked.of(rows)
@@ -270,18 +284,19 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
   }
   const top = page.rows[0]
   const [before] = page.prevCursor && top ? await count(beyond({ k: top.ck, id: top.id }, "prev")) : []
-  const owners = people.map((x) => x.name!.trim()).filter(Boolean)
+  const owners = [...new Set(perStage.map((x) => x.owner?.trim() ?? ""))].filter(Boolean).sort((a, b) => a.localeCompare(b))
 
-  const inStage = new Map(perStage.map((x) => [x.id, x.all]))
+  const inStage = new Map<number, number>()
+  for (const x of perStage) inStage.set(x.id, (inStage.get(x.id) ?? 0) + x.all)
   const counts = Object.fromEntries([
-    ...["all", ...Object.keys(conditions)].map((k) => [k, perStage.reduce((sum, x) => sum + (x as Record<string, number>)[k], 0)]),
+    ...["all", ...Object.keys(conditions)].map((k) => [k, perStage.reduce((sum, x) => sum + Number((x as Record<string, unknown>)[k]), 0)]),
     ...Object.entries<StageCategory[]>(spec.categories as Record<string, StageCategory[]>).map(([k, list]) => [
       k,
       stages.filter((x) => (list as string[]).includes(x.category)).reduce((sum, x) => sum + (inStage.get(x.id) ?? 0), 0),
     ]),
   ]) as Record<V, number>
 
-  const total = (counted as { n: number }[])[0]?.n ?? counts["all" as V]
+  const total = asked.counts ? Number((rows[0] as { n?: number } | undefined)?.n ?? 0) : ((counted as { n: number }[])[0]?.n ?? counts["all" as V])
 
   return {
     rows: page.rows.map(toRow),
@@ -290,10 +305,10 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
     total,
     offset: before?.n ?? 0,
     counts,
+    /** The stage categories behind each view that is one. */
+    categories: spec.categories as Partial<Record<string, StageCategory[]>>,
     stages: stages.filter((x) => x.isActive || inStage.has(x.id)).map((x): LeadStage => ({ ...x, count: inStage.get(x.id) ?? 0 })),
     owners,
     archived: archived.map(toRow),
   }
 }
-    /** The stage categories behind each view that is one. */
-    categories: spec.categories as Partial<Record<string, StageCategory[]>>,
