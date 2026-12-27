@@ -158,7 +158,7 @@ export function actionsSuite() {
           ),
         )
         expect(ok(rs)).toHaveLength(10)
-        expect(failed(rs).every((m) => /exceeds the invoice balance/i.test(m))).toBe(true)
+        expect(failed(rs).every((m) => /more than the invoice still needs/i.test(m))).toBe(true)
         expect(await netAllocated(invoice.id)).toBe(100000)
         expect((await svc.invoiceBalance(invoice.id))?.outstandingMinor).toBe(0)
         const [{ n }] = await owner`select count(*)::int as n from bd_payments where company_id = ${p.company.id}`
@@ -246,9 +246,9 @@ export function actionsSuite() {
             allocations: [],
             ...over,
           } as never)
-        await expect(pay({ allocations: [{ invoiceId: invA.id, amount: "150.00" }] })).rejects.toThrow(/exceed/i) // over-allocation of the payment
+        await expect(pay({ allocations: [{ invoiceId: invA.id, amount: "150.00" }] })).rejects.toThrow(/more than the payment/i) // over-allocation of the payment
         await expect(pay({ amount: "5000.00", allocations: [{ invoiceId: invA.id, amount: "1500.00" }] })).rejects.toThrow(
-          /exceeds the invoice balance/i,
+          /more than the invoice still needs/i,
         )
         await expect(pay({ companyId: b.company.id, allocations: [{ invoiceId: invA.id, amount: "10.00" }] })).rejects.toThrow(
           /company and currency/i,

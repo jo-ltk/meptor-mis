@@ -574,7 +574,7 @@ describe("BD Payments - Allocations and Reversals", () => {
         idempotencyKey: `qa-pay-over-${Date.now()}`,
         allocations: [{ invoiceId: invoice.id, amount: "1000.00" }],
       }),
-    ).rejects.toThrow(/exceed/i)
+    ).rejects.toThrow(/more than the payment/i)
   })
 
   it("rejects future payment date", async () => {

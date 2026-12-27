@@ -235,9 +235,9 @@ export function outstandingAt(invoiceMinor: number, invoiceDate: string, periodE
 }
 
 export function validateAllocation(amountMinor: number, paymentRemainderMinor: number, invoiceRemainderMinor: number) {
-  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new BusinessRuleError("Allocation must be a positive amount.")
-  if (amountMinor > paymentRemainderMinor) throw new BusinessRuleError("Allocation exceeds the unallocated payment balance.")
-  if (amountMinor > invoiceRemainderMinor) throw new BusinessRuleError("Allocation exceeds the invoice balance.")
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new BusinessRuleError("Enter an amount above 0 for each invoice.")
+  if (amountMinor > paymentRemainderMinor) throw new BusinessRuleError("This is more than the money left in this payment.")
+  if (amountMinor > invoiceRemainderMinor) throw new BusinessRuleError("This is more than the invoice still needs. It may be paid already. Close this and open it again to see.")
 }
 
 export function validateInvoiceTotal(amountMinor: number, invoicedMinor: number, agreedMinor: number) {

@@ -89,7 +89,7 @@ async function _recordPayment(input: {
     .filter((a) => a.invoiceId)
     .map((a) => ({ invoiceId: a.invoiceId, amountMinor: parseMinorAmount(a.amount) }))
   const allocatedTotal = allocations.reduce((sum, a) => sum + a.amountMinor, 0)
-  if (allocatedTotal > amountMinor) throw new BusinessRuleError("Allocations exceed the payment amount.")
+  if (allocatedTotal > amountMinor) throw new BusinessRuleError("The invoices add up to more than the payment.")
   const db = getUserDb()
   return db.transaction(async (tx) => {
     const [old] = await tx.select(paymentCols).from(s.bdPayments).where(eq(s.bdPayments.idempotencyKey, idempotencyKey))
@@ -138,7 +138,7 @@ async function _recordPayment(input: {
     for (const allocation of allocations) {
       const [invoice] = await tx.select(invoiceCols).from(s.bdInvoices).where(eq(s.bdInvoices.id, allocation.invoiceId)).for("update")
       if (!invoice || invoice.companyId !== company.id || invoice.currency !== currency)
-        throw new BusinessRuleError("Each allocation must match this company and currency.")
+        throw new BusinessRuleError("Choose invoices of this company in the same currency.")
       await assertActive("invoice", invoice.id)
       const [paymentNet, invoiceNet] = await inTurn(
         () => netAllocated(tx, "payment", payment.id),
@@ -320,7 +320,7 @@ async function _allocatePayment(input: z.input<typeof allocateInput>) {
     for (const allocation of allocations) {
       const [invoice] = await tx.select(invoiceCols).from(s.bdInvoices).where(eq(s.bdInvoices.id, allocation.invoiceId)).for("update")
       if (!invoice || invoice.companyId !== payment.companyId || invoice.currency !== payment.currency)
-        throw new BusinessRuleError("Each allocation must match the payment's company and currency.")
+        throw new BusinessRuleError("Choose invoices of the same company in the same currency as the payment.")
       await assertActive("invoice", invoice.id)
       const [paymentNet, invoiceNet] = await inTurn(
         () => netAllocated(tx, "payment", payment.id),

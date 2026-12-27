@@ -609,7 +609,7 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   await page.getByRole("button", { name: "Change", exact: true }).click()
   await page.getByLabel(`Amount for ${invoiceNumber}`, { exact: true }).fill("200.00")
   await page.locator("form").getByRole("button", { name: "Record payment" }).click()
-  await expect(page.getByText("Allocations exceed the payment amount.")).toBeVisible()
+  await expect(page.getByText("The invoices add up to more than the payment.")).toBeVisible()
   balance = await (await page.request.get(`/api/business-development/invoices/${invoiceId}/balance`)).json()
   expect(balance.outstandingMinor).toBe(400000)
   // Open the actual Excel workbook and reconcile invoice references, dates, payments, balances and totals.

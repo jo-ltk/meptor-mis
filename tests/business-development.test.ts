@@ -28,8 +28,8 @@ describe("Business Development rules", () => {
   })
 
   it("rejects over-allocation against either payment or invoice remainder", () => {
-    expect(() => validateAllocation(5000, 4999, 10000)).toThrow(/payment balance/i)
-    expect(() => validateAllocation(5000, 10000, 4999)).toThrow(/invoice balance/i)
+    expect(() => validateAllocation(5000, 4999, 10000)).toThrow(/money left in this payment/i)
+    expect(() => validateAllocation(5000, 10000, 4999)).toThrow(/more than the invoice still needs/i)
     expect(() => validateAllocation(5000, 10000, 10000)).not.toThrow()
   })
 

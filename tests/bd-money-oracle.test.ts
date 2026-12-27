@@ -89,10 +89,10 @@ describe("BD money oracle: invoice -> partial payments -> outstanding -> overpay
     // A reversal of the 1,000.00 restores inv-2 to its full amount.
     expect(outstandingAsOf(invoices, [...allocations, pay("inv-2", 100000, "2026-12-12", "a3")], "2026-12-18")).toBe(220232)
     // Overpayment: 1,500.00 against the 1,202.32 balance is refused; exactly 1,202.32 is accepted.
-    expect(() => validateAllocation(150000, 150000, 120232)).toThrow(/invoice balance/)
+    expect(() => validateAllocation(150000, 150000, 120232)).toThrow(/more than the invoice still needs/)
     expect(() => validateAllocation(120232, 150000, 120232)).not.toThrow()
     // A payment cannot be applied beyond its own unallocated amount.
-    expect(() => validateAllocation(120232, 120231, 120232)).toThrow(/unallocated payment/)
+    expect(() => validateAllocation(120232, 120231, 120232)).toThrow(/money left in this payment/)
   })
 
   it("rejects invalid money input", () => {
