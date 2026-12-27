@@ -979,7 +979,9 @@ async function countResults(db: DbOrTx, batchId: string) {
 }
 
 function shouldWrite(r: Row, applyUpdates: boolean): "insert" | "update" | "touch" | "skip" | "reject" {
-  if (r.status === "invalid" || r.status === "duplicate_in_file") return "reject"
+  if (r.status === "invalid") return "reject"
+  // The same record twice in one file: the first row is added, there is nothing to fix in the second.
+  if (r.status === "duplicate_in_file") return "skip"
   if (r.status === "possible_duplicate") return r.decision === "include" ? "insert" : "skip"
   if (r.status === "new") return "insert"
   if (r.status === "update") return applyUpdates ? "update" : "skip"

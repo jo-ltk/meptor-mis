@@ -143,7 +143,8 @@ describe("targets", () => {
     ])
     expect([2, 3, 4, 5, 6].map((n) => c.row(n).status)).toEqual(["new", "duplicate_in_file", "invalid", "invalid", "new"])
     expect(c.row(6).n).toMatchObject({ period_type: "year", income_type: "all" })
-    expect(await c.save()).toMatchObject({ inserted: 2, rejected: 3 })
+    // The repeated row has nothing to fix: it counts as skipped, as the preview said.
+    expect(await c.save()).toMatchObject({ inserted: 2, skipped: 1, rejected: 2 })
   })
 })
 

@@ -92,7 +92,7 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
 
   it("commits valid rows in one transaction; invalid rows and undecided duplicates are not saved", async () => {
     const stats = await commit(firstBatch)
-    expect(stats).toMatchObject({ inserted: 5, rejected: 1, skipped: 1 })
+    expect(stats).toMatchObject({ inserted: 5, rejected: 0, skipped: 2 })
     const leads = await db.select().from(s.leads)
     expect(leads.map((l) => l.externalId ?? "(none)").sort()).toEqual(["(none)", "C1", "C2", "C5", "C6"])
     expect(leads.find((l) => l.externalId === "C2")?.platform).toBe("meta")
