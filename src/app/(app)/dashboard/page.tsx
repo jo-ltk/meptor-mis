@@ -1,7 +1,5 @@
 import { Fragment, Suspense } from "react"
-import {
-  InfoIcon,
-  } from "lucide-react"
+import { ChartNoAxesCombinedIcon, FileSpreadsheetIcon, InfoIcon, TrophyIcon, UserRoundPlusIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { MethodologyDialog, MetricInfo, QuickActionsMenu, type QuickActionGroup } from "@/components/dashboard/sdk"
@@ -193,6 +191,8 @@ async function Dashboard({ searchParams }: Props) {
     enquiries: (
       <Disclosure
         title="Enquiries"
+        icon={<UserRoundPlusIcon />}
+        hue={250}
         summary="New leads by type and how many were won"
         defaultOpen={open("enquiries")}
         badges={
@@ -293,6 +293,8 @@ async function Dashboard({ searchParams }: Props) {
     outcomes: (
       <Disclosure
         title="Results and income"
+        icon={<TrophyIcon />}
+        hue={75}
         summary="Joins, placements and money received"
         defaultOpen={open("outcomes")}
         badges={
@@ -383,7 +385,14 @@ async function Dashboard({ searchParams }: Props) {
       </Disclosure>
     ),
     analysis: resolved.visible.includes("analysis") ? (
-      <Disclosure title="Charts" summary="Trends, sources, pipeline and monthly income" lazy defaultOpen={open("analysis")}>
+      <Disclosure
+        title="Charts"
+        icon={<ChartNoAxesCombinedIcon />}
+        hue={300}
+        summary="Trends, sources, pipeline and monthly income"
+        lazy
+        defaultOpen={open("analysis")}
+      >
         <Suspense
           fallback={
             <div className="wait-in grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading charts">
@@ -397,7 +406,13 @@ async function Dashboard({ searchParams }: Props) {
       </Disclosure>
     ) : null,
     "latest-imports": (
-      <Disclosure title="Latest imports" summary="The newest saved file for each data type" defaultOpen={open("latest-imports")}>
+      <Disclosure
+        title="Latest imports"
+        icon={<FileSpreadsheetIcon />}
+        hue={160}
+        summary="The newest saved file for each data type"
+        defaultOpen={open("latest-imports")}
+      >
         <LatestImports imports={ctx.imports} today={ctx.today} timeZone={ctx.settings.timeZone} canImport={ctx.canImport} />
       </Disclosure>
     ),
@@ -461,7 +476,13 @@ async function Dashboard({ searchParams }: Props) {
             <QuickActionsMenu groups={quickActions(ctx.user.role, enabled, canOrg(orgMembership?.role, "org:view"))} />
           </div>
         </div>
-        {d.hasData && (top ? restWidgets : resolved.visible).map((id) => <Fragment key={id}>{sections[id]}</Fragment>)}
+        {d.hasData && (
+          <div className="grid min-w-0 grid-flow-row-dense grid-cols-1 items-start gap-4 xl:grid-cols-2 [&>section]:col-span-full">
+            {(top ? restWidgets : resolved.visible).map((id) => (
+              <Fragment key={id}>{sections[id]}</Fragment>
+            ))}
+          </div>
+        )}
       </div>
     </PageContainer>
   )

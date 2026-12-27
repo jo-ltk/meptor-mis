@@ -39,13 +39,13 @@ export function AreaTrend({ points, series, label }: { points: TrendPoint[]; ser
   }
   const now = at === null ? null : points[at]
   return (
-    <div className="px-3">
+    <div className="flex flex-1 flex-col px-3">
       <div
         ref={box}
         role="group"
         aria-label={`${label}. Use the left and right arrow keys to read each month.`}
         tabIndex={0}
-        className="relative h-44 touch-pan-y rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/45 md:h-52"
+        className="relative min-h-44 flex-1 touch-pan-y rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/45 md:min-h-52"
         onPointerMove={follow}
         onPointerDown={follow}
         onPointerLeave={() => setAt(null)}
@@ -60,8 +60,8 @@ export function AreaTrend({ points, series, label }: { points: TrendPoint[]; ser
         <svg aria-hidden viewBox={`0 0 100 ${HEIGHT}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
           <defs>
             <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="var(--chart-1)" stopOpacity={0.24} />
-              <stop offset="1" stopColor="var(--chart-1)" stopOpacity={0.02} />
+              <stop offset="0" stopColor="var(--aqua)" stopOpacity={0.6} />
+              <stop offset="1" stopColor="var(--aqua)" stopOpacity={0.04} />
             </linearGradient>
           </defs>
           {[0, 1 / 3, 2 / 3, 1].map((part) => (

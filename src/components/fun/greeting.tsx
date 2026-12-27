@@ -13,7 +13,10 @@ export const firstName = (name: string) => name.trim().split(/\s+/)[0] || "there
 export function HeroGreeting({ name, timeZone, now }: { name: string; timeZone: string; now: Date }) {
   return (
     <>
-      {greeting(timeZone, now)}, {firstName(name)} <span aria-hidden>👋</span>
+      {greeting(timeZone, now)}, {firstName(name)}{" "}
+      <span aria-hidden className="wave">
+        👋
+      </span>
     </>
   )
 }

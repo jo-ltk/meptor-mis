@@ -1,4 +1,5 @@
 import { HoverLink as Link } from "@/components/hover-link"
+import type { LucideIcon } from "lucide-react"
 import { DeltaPill } from "@/components/dashboard/delta-pill"
 import { CountUp } from "@/components/fun/count-up"
 import { Card } from "@/components/ui/card"
@@ -36,6 +37,8 @@ export function KpiCard({
   href,
   roll,
   emptyText = "No data for this period",
+  icon: Icon,
+  hue = 195,
   className,
 }: {
   label: string
@@ -55,15 +58,32 @@ export function KpiCard({
   roll?: boolean
   /** Sub-line when `value` is null (default "No data for this period"). */
   emptyText?: React.ReactNode
+  /** A mark for the figures of the first screen, on a tile of its own colour (`hue`, 0-360). */
+  icon?: LucideIcon
+  hue?: number
   className?: string
 }) {
   const empty = value === null || value === undefined
   return (
-    <Card className={cn("relative h-full gap-0", href && "card-press focus-within:border-ring", className)}>
+    <Card
+      style={Icon && ({ "--h": hue } as React.CSSProperties)}
+      className={cn(
+        "relative h-full gap-0",
+        (href || Icon) && "card-press",
+        href && "focus-within:border-ring",
+        Icon && "tint-wash",
+        className,
+      )}
+    >
       <div className="relative flex flex-1 flex-col px-4 sm:px-5">
         {/* The label keeps a readable width: a long `meta` moves to its own line instead of squeezing the label letter by letter. */}
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-          <div className="min-w-[min(100%,9rem)] flex-1">
+          <div className={cn("min-w-[min(100%,9rem)] flex-1", Icon && "flex items-center gap-3")}>
+            {Icon && (
+              <span aria-hidden className="tint-tile grid size-9 shrink-0 place-items-center rounded-lg max-sm:size-8">
+                <Icon className="size-4.5" />
+              </span>
+            )}
             <h3 className={cn("min-w-0 text-caption font-medium wrap-break-word text-muted-foreground", meta && "pr-6 sm:pr-0")}>
               {href ? (
                 <Link
@@ -127,7 +147,7 @@ export function TargetBar({ actual, target, format, pace, name = "Target", barOn
         aria-valuemax={target}
         aria-valuenow={Math.min(actual, target)}
         aria-valuetext={`${format(actual)} of ${format(target)} target (${pct.toFixed(1)}%)`}
-        className="relative h-2"
+        className="relative h-2.5"
       >
         <div className="absolute inset-0 overflow-hidden rounded-full bg-secondary">
           <div className="absolute inset-y-0 left-0" style={{ width: `${fill}%` }}>

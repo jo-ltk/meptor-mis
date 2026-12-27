@@ -1,6 +1,21 @@
 import { Suspense } from "react"
 import { HoverLink as Link } from "@/components/hover-link"
-import { ArrowRightIcon, CircleCheckIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react"
+import {
+  ArrowRightIcon,
+  CircleCheckIcon,
+  HandCoinsIcon,
+  ListChecksIcon,
+  MegaphoneIcon,
+  TargetIcon,
+  TrendingDownIcon,
+  TrendingUpIcon,
+  TrophyIcon,
+  UserRoundPlusIcon,
+  WalletIcon,
+  ZapIcon,
+  type LucideIcon,
+} from "lucide-react"
+import { CrownGround } from "@/components/page-hero"
 import { AreaTrend, type TrendPoint } from "@/components/dashboard/area-trend"
 import { KpiCard, TargetBar } from "@/components/dashboard/kpi-card"
 import { MetricInfo } from "@/components/dashboard/sdk"
@@ -76,6 +91,8 @@ export function Pulse({
         <h2 className="sr-only">Figures</h2>
         <KpiCard
           roll
+          icon={WalletIcon}
+          hue={195}
           label="Money received"
           // From one crore the short form: the card below has the full amount.
           value={formatMoney(goal.got, goal.currency, { compact: goal.got >= 1e7 })}
@@ -85,6 +102,8 @@ export function Pulse({
         />
         <KpiCard
           roll
+          icon={UserRoundPlusIcon}
+          hue={250}
           label="New enquiries"
           value={formatInt(enquiries.value)}
           delta={pctChange(enquiries.value, enquiries.previous)}
@@ -92,12 +111,16 @@ export function Pulse({
         />
         <KpiCard
           roll
+          icon={TrophyIcon}
+          hue={75}
           label="Joined, placed or won"
           value={formatInt(converted.value)}
           delta={pctChange(converted.value, converted.previous)}
           comparison={was(formatInt(converted.previous))}
         />
         <KpiCard
+          icon={MegaphoneIcon}
+          hue={300}
           label="Best ad source"
           value={top?.label ?? null}
           href={top ? `/dashboard/${top.platform}-ads?${dates}` : undefined}
@@ -105,21 +128,34 @@ export function Pulse({
           comparison={top && <>{formatPct((top.enquiries.value / enquiries.value) * 100)} of enquiries</>}
         />
       </div>
-      <Suspense fallback={<Skeleton className="h-36 rounded-xl sm:h-20" />}>
+      <Suspense fallback={<NextUpWaiting />}>
         <NextUp actions={actions} />
       </Suspense>
       <div className="grid min-w-0 gap-4 lg:grid-cols-5">
         <GoalCard period={period} goal={goal} money={money} change={change} trend={trend} noun={noun} bd={bd} href={goalHref} dates={dates} />
-        <Card className="gap-8 px-(--card-spacing) lg:col-span-2">
-          <Suspense fallback={<Skeleton className="h-40" />}>
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
+          <Suspense fallback={<Skeleton className="h-60 flex-1 rounded-xl" />}>
             <AfterThat actions={actions} />
           </Suspense>
-          <Suspense fallback={<Skeleton className="mt-auto h-14" />}>
+          <Suspense fallback={<Skeleton className="h-36 rounded-xl" />}>
             <NotPaid unpaid={unpaid} />
           </Suspense>
-        </Card>
+        </div>
       </div>
     </section>
+  )
+}
+
+/** The title row of a card on the first screen. */
+function CardHead({ icon: Icon, hue, children, side }: { icon: LucideIcon; hue: number; children: React.ReactNode; side?: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3" style={{ "--h": hue } as React.CSSProperties}>
+      <span aria-hidden className="tint-tile grid size-9 shrink-0 place-items-center rounded-lg">
+        <Icon className="size-4.5" />
+      </span>
+      <h2 className="flex min-w-0 flex-1 items-center gap-2 text-card-title">{children}</h2>
+      {side}
+    </div>
   )
 }
 
@@ -161,30 +197,32 @@ function GoalCard({
   return (
     <Card className="gap-5 px-(--card-spacing) lg:col-span-3">
       <div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-card-title">
+        <CardHead icon={TargetIcon} hue={195} side={<Badge variant={LOOK[goal.state]}>{GOAL_WORDS[goal.state]}</Badge>}>
             Money goal
             <MetricInfo label="the money goal">
               Payments received on recruitment and HR services income, against the income target for the same dates. Currencies are never
               added together.
             </MetricInfo>
-          </h2>
-          <Badge variant={LOOK[goal.state]}>{GOAL_WORDS[goal.state]}</Badge>
-        </div>
-        <p className="text-body-sm text-muted-foreground tabular-nums">
-          {goal.goal > 0 ? `${amount(goal.got)} of ${amount(goal.goal)}` : `${amount(goal.got)} received`} · {period}
+        </CardHead>
+        <p className="mt-4 text-body-sm text-muted-foreground tabular-nums">
+          <span className="me-1.5 text-kpi text-foreground">{amount(goal.got)}</span>
+          {goal.goal > 0 ? `of ${amount(goal.goal)}` : "received"} · {period}
         </p>
         {goal.goal > 0 && (
-          <div className="mt-4">
+          <div className="mt-3">
             <TargetBar barOnly actual={goal.got} target={goal.goal} pace={goal.daysLeft ? goal.pace : undefined} format={amount} />
           </div>
         )}
         <p className="mt-3 text-body-sm">
           {goal.state === "none" ? (
             href ? (
-              <Link href={href} className="font-medium text-primary-ink underline-offset-4 hover:underline">
-                Set a money goal
-              </Link>
+              <span className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-input bg-muted p-3">
+                <span className="min-w-0 text-muted-foreground">A goal shows how far you are, every day.</span>
+                <Link href={href} className={buttonVariants({ variant: "outline" })}>
+                  <TargetIcon />
+                  Set a money goal
+                </Link>
+              </span>
             ) : (
               "No money goal is set for these dates."
             )
@@ -232,12 +270,14 @@ async function NotPaid({ unpaid }: { unpaid: UnpaidNow }) {
   const { rows, missing } = await unpaid
   if (!missing && !rows.some((x) => x.all > 0)) return null
   return (
-    <div>
-      <h2 className="text-card-title">Money to collect</h2>
+    <Card className="gap-3 px-(--card-spacing)">
+      <CardHead icon={HandCoinsIcon} hue={75}>
+        Money to collect
+      </CardHead>
       <div className="text-body-sm text-muted-foreground">
         <UnpaidLine unpaid={unpaid} />
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -250,8 +290,8 @@ export async function UnpaidLine({ unpaid }: { unpaid: UnpaidNow }) {
     <div className="grid gap-3">
       <p>Not paid yet, right now</p>
       {open.map((x) => (
-        <div key={x.currency}>
-          <p className="font-medium text-foreground tabular-nums">{formatMoney(x.all, x.currency)}</p>
+        <div key={x.currency} className="border-t border-border pt-3">
+          <p className="text-section-title break-words text-foreground tabular-nums">{formatMoney(x.all, x.currency)}</p>
           <p className="text-caption tabular-nums">
             {withBd && x.bd > 0
               ? `Recruitment and HR services ${formatMoney(x.own, x.currency)} · Business Development ${formatMoney(x.bd, x.currency)}`
@@ -280,18 +320,44 @@ async function PlusBd({ bd, goal }: { bd: Promise<BdIncome>; goal: Goal }) {
   )
 }
 
+/** The same green card at the same height, so nothing is blank or jumps while the list is read. */
+export function NextUpWaiting() {
+  return (
+    <Card aria-hidden className="hero-scope relative isolate h-[10.125rem] justify-center border-transparent bg-hero px-(--card-spacing) sm:h-[7.125rem]">
+      <CrownGround card />
+      <span className="text-caption font-medium text-muted-foreground">Do this next</span>
+      <Skeleton className="h-6 w-56 max-w-full" />
+    </Card>
+  )
+}
+
 /** The most urgent thing today, above everything that is only to look at. */
 async function NextUp({ actions }: { actions: Actions }) {
   const { list, missing } = await actions
   const [first] = list
   return (
-    <Card className="gap-3 px-(--card-spacing) sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+    <Card
+      className={cn(
+        "min-h-[10.125rem] gap-4 px-(--card-spacing) sm:min-h-[7.125rem] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between",
+        first && "hero-scope relative isolate border-transparent bg-hero text-hero-foreground",
+      )}
+    >
       {first ? (
         <>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-caption text-muted-foreground">Do this next</h2>
-            <p className={cn("text-section-title text-balance", first.late && "text-destructive")}>{first.title}</p>
-            <p className="text-body-sm text-muted-foreground">{first.why}</p>
+          <CrownGround card />
+          <div className="flex min-w-0 flex-1 items-center gap-4">
+            <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-xl bg-secondary max-sm:hidden">
+              <ZapIcon className="size-6" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="flex flex-wrap items-center gap-2 text-caption font-medium text-muted-foreground">
+                Do this next
+                {/* Late work says so in the red every other page has for it. */}
+                {first.late && <span className="rounded-full bg-destructive-soft px-2 py-0.5 text-destructive">Late</span>}
+              </h2>
+              <p className="text-page-title text-balance">{first.title}</p>
+              <p className="text-body-sm text-muted-foreground">{first.why}</p>
+            </div>
           </div>
           <Link href={first.href} className={buttonVariants({ size: "lg", className: "max-sm:w-full" })}>
             {first.button}
@@ -299,8 +365,10 @@ async function NextUp({ actions }: { actions: Actions }) {
           </Link>
         </>
       ) : (
-        <div className="flex items-start gap-3">
-          <CircleCheckIcon aria-hidden className="mt-1 size-4.5 shrink-0 text-success" />
+        <div className="flex items-center gap-4">
+          <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-xl bg-success-soft text-success">
+            <CircleCheckIcon className="size-6" />
+          </span>
           <div>
             <h2 className="text-section-title">Nothing due today</h2>
             <p className="text-body-sm text-muted-foreground">
@@ -321,10 +389,12 @@ async function AfterThat({ actions }: { actions: Actions }) {
   const soon = rest.slice(0, 4)
   const later = rest.slice(4)
   return (
-    <div>
-      <h2 className="text-card-title">After that</h2>
+    <Card className="flex-1 gap-3 px-(--card-spacing)">
+      <CardHead icon={ListChecksIcon} hue={250}>
+        After that
+      </CardHead>
       {rest.length === 0 && <p className="text-body-sm text-muted-foreground">Nothing else is waiting today.</p>}
-      <ul aria-label="After that" className="-mx-2 mt-2">
+      <ul aria-label="After that" className="-mx-2 divide-y divide-border empty:hidden">
         {soon.map(waitingItem)}
       </ul>
       {later.length > 0 && (
@@ -332,20 +402,25 @@ async function AfterThat({ actions }: { actions: Actions }) {
           <summary className={cn(WAITING, "cursor-pointer list-none text-primary-ink group-open:hidden [&::-webkit-details-marker]:hidden")}>
             Show {later.length} more
           </summary>
-          <ul aria-label="Later">{later.map(waitingItem)}</ul>
+          <ul aria-label="Later" className="divide-y divide-border">
+            {later.map(waitingItem)}
+          </ul>
         </details>
       )}
-    </div>
+    </Card>
   )
 }
 
 const WAITING =
-  "flex min-h-11 items-center justify-between gap-3 rounded-md px-2 text-body-sm transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/45 lg:min-h-10"
+  "group/go flex min-h-11 items-center justify-between gap-3 rounded-md px-2 py-2 text-body-sm font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/45 lg:min-h-10"
 const waitingItem = (a: NextAction) => (
   <li key={a.id}>
     <Link href={a.href} title={a.why} className={WAITING}>
       <span className="min-w-0">{a.title}</span>
-      <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <ArrowRightIcon
+        aria-hidden
+        className="size-4 shrink-0 text-primary-ink transition-transform group-hover/go:translate-x-0.5 motion-reduce:transition-none"
+      />
     </Link>
   </li>
 )

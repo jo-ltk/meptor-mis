@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils"
 export function Disclosure({
   title,
   summary,
+  icon,
+  hue = 195,
   badges,
   defaultOpen = false,
   open,
@@ -22,6 +24,9 @@ export function Disclosure({
 }: {
   title: React.ReactNode
   summary?: React.ReactNode
+  /** Makes it a framed card of its own, with this mark on a tile of its colour (`hue`, 0-360). Without it: a plain row inside another card. */
+  icon?: React.ReactNode
+  hue?: number
   badges?: React.ReactNode
   defaultOpen?: boolean
   /** Set both to open or close it from outside. */
@@ -34,8 +39,29 @@ export function Disclosure({
   id?: string
 }) {
   return (
-    <Collapsible defaultOpen={defaultOpen} open={open} onOpenChange={onOpenChange} id={id} className={cn("group/disclosure", className)}>
-      <CollapsibleTrigger className="group/open flex w-full items-center gap-3 rounded-md py-4 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/45">
+    <Collapsible
+      defaultOpen={defaultOpen}
+      open={open}
+      onOpenChange={onOpenChange}
+      id={id}
+      style={icon ? ({ "--h": hue } as React.CSSProperties) : undefined}
+      className={cn(
+        "group/disclosure min-w-0",
+        icon && "card-press rounded-xl border border-border bg-card shadow-card data-open:translate-none xl:data-open:col-span-full",
+        className,
+      )}
+    >
+      <CollapsibleTrigger
+        className={cn(
+          "group/open flex w-full cursor-pointer items-center gap-3 rounded-md py-4 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/45",
+          icon && "rounded-xl px-4 sm:px-5",
+        )}
+      >
+        {icon && (
+          <span aria-hidden className="tint-tile grid size-10 shrink-0 place-items-center rounded-lg [&_svg]:size-5">
+            {icon}
+          </span>
+        )}
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className="flex flex-wrap items-center gap-2 text-card-title text-foreground">
             {title}
@@ -43,7 +69,13 @@ export function Disclosure({
           </span>
           {summary && <span className="text-body-sm text-muted-foreground">{summary}</span>}
         </span>
-        <span data-print="hide" className="shrink-0 text-body-sm text-muted-foreground transition-colors group-hover/open:text-foreground">
+        <span
+          data-print="hide"
+          className={cn(
+            "shrink-0 text-body-sm text-muted-foreground transition-colors group-hover/open:text-foreground",
+            icon && "font-medium text-primary-ink max-sm:sr-only",
+          )}
+        >
           <span className="group-data-open/disclosure:hidden">Show</span>
           <span className="hidden group-data-open/disclosure:inline">Hide</span>
         </span>
@@ -57,7 +89,7 @@ export function Disclosure({
         hiddenUntilFound={!lazy}
         className="transition-opacity data-starting-style:opacity-0"
       >
-        <div className="grid gap-4 pb-4">{children}</div>
+        <div className={cn("grid gap-4 pb-4", icon && "border-t border-border px-4 pt-4 sm:px-5 sm:pb-5")}>{children}</div>
       </CollapsiblePanel>
     </Collapsible>
   )

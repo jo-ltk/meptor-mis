@@ -22,12 +22,18 @@ export function DeltaPill({
   const flat = Math.abs(value) < 0.05
   const up = !flat && value > 0
   const good = invert ? !up : up
-  const tone = flat ? "text-muted-foreground" : good ? (up ? "text-success" : "text-foreground") : "text-destructive"
+  const tone = flat
+    ? "bg-muted text-muted-foreground"
+    : good
+      ? up
+        ? "bg-success-soft text-success"
+        : "bg-muted text-foreground"
+      : "bg-destructive-soft text-destructive"
   const Icon = flat ? ArrowRightIcon : up ? ArrowUpIcon : ArrowDownIcon
   const text = formatSignedPct(value)
   return (
     <span
-      className={cn("inline-flex shrink-0 items-center gap-0.5 text-xs font-medium tabular-nums", tone, className)}
+      className={cn("inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-xs font-medium tabular-nums", tone, className)}
       aria-label={label ? `${label}: ${text}` : `${flat ? "No change" : up ? "Up" : "Down"} ${text}`}
     >
       <Icon aria-hidden className="size-3" strokeWidth={2} />
