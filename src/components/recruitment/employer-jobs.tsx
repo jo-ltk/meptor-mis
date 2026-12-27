@@ -107,7 +107,7 @@ export function EmployerJobs({
     <div className="space-y-6">
       <section aria-label="Vacancies">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-label font-semibold">Vacancies</h3>
+          <h3 className="text-label">Vacancies</h3>
           {canEdit && rows.length > 0 && (
             <Button className={buttonVariants({ size: "sm", variant: "outline" })} onClick={() => onAdding(true)}>
               <PlusIcon />
@@ -123,7 +123,7 @@ export function EmployerJobs({
               return (
                 <li key={r.id}>
                   <Button
-                    className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-xl border border-border p-4 text-left transition-colors outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring sm:grid-cols-[minmax(0,1fr)_8rem_auto]"
+                    className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-xl border border-border p-4 text-left transition-colors outline-none hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/45 sm:grid-cols-[minmax(0,1fr)_8rem_auto]"
                     onClick={() => setOpenId(r.id)}
                   >
                     <span className="min-w-0">
@@ -165,7 +165,7 @@ export function EmployerJobs({
 
       {(others.length > 0 || canEdit) && (
         <section aria-label="Without a vacancy" className="border-t border-border pt-5">
-          <h3 className="text-label font-semibold">CVs shared without a vacancy</h3>
+          <h3 className="text-label">CVs shared without a vacancy</h3>
           {others.length > 0 && (
             <ul className="divide-y divide-border">
               {others.map((x) => (

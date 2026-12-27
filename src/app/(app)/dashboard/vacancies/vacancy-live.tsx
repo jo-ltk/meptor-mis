@@ -2,7 +2,6 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Badge } from "@/components/ui/badge"
 import { formatInt } from "@/lib/format"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { mergeVacancies, NO_REST, openFigures, unconfirmedChanges, type VacancyRest, type VacancySummary } from "./vacancy-live-state"
@@ -104,8 +103,8 @@ export function VacancyCounts() {
   const open = shown.open + rest.open
   const positions = shown.positions + rest.positions
   return (
-    <Badge variant="secondary">
+    <span className="tabular-nums">
       {formatInt(open)} open · {formatInt(positions)} position{positions === 1 ? "" : "s"}
-    </Badge>
+    </span>
   )
 }

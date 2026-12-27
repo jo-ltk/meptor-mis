@@ -41,9 +41,9 @@ import { cn } from "@/lib/utils"
 import { archiveLead, updateRecruitmentLead } from "../leads-actions"
 import { FollowUpText } from "./follow-up-text"
 import { leadDetailQuery, type LeadDetail } from "./lead-detail"
+import { TAB, TAB_LIST } from "@/components/sdk/styles"
+import { GlidePill } from "@/components/sdk/glide-pill"
 
-const TAB =
-  "h-8 flex-1 cursor-pointer rounded-full px-3 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-card aria-selected:text-foreground aria-selected:shadow-card"
 const SMALL = buttonVariants({ size: "sm", variant: "outline" })
 const LINK = "text-primary underline-offset-4 hover:underline"
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -341,7 +341,8 @@ export function LeadProfile<R extends LeadRow>({
         </ValidatedForm>
       ) : (
         <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="grid gap-4">
-          <TabsList aria-label={`${upper(one)} details`} className="flex w-fit rounded-full bg-muted p-1 max-sm:w-full">
+          <TabsList aria-label={`${upper(one)} details`} className={cn(TAB_LIST, "max-sm:flex max-sm:*:flex-1")}>
+            <GlidePill />
             {[{ value: "overview", label: "Overview" }, ...tabs, { value: "history", label: "History" }].map((x) => (
               <TabsTab key={x.value} value={x.value} className={TAB}>
                 {x.label}
@@ -374,7 +375,7 @@ function Section({ title, items }: { title: string; items: Fact[] }) {
   if (!items.some((x) => x.value)) return null
   return (
     <section className="border-t border-border pt-4">
-      <h3 className="mb-3 text-label font-semibold">{title}</h3>
+      <h3 className="mb-3 text-label">{title}</h3>
       <Facts hideEmpty items={items} />
     </section>
   )

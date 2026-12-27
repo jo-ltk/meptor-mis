@@ -230,7 +230,7 @@ export function VacancyForm({
         />
       </label>
       <details ref={moreRef} className="group/more rounded-xl border border-border bg-muted/30 sm:col-span-2">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-2.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-2.5 outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/45 [&::-webkit-details-marker]:hidden">
           <span className="font-medium">Status and dates</span>
           <span className="ms-auto text-body-sm text-muted-foreground">
             {v.status === "open" ? "Open" : "Closed"}

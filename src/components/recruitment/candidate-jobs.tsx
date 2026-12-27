@@ -104,7 +104,7 @@ export function CandidateJobs({
   const list = (label: string, items: typeof all) =>
     items.length > 0 && (
       <section aria-label={label}>
-        <h3 className="text-label font-semibold">{label}</h3>
+        <h3 className="text-label">{label}</h3>
         <ul className="divide-y divide-border">
           {items.map((x) => (
             <ShareItem
@@ -133,7 +133,7 @@ export function CandidateJobs({
       )}
       <section aria-label="Find a job" className="grid gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <h3 className="text-label font-semibold">{heading}</h3>
+          <h3 className="text-label">{heading}</h3>
           {canEdit && <SharedOn date={sharedDate} today={today} onChange={setSharedDate} />}
         </div>
         {(jobs.length > 0 || companies.length > 0) && (

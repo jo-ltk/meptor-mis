@@ -30,22 +30,22 @@ export type FollowUpItem = {
 /** Follow-ups under the day they are for. Drawn in the browser: ready-made rows were 600 KB, mostly the same class names again and again. */
 export function DayList({ days, today }: { days: [date: string, items: FollowUpItem[]][]; today: string }) {
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-6">
       {days.map(([date, list]) => {
         const keys = list.map((x) => x.key)
         return (
           <FollowUpGate key={date} keys={keys}>
             <div>
-              <p className="flex items-center gap-2 pb-1 text-caption text-muted-foreground">
+              <p className="flex items-center gap-2 text-caption text-muted-foreground">
                 <span className="font-medium text-foreground">{date === today ? "Today" : formatDate(date)}</span>
                 <FollowUpsLeft keys={keys} />
-                {date < today && <OverdueBadge days={daysBetween(date, today)} />}
+                {date < today && <OverdueBadge days={daysBetween(date, today)} className="bg-transparent px-0" />}
               </p>
-              <ul className="divide-y divide-border border-y border-border">
+              <ul className="divide-y divide-border">
                 {list.map((x) => (
                   <FollowUpGate key={x.key} keys={[x.key]}>
                     <li className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 text-sm transition-colors hover:bg-accent/40 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,.8fr)_minmax(0,.8fr)_minmax(17rem,auto)]">
-                      <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-3 max-lg:col-span-2">
                         <RecordAvatar name={x.name} />
                         <div className="min-w-0">
                           <HoverLink
@@ -60,7 +60,7 @@ export function DayList({ days, today }: { days: [date: string, items: FollowUpI
                         </div>
                       </div>
                       <div className="min-w-0 max-lg:order-3">{x.stage ? <StageBadge {...x.stage} /> : <BdStatus status={x.status!} />}</div>
-                      <p className="min-w-0 truncate text-muted-foreground max-lg:order-4 max-lg:col-span-2">
+                      <p className="min-w-0 truncate text-muted-foreground max-lg:order-4 max-lg:text-right">
                         <span className="lg:hidden">For </span>
                         {x.owner || "Not assigned"}
                       </p>
@@ -69,7 +69,7 @@ export function DayList({ days, today }: { days: [date: string, items: FollowUpI
                           <a
                             href={`tel:${x.phone.replace(/[^\d+]/g, "")}`}
                             aria-label={`Call ${x.name}, ${x.phone}`}
-                            className={buttonVariants({ variant: "outline", size: "sm", className: "tabular-nums max-lg:h-11 max-lg:flex-1 max-lg:text-base" })}
+                            className={buttonVariants({ variant: "ghost", size: "sm", className: "tabular-nums max-lg:h-11 max-lg:flex-1 max-lg:justify-start max-lg:px-0" })}
                           >
                             <PhoneIcon />
                             {x.phone}

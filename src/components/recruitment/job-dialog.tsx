@@ -13,7 +13,7 @@ import { formatDate } from "@/lib/dates"
 import { stepCounts, vacancyState, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
 import { HiringBoard } from "./hiring-board"
 
-const LINK = "rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+const LINK = "rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
 
 /** One vacancy: its hiring board, and what the job is. The same popup on the Vacancies page and inside an employer. */
 export function JobDialog({

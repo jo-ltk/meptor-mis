@@ -6,7 +6,7 @@ import { Button } from "@ui-sdk/react/button"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ArrowRightIcon, CalendarPlusIcon, CheckIcon, EyeIcon, UserRoundIcon, UserRoundXIcon, UndoIcon } from "lucide-react"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
-import { PHASE, PHASE_BUTTON, PhaseIcon, STEP_PHASE } from "@/components/sdk/stage-badge"
+import { PHASE, PhaseIcon, STEP_PHASE } from "@/components/sdk/stage-badge"
 import { buttonVariants } from "@/components/ui/button"
 import { formatDate } from "@/lib/dates"
 import {
@@ -38,7 +38,7 @@ const EMPTY: Record<CandidateStep, string> = {
   out: "",
 }
 const LINK =
-  "rounded-sm font-medium [overflow-wrap:anywhere] outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+  "rounded-sm font-medium [overflow-wrap:anywhere] outline-none hover:text-primary hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
 export const candidateHref = (id: string) => `/dashboard/candidates?scope=all&lead=${id}`
 
 export type BoardJob = { id: string; title: string; employerLeadId: string; employerName: string; requirements: string }
@@ -68,7 +68,7 @@ export function NextButton({ share, shares, className }: { share: VacancyCandida
     <Button
       aria-label={`Move ${share.candidateName} to ${label}`}
       disabled={shares.busy.has(share.id)}
-      className={cn(buttonVariants({ size: "sm", variant: "outline" }), PHASE[STEP_PHASE[to]], PHASE_BUTTON, className)}
+      className={cn(buttonVariants({ size: "sm", variant: "outline" }), className)}
       onClick={() => void shares.move(share, to)}
     >
       {to === "joined" ? <CheckIcon /> : <ArrowRightIcon />}
@@ -147,10 +147,10 @@ export function HiringBoard({
           aria-describedby={canEdit ? help : undefined}
           aria-busy={waiting || undefined}
           className={cn(
-            "rounded-lg border border-border bg-card p-3 shadow-card outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "rounded-lg border border-border bg-card p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/45",
             "data-moving:border-primary data-dragging:opacity-40 data-drag-preview:rotate-2 data-drag-preview:shadow-pop motion-reduce:data-drag-preview:rotate-0",
             canEdit && "lg:cursor-grab",
-            share && [PHASE[STEP_PHASE[candidateStep(share)]], "border-s-4 border-s-(--phase)"],
+            share && PHASE[STEP_PHASE[candidateStep(share)]],
             waiting && "phase-land opacity-70",
           )}
         >
@@ -191,8 +191,8 @@ export function HiringBoard({
       </p>
       <div className={cn("grid gap-3", isOpen ? "lg:grid-cols-[minmax(0,1.25fr)_repeat(4,minmax(0,1fr))]" : "lg:grid-cols-4")}>
         {isOpen && (
-          <section aria-label={NAMES.match} className="flex min-w-0 flex-col gap-2 rounded-2xl border border-dashed border-input p-2.5">
-            <h3 className="px-1 text-label font-semibold">{matches.search ? "Search results" : NAMES.match}</h3>
+          <section aria-label={NAMES.match} className="flex min-w-0 flex-col gap-2 rounded-2xl p-2 max-lg:p-0">
+            <h3 className="px-1 text-label">{matches.search ? "Search results" : NAMES.match}</h3>
             <SearchBox label="Find a candidate" placeholder="Name, phone, position…" value={matches.text} onChange={matches.setText} />
             {canEdit && (
               <div className="px-1">
@@ -225,21 +225,19 @@ export function HiringBoard({
           <section
             key={step}
             aria-label={NAMES[step]}
-            className={cn(PHASE[STEP_PHASE[step]], "flex min-w-0 flex-col gap-2 rounded-2xl bg-(--phase-soft)/70 p-2.5")}
+            className={cn(PHASE[STEP_PHASE[step]], "flex min-w-0 flex-col gap-2 rounded-2xl bg-secondary/60 p-2")}
           >
-            <h3 className="flex items-center gap-1.5 px-1 text-label font-semibold">
+            <h3 className="flex items-center gap-1.5 px-1 pt-1 text-label">
               <PhaseIcon phase={STEP_PHASE[step]} />
               {NAMES[step]}
-              <span className="ms-auto min-w-6 rounded-full bg-card px-1.5 text-center text-xs leading-6 tabular-nums">
-                {lists[step].length}
-              </span>
+              <span className="ms-auto font-normal text-muted-foreground tabular-nums">{lists[step].length}</span>
             </h3>
             {column(step, EMPTY[step])}
           </section>
         ))}
       </div>
-      <section aria-label={NAMES.out} className="rounded-2xl border border-dashed border-border p-2.5">
-        <h3 className="flex items-center gap-1.5 px-1 pb-1 text-label font-semibold text-muted-foreground">
+      <section aria-label={NAMES.out} className="rounded-2xl bg-secondary/60 p-2">
+        <h3 className="flex items-center gap-1.5 px-1 pb-1 text-label text-muted-foreground">
           <PhaseIcon phase="stopped" />
           {NAMES.out}
         </h3>

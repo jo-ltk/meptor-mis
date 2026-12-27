@@ -1,4 +1,3 @@
-import { CircleCheckIcon, UsersIcon } from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { formatInt, formatPct } from "@/lib/format"
 import { pct } from "@/lib/reporting/engine"
@@ -32,13 +31,8 @@ export function LeadKpis({
       <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {adsLabel ? (
           <>
-            <KpiCard
-              label={`${adsLabel} enquiries`}
-              icon={UsersIcon}
-              value={formatInt(n.total)}
-              comparison={<>Enquiries dated {periodName}</>}
-            />
-            <KpiCard label={conversions} icon={CircleCheckIcon} value={formatInt(n.won)} comparison={<>Reached the final stage</>} />
+            <KpiCard label={`${adsLabel} enquiries`} value={formatInt(n.total)} comparison={<>Enquiries dated {periodName}</>} />
+            <KpiCard label={conversions} value={formatInt(n.won)} comparison={<>Reached the final stage</>} />
             <KpiCard
               label="Conversion rate"
               value={formatPct(pct(n.won, n.total))}
@@ -49,7 +43,7 @@ export function LeadKpis({
           </>
         ) : (
           <>
-            <KpiCard label="Total enquiries" icon={UsersIcon} value={formatInt(n.total)} comparison={<>Enquiries dated {periodName}</>} />
+            <KpiCard label="Total enquiries" value={formatInt(n.total)} comparison={<>Enquiries dated {periodName}</>} />
             {(["google", "meta"] as const).map((p) => (
               <KpiCard
                 key={p}
@@ -64,7 +58,6 @@ export function LeadKpis({
             ))}
             <KpiCard
               label={conversions}
-              icon={CircleCheckIcon}
               value={formatInt(n.won)}
               comparison={
                 <>

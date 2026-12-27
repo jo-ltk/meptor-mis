@@ -45,7 +45,7 @@ const PATH = "/dashboard/vacancies"
 const COLUMNS = "lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.5fr)_2.5rem] lg:items-center lg:gap-5"
 /** Controls on a row sit above the title's press area, which covers the whole row. */
 const ABOVE = "relative z-10"
-const LINK = "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+const LINK = "rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
 const NONE: StepCounts = { shared: 0, interview: 0, selected: 0, joined: 0, out: 0 }
 
 type Editing = "add" | VacancyRow

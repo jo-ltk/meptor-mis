@@ -22,15 +22,16 @@ import { isFinished, LEAD_WORDS, stageQuestion, type LeadRow, type LeadStage } f
 import { useAction } from "@/lib/use-action"
 import { cn } from "@/lib/utils"
 import { changeLeadFollowUp, changeLeadStage } from "./lead-changes-actions"
+import { cheer } from "@/components/fun/cheer"
 
 export const CHOICE =
-  "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-border px-3.5 py-2.5 transition-colors hover:bg-accent/60 has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:opacity-60 has-disabled:hover:bg-transparent"
+  "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-border px-3.5 py-2.5 transition-colors hover:bg-accent/60 has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/45 has-disabled:cursor-default has-disabled:opacity-60 has-disabled:hover:bg-transparent"
 export const RADIO = "size-4 shrink-0 accent-primary"
 /** A choice in the colour of its stage. */
-const STAGE_CHOICE = "border-(color:--phase)/30 hover:bg-(--phase-soft)/50 has-checked:border-(color:--phase) has-checked:bg-(--phase-soft)"
+const STAGE_CHOICE = "border-transparent has-checked:border-(color:--phase)/40 has-checked:bg-(--phase-soft)"
 export const Optional = () => <span className="font-normal text-muted-foreground">(optional)</span>
 const TEXT_BUTTON =
-  "cursor-pointer rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+  "cursor-pointer rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
 
 export function Problem({ text }: { text: string | null }) {
   if (!text) return null
@@ -111,7 +112,7 @@ function FollowUpDays({
             aria-pressed={date === x.date}
             onClick={() => onDate(x.date)}
             className={cn(
-              "h-11 cursor-pointer rounded-lg border px-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10",
+              "h-11 cursor-pointer rounded-lg border px-2 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/45 sm:h-10",
               date === x.date ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-accent",
             )}
           >
@@ -219,6 +220,7 @@ export function StageDialog<R extends LeadRow>({
             })
             if (!r.ok) return setProblem(r.error)
             onSaved({ ...row, ...r.data })
+            if (type === "candidate" && chosen?.category === "won" && now?.category !== "won") cheer("balloons")
             toast.success(`${row.name} moved to ${r.data.stage}.`, {
               id: "lead-saved",
               description: guided && r.data.nextFollowUp ? `Next follow-up on ${formatDate(r.data.nextFollowUp)}.` : undefined,
@@ -228,7 +230,7 @@ export function StageDialog<R extends LeadRow>({
         }}
       >
         {choosing ? (
-          <fieldset className="grid gap-2 sm:grid-cols-2">
+          <fieldset className="grid gap-1 sm:grid-cols-2">
             <legend className="mb-2 font-medium">Where is this {one} now?</legend>
             {stages
               .filter((x) => x.isActive || x.id === row.stageId)

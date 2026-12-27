@@ -160,7 +160,7 @@ export async function LeadModule({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href={platform ? `${page}?tab=${type}` : page}
-          className="inline-flex w-fit items-center gap-1.5 rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex w-fit items-center gap-1.5 rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
         >
           <ArrowLeftIcon aria-hidden className="size-4" />
           Back to {adsLabel ?? (type === "hr_service" ? "Other HR services" : LEAD_WORDS[type].many)}
@@ -246,7 +246,7 @@ export async function LeadModule({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  <TableRow className="font-semibold">
+                  <TableRow className="font-medium">
                     <TableCell>Total enquiries</TableCell>
                     {!platform && (
                       <>
@@ -269,7 +269,7 @@ export async function LeadModule({
                           <TableCell className="text-right">{formatInt(row.other)}</TableCell>
                         </>
                       )}
-                      <TableCell className="text-right font-semibold">{formatInt(row.total)}</TableCell>
+                      <TableCell className="text-right font-medium">{formatInt(row.total)}</TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatPct(row.pctOfEnquiries === null ? null : Math.min(100, row.pctOfEnquiries))}
                       </TableCell>
@@ -281,7 +281,7 @@ export async function LeadModule({
                   <TableRow>
                     <TableCell className="pl-8 text-muted-foreground">Lost / not converted</TableCell>
                     {!platform && <TableCell colSpan={3} />}
-                    <TableCell className="text-right font-semibold">{formatInt(f.lost)}</TableCell>
+                    <TableCell className="text-right font-medium">{formatInt(f.lost)}</TableCell>
                     <TableCell colSpan={2} />
                   </TableRow>
                 </TableBody>
@@ -332,11 +332,11 @@ function EmployerExtras({
         </CardHeader>
         <CardContent className="space-y-3">
           <div>
-            <p className="mb-1 text-label font-medium">Recruitment status</p>
+            <p className="mb-1 text-label">Recruitment status</p>
             <CountBadges rows={e.recruitmentStatus} empty="No employer enquiries in this period." />
           </div>
           <div>
-            <p className="mb-1 text-label font-medium">Placement status</p>
+            <p className="mb-1 text-label">Placement status</p>
             <CountBadges rows={e.placementStatus} empty="No employer enquiries in this period." />
           </div>
         </CardContent>
@@ -412,19 +412,19 @@ function HrExtras({ ctx, platform }: { ctx: Awaited<ReturnType<typeof reportCont
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div>
-            <p className="mb-1 text-label font-medium">Consultation</p>
+            <p className="mb-1 text-label">Consultation</p>
             <CountBadges rows={status.consultation} empty="None" />
           </div>
           <div>
-            <p className="mb-1 text-label font-medium">Proposal / agreement</p>
+            <p className="mb-1 text-label">Proposal / agreement</p>
             <CountBadges rows={status.proposalAgreement} empty="None" />
           </div>
           <div>
-            <p className="mb-1 text-label font-medium">Follow-up</p>
+            <p className="mb-1 text-label">Follow-up</p>
             <CountBadges rows={status.followUpStatus} empty="None" />
           </div>
           <div>
-            <p className="mb-1 text-label font-medium">Conversion</p>
+            <p className="mb-1 text-label">Conversion</p>
             <CountBadges rows={status.conversion} empty="None" />
           </div>
         </CardContent>
@@ -455,7 +455,7 @@ function HrExtras({ ctx, platform }: { ctx: Awaited<ReturnType<typeof reportCont
                     <TableCell className="text-right">{formatInt(s.converted)}</TableCell>
                     <TableCell className="text-right">{formatInt(s.lost)}</TableCell>
                     <TableCell className="text-right">{formatInt(s.open)}</TableCell>
-                    <TableCell className="text-right font-semibold">{formatPct(s.conversionRate)}</TableCell>
+                    <TableCell className="text-right font-medium">{formatPct(s.conversionRate)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -493,7 +493,7 @@ function HrExtras({ ctx, platform }: { ctx: Awaited<ReturnType<typeof reportCont
                   </TableCell>
                   <TableCell className="text-right">{formatInt(s.e)}</TableCell>
                   <TableCell className="text-right">{formatInt(s.c)}</TableCell>
-                  <TableCell className="text-right font-semibold">{formatPct(pct(s.c, s.e))}</TableCell>
+                  <TableCell className="text-right font-medium">{formatPct(pct(s.c, s.e))}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

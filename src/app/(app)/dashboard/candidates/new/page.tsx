@@ -28,7 +28,6 @@ export default function NewCandidatePage({ searchParams }: { searchParams: Query
   return (
     <PageContainer>
       <PageHero
-        eyebrow="Candidates"
         title="Add a candidate"
         subtitle="Type the details, or drop in a CV and let it fill the form."
         action={
@@ -103,7 +102,7 @@ async function NewCandidateForm({ searchParams }: { searchParams: Query }) {
   } catch (error) {
     if (!isTransientDbError(error)) throw error
     return (
-      <div role="alert" className="grid gap-3 rounded-2xl border border-border bg-card p-5 shadow-xs">
+      <div role="alert" className="grid gap-3 rounded-2xl border border-border bg-card p-5">
         <p className="font-medium">The server is busy right now.</p>
         <p className="text-sm text-muted-foreground">
           The candidate form could not load its stages and sources. Wait a few seconds and reload.

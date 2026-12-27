@@ -2,7 +2,7 @@
 
 import { positionsProblem } from "@/lib/entry-rules"
 import { BriefcaseIcon, Building2Icon, MailIcon, MapPinIcon, PhoneIcon, UserIcon } from "lucide-react"
-import { DateField, SelectField, TextareaField, TextField, validators, type Option, type Validator } from "@/components/form/form-kit"
+import { DateField, SelectField, TextareaField, TextField, validators, type Option } from "@/components/form/form-kit"
 import { AssigneeField } from "@/components/records/assignee-field"
 import { FormMore } from "@/components/records/form-more"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
@@ -40,7 +40,7 @@ const MORE = ["followUpDate", "paymentModel", "feeDiscussion", "recruitmentStatu
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <fieldset className="grid min-w-0 gap-x-4 gap-y-3 sm:grid-cols-2">
-      <legend className="mb-3 text-label font-semibold">{title}</legend>
+      <legend className="mb-3 text-label">{title}</legend>
       {children}
     </fieldset>
   )

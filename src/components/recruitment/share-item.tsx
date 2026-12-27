@@ -53,7 +53,7 @@ export function ShareItem({
           {href ? (
             <Link
               href={href}
-              className="rounded-sm font-medium [overflow-wrap:anywhere] outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              className="rounded-sm font-medium [overflow-wrap:anywhere] outline-none hover:text-primary hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
             >
               {title}
             </Link>

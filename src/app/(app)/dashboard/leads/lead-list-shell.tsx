@@ -46,7 +46,7 @@ const FollowUpDialog = loadOnOpen(() => import("./lead-dialogs"), (m) => m.Follo
 export const ABOVE = "relative z-10"
 /** Looks 36px, takes a 44px thumb. */
 const THUMB = "after:absolute after:-inset-y-[5px] after:inset-x-0"
-export const LINK = "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+export const LINK = "rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 /** The one list Candidates, Employers, HR Services and the Ads pages show: search, filters, views, rows and the two quick dialogs. */
@@ -159,7 +159,7 @@ export function LeadListShell<R extends LeadRow, S>({
                 <Link
                   href={links.anyDate}
                   scroll={false}
-                  className={cn(LINK, "inline-flex h-9 items-center gap-1.5 rounded-full border border-primary px-3 text-sm font-medium")}
+                  className={cn(LINK, "inline-flex h-9 items-center gap-1.5 rounded-md border border-primary px-3 text-sm font-medium")}
                 >
                   Enquired {period}
                   <XIcon aria-hidden className="size-3.5" />
@@ -239,7 +239,7 @@ export function LeadListShell<R extends LeadRow, S>({
         {list.archived.length > 0 && (
           <section aria-label="Archived matches" className="border-t border-border">
             <div className="px-4 pt-5 pb-3 sm:px-5">
-              <h2 className="text-label font-semibold">Archived matches</h2>
+              <h2 className="text-label">Archived matches</h2>
               <p className="text-caption text-muted-foreground">
                 {list.archivedMore
                   ? `The ${list.archived.length} most recently archived matches. Search for more letters to see others.`
@@ -273,7 +273,7 @@ export function LeadListShell<R extends LeadRow, S>({
 
 /** Twenty rows showed forty small arrows. With a mouse they come on the row in hand; on a touch screen they stay. */
 const QUIET =
-  "pointer-fine:[&_svg]:opacity-0 group-hover/row:[&_svg]:opacity-60 focus-visible:[&_svg]:opacity-60 data-open:[&_svg]:opacity-60"
+  "pointer-fine:[&_svg]:absolute pointer-fine:[&_svg]:-end-4.5 pointer-fine:[&_svg]:opacity-0 group-hover/row:[&_svg]:opacity-60 focus-visible:[&_svg]:opacity-60 data-open:[&_svg]:opacity-60"
 
 /** Phone number to call, or else the e-mail address to write to. */
 export function ReachLink({ row, className }: { row: { phone: string | null; email?: string | null }; className?: string }) {
@@ -282,7 +282,7 @@ export function ReachLink({ row, className }: { row: { phone: string | null; ema
     : row.email
       ? [`mailto:${row.email}`, row.email, MailIcon]
       : []
-  if (!href || !Icon) return <span className="text-muted-foreground">No phone</span>
+  if (!href || !Icon) return <span className="text-muted-foreground @max-4xl:hidden">No phone</span>
   return (
     <a
       href={href}
@@ -300,7 +300,7 @@ export function ReachLink({ row, className }: { row: { phone: string | null; ema
 }
 
 function NextCell({ row, due, step, run }: { row: LeadRow; due: boolean; step: RowStep; run?: () => void }) {
-  if (step.kind === "none" || !run) return <span className="text-muted-foreground">{step.text}</span>
+  if (step.kind === "none" || !run) return <span className="text-muted-foreground @max-4xl:hidden">{step.text}</span>
   return (
     <>
       <NextStepButton
@@ -353,7 +353,7 @@ function AssigneeCell<R extends LeadRow, S extends { team: string[] }>({ list, r
         ABOVE,
         THUMB,
         QUIET,
-        "h-9 w-auto max-w-full gap-1 rounded-full border-transparent bg-transparent px-2.5 text-sm shadow-none hover:bg-accent sm:h-8 @max-4xl:max-w-44 @4xl:-ms-2.5",
+        "h-9 w-auto max-w-full gap-1 rounded-md border-transparent bg-transparent px-2.5 text-sm shadow-none hover:bg-accent sm:h-8 @max-4xl:max-w-44 @4xl:-ms-2.5",
         !shown && "text-muted-foreground",
       )}
     />
@@ -434,7 +434,7 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
         </div>
       </div>
 
-      <div className="min-w-0 @max-4xl:order-3 @max-4xl:col-span-2">{contact}</div>
+      <div className="min-w-0 empty:hidden @max-4xl:order-6 @max-4xl:justify-self-end">{contact}</div>
       {before && <div className="min-w-0 @max-4xl:order-4 @max-4xl:col-span-2">{before}</div>}
 
       <div className="min-w-0 @max-4xl:order-5">
@@ -448,7 +448,7 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
               ABOVE,
               THUMB,
               QUIET,
-              "h-9 w-auto max-w-full gap-1 rounded-full border-transparent px-2.5 text-xs font-medium shadow-none sm:h-7 sm:text-xs",
+              "h-9 w-auto max-w-full gap-1 rounded-md border-transparent px-2.5 text-xs font-medium shadow-none sm:h-7 sm:text-xs",
               stagePill(row.stage, row.stageCategory),
             )}
           />
@@ -458,7 +458,8 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
       </div>
       {after && <div className="min-w-0 @max-4xl:order-7 @max-4xl:col-span-2">{after}</div>}
 
-      <div className="flex min-w-0 items-center gap-1.5 @max-4xl:order-6 @max-4xl:justify-end">
+      {/* On a phone the record itself says who looks after it. */}
+      <div className="flex min-w-0 items-center gap-1.5 @max-4xl:order-7 @max-4xl:col-span-2 @max-xl:hidden">
         <UserRoundIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground @4xl:hidden" />
         {canEdit ? (
           <AssigneeCell list={list} row={row} />

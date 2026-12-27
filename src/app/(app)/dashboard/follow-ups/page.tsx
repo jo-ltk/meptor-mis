@@ -217,13 +217,13 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     ) : bd ? (
       <>
         <div role="group" aria-label="Recruitment leads" className="grid gap-3">
-          <h3 className="text-label font-semibold">
+          <h3 className="text-label">
             Recruitment leads (<FollowUpCount of={of} kind="leads" />)
           </h3>
           {leads ?? <p className="text-body-sm text-muted-foreground">No recruitment leads here.</p>}
         </div>
         <div role="group" aria-label="Business Development" className="grid gap-3">
-          <h3 className="text-label font-semibold">
+          <h3 className="text-label">
             Business Development (<FollowUpCount of={of} kind="bd" />)
           </h3>
           {tasks ?? <p className="text-body-sm text-muted-foreground">No Business Development follow-ups here.</p>}

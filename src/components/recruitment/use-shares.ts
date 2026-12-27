@@ -10,6 +10,7 @@ import { recordsChanged as readAgain, useRecordsChanged } from "@/lib/query/reco
 import { CANDIDATE_STEP_LABEL, candidateStep, JOIN_AFTER_SELECTED, joinedQuestion, progressAt, skipsSelected, type CandidateStep, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
 import { answerOf } from "@/lib/use-action"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
+import { cheer } from "@/components/fun/cheer"
 
 type Answer = Awaited<ReturnType<typeof createSubmissionAction>>
 type Panel = NonNullable<Extract<Answer, { ok: true }>["data"]["panel"]>
@@ -75,6 +76,7 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
     if (panel && saved) {
       onSaved({ ...saved, candidateName: candidate.name }, panel)
       closeTip(saved.id)
+      if (before && candidateStep(before) !== "joined" && candidateStep(saved) === "joined") cheer("balloons")
       if (!before && !saved.interviewDate)
         showTip({
           flow: "shared",
