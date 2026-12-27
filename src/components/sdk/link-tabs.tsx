@@ -9,6 +9,9 @@ import { TAB, TAB_LIST } from "@/components/sdk/styles"
 import { foldTabs } from "@/lib/fold-tabs"
 import { cn } from "@/lib/utils"
 
+/** Phones: every tab in view on a small grid, none hidden past the edge. */
+const PHONE_COLUMNS = ["", "", "max-sm:grid-cols-2", "max-sm:grid-cols-3", "max-sm:grid-cols-2"]
+
 export type LinkTabItem = { value: string; label: React.ReactNode; href: string }
 
 /**
@@ -30,10 +33,18 @@ export function LinkTabs({ value, items, label, className }: { value: string; it
       }}
       className={cn("flex min-w-0 items-center gap-1", className)}
     >
-      <TabsList aria-label={label} className={cn(TAB_LIST, "min-w-0")}>
+      <TabsList
+        aria-label={label}
+        className={cn(TAB_LIST, "max-sm:grid max-sm:w-full", PHONE_COLUMNS[shown.length] ?? "max-sm:grid-cols-3")}
+      >
         <GlidePill />
         {shown.map((item) => (
-          <TabsTab key={item.value} value={item.value} render={<HoverLink href={item.href} scroll={false} />} className={TAB}>
+          <TabsTab
+            key={item.value}
+            value={item.value}
+            render={<HoverLink href={item.href} scroll={false} />}
+            className={cn(TAB, "cursor-pointer max-sm:px-1 max-sm:text-center max-sm:leading-4 max-sm:whitespace-normal")}
+          >
             {item.label}
           </TabsTab>
         ))}

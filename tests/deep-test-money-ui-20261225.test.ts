@@ -119,7 +119,7 @@ describe("N7: one outstanding total", () => {
     const line = renderToStaticMarkup(
       (await UnpaidLine({ unpaid: Promise.resolve({ rows: unpaidByCurrency(m, T, now), withBd: true, missing: false }) }))!,
     ).replace(/<[^>]+>/g, "")
-    for (const part of ["right now", "₹109.5", "recruitment and HR services ₹9", "Business Development ₹100.5"]) expect(line).toContain(part)
+    for (const part of ["right now", "₹109.5", "Recruitment and HR services ₹9", "Business Development ₹100.5"]) expect(line).toContain(part)
   })
 
   it("without Business Development the figure stays recruitment and HR services only", async () => {

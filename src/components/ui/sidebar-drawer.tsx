@@ -21,7 +21,7 @@ export default function SidebarDrawer({
   // Menus opened from inside the phone drawer render inside it (the drawer is in the top layer; anything outside paints underneath).
   const [drawerEl, setDrawerEl] = useState<HTMLElement | null>(null)
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} side={side} preventEdgeSwipe>
+    <Drawer open={open} onOpenChange={onOpenChange} side={side}>
       {/* While the drawer slides out its backdrop must not catch taps (the first tap after closing was swallowed). */}
       <DrawerBackdrop className="fixed inset-0 z-50 bg-scrim data-ending-style:pointer-events-none" />
       <DrawerContent

@@ -49,7 +49,6 @@ export function PageHero({
   const beside = tabs?.length || filters ? null : action
   const hasBottom = !!(tabs?.length || filters)
   const inMore = phoneBar && !!filters
-  // They scroll sideways in their own track.
   const manyTabs = !!tabs && tabs.length > 4
   // A greeting is not in the top bar, a page name is.
   const inTopBar = phoneBar && typeof title === "string"
@@ -57,14 +56,21 @@ export function PageHero({
   return (
     <section aria-labelledby="page-hero-title" className={cn("grid min-w-0 gap-4", className)}>
       {/* The title keeps at least 14rem; buttons that do not fit beside it go below. */}
-      <div className={cn("relative z-10 flex flex-wrap items-start gap-3", inTopBar && (hasBottom || !(tools || beside)) && "max-md:sr-only")}>
+      <div
+        className={cn("relative z-10 flex flex-wrap items-start gap-3", inTopBar && (hasBottom || !(tools || beside)) && "max-md:sr-only")}
+      >
         <div className={cn("min-w-0 flex-[1_1_14rem]", inTopBar && "max-md:flex-1 max-md:self-center")}>
           {eyebrow && <p className={cn("text-caption text-muted-foreground", inTopBar && "max-md:hidden")}>{eyebrow}</p>}
           <h1 id="page-hero-title" className={cn("text-page-title break-words text-balance text-foreground", inTopBar && "max-md:sr-only")}>
             {title}
           </h1>
           {(subtitle || chips) && (
-            <div className={cn("mt-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted-foreground", inTopBar && "max-md:mt-0")}>
+            <div
+              className={cn(
+                "mt-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted-foreground",
+                inTopBar && "max-md:mt-0",
+              )}
+            >
               {subtitle && <div className={cn("min-w-0 break-words", phoneBar && "max-md:hidden")}>{subtitle}</div>}
               {chips && <div className={cn("contents", phoneBar && !inTopBar && "max-md:hidden")}>{chips}</div>}
             </div>
@@ -79,10 +85,22 @@ export function PageHero({
       </div>
 
       {hasBottom && (
-        <div className={cn("flex min-w-0 gap-3 max-md:flex-col md:items-center md:justify-between", inMore && "max-md:flex-row max-md:items-center")}>
+        <div
+          className={cn(
+            "flex min-w-0 gap-3 max-md:flex-col md:items-center md:justify-between",
+            inMore && "max-md:flex-row max-md:items-center",
+          )}
+        >
           {tabs?.length ? (
             <nav aria-label={tabsLabel} data-print="hide" className={cn("flex min-w-0 items-center gap-1", phoneBar && "max-md:flex-1")}>
-              <div className={cn(TAB_LIST, "min-w-0", phoneBar && !manyTabs && "max-md:flex max-md:w-full max-md:*:flex-1")}>
+              <div
+                className={cn(
+                  TAB_LIST,
+                  "min-w-0",
+                  (phoneBar || manyTabs) && "max-md:flex max-md:w-full max-md:*:flex-1",
+                  manyTabs && "max-md:grid max-md:grid-cols-3",
+                )}
+              >
                 <GlidePill />
                 {shown.map((t) => (
                   <Link key={t.href} href={t.href} aria-current={t.active ? "page" : undefined} className={TAB}>
