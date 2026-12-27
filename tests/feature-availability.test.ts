@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { NextRequest } from "next/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import type { Role } from "@/lib/permissions"
+
 const requirePermission = vi.fn()
 const upsert = vi.fn()
 const remove = vi.fn()
@@ -19,7 +21,7 @@ vi.mock("@/lib/integrations", async (orig) => ({
 }))
 
 import { BACKUPS_PATH, INTEGRATIONS_PATH, integrationsOffered, localBackupsOffered, unavailableNavHrefs } from "@/lib/feature-availability"
-import { NAV, RECRUITMENT_NAV, navFor } from "@/lib/nav"
+import { NAV, RECRUITMENT_NAV, navFor, pagesForRole } from "@/lib/nav"
 import { SETTINGS_SECTIONS, SettingsNav } from "@/components/settings/settings-nav"
 import { GET, PUT } from "@/app/api/organisations/current/integrations/route"
 import { DELETE } from "@/app/api/organisations/current/integrations/[provider]/route"
@@ -73,8 +75,14 @@ describe("navigation hides unavailable features and nothing else", () => {
     const bd = NAV.find((g) => g.label === "Business Development")!
     expect(recruitment.items.find((i) => i.href === "/dashboard/follow-ups")?.permission).toBe("bd:view")
     expect(hrefs([bd])).not.toContain("/dashboard/follow-ups")
-    // The route is still gated by the BD "bd-follow-ups" part: switching BD off removes it from the menu, as before.
-    expect(hrefs(navFor("full", ["recruitment", "hr-services"]))).not.toContain("/dashboard/follow-ups")
+    // It lists the calls to candidates and employers too, so it stays without Business Development…
+    expect(hrefs(navFor("full", ["recruitment", "hr-services"]))).toContain("/dashboard/follow-ups")
+    const without = (role: Role) => hrefs(pagesForRole(role, { enabled: ["recruitment", "hr-services"] }))
+    expect(without("recruiter")).toContain("/dashboard/follow-ups")
+    expect(without("admin")).toContain("/dashboard/follow-ups")
+    // …for those who may see them. An employee has Business Development tasks only.
+    expect(without("employee")).not.toContain("/dashboard/follow-ups")
+    // The switch of its own still hides it for everyone.
     expect(hrefs(navFor("full", ["recruitment", "hr-services", "business-development"], ["bd-follow-ups"]))).not.toContain(
       "/dashboard/follow-ups",
     )

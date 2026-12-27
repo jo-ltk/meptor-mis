@@ -74,7 +74,7 @@ export const MODULES: Record<ModuleId, ModuleDefinition> = {
     name: "Business Development",
     description: "Companies, enquiries, quotations, work orders, invoices and payments.",
     provides: ["Companies and enquiries", "Quotations and work orders", "Invoices and payments", "Follow-ups"],
-    staysAvailable: "Dashboard, weekly and monthly MIS, imports, income and reports.",
+    staysAvailable: "Dashboard, weekly and monthly MIS, recruitment follow-ups, imports, income and reports.",
     icon: "briefcase-business",
     routes: [
       "/dashboard/business-development",
@@ -84,7 +84,6 @@ export const MODULES: Record<ModuleId, ModuleDefinition> = {
       "/dashboard/work",
       "/dashboard/invoices",
       "/dashboard/payments",
-      "/dashboard/follow-ups",
       "/api/business-development",
     ],
     permissions: ["bd:view", "bd:manage", "bd:assigned:write", "bd:finance", "bd:reopen", "bd:settings"],
@@ -185,7 +184,8 @@ export const PARTS: Record<PartId, PartDefinition> = {
     id: "bd-follow-ups",
     module: "business-development",
     name: "Follow-ups",
-    description: "Reminders and calls still to make.",
+    description: "Reminders and calls still to make, for recruitment as well.",
+    // Not under the module's routes: it also lists the calls to candidates and employers, so it stays without Business Development.
     routes: ["/dashboard/follow-ups"],
     leadTypes: [],
   },

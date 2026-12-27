@@ -66,9 +66,10 @@ export default function FollowUpsPage({ searchParams }: { searchParams: Promise<
  * has no follow-up task, so it used to be missing here. A role without report access (Employee) may not see leads: it gets its own Business Development tasks only.
  */
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  // A recruiter has no Business Development, but makes the calls to candidates and employers.
+  // A recruiter has no Business Development, and a company may have it switched off: the calls to candidates and employers stay.
   const reader = await getCurrentUser()
-  const leadsOnly = !!reader && !can(reader.role, "bd:view") && can(reader.role, "leads:view")
+  const leadsOnly =
+    !!reader && can(reader.role, "leads:view") && !(can(reader.role, "bd:view") && (await isModuleEnabledFor(reader, "business-development")))
   const user = await requireAreaPage("bd-follow-ups", leadsOnly ? "leads:view" : "bd:view")
   const sp = await searchParams
   // reportContext sends away everyone without the permission it is given, so it only runs for roles that may see leads.

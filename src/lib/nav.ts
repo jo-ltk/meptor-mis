@@ -1,6 +1,6 @@
 import type { ClientProfile } from "@/lib/client-profile"
 import { can, type Permission, type Role } from "@/lib/permissions"
-import { MODULE_IDS, MODULES, moduleForPath, partForHref, type ModuleId, type PartId } from "@/lib/modules/registry"
+import { MODULE_IDS, MODULES, moduleForPath, moduleForPermission, partForHref, type ModuleId, type PartId } from "@/lib/modules/registry"
 
 export type NavItem = {
   title: string
@@ -603,7 +603,8 @@ export function pagesForRole(role: Role, filter: PageFilter = {}): NavGroup[] {
         : {
             ...g,
             items: g.items.filter(
-              (i) => (i.organisationPermission ? !!filter.canViewOrganisation && !i.hideFor?.includes(role) : navItemVisible(i, role)),
+              (i) =>
+                i.organisationPermission ? !!filter.canViewOrganisation && !i.hideFor?.includes(role) : navItemVisible(i, role) && shared(i),
             ),
           },
     )
@@ -617,6 +618,12 @@ const DAILY = ["/dashboard", "/dashboard/candidates", "/dashboard/employers", "/
 /** The headings inside "More", by menu group. A group nobody placed keeps its own name, so no page can go missing. */
 const HEADING: Record<string, string> = {
   Overview: "Reports and Excel",
+  // A page two modules share (Follow-ups) needs one of them: without Business Development it is only for those who may see leads.
+  const held = (p?: Permission) => {
+    const owner = p && moduleForPermission(p)
+    return !!p && can(role, p) && (!owner || !filter.enabled || filter.enabled.includes(owner))
+  }
+  const shared = (i: NavItem) => !i.orPermission || held(i.permission) || held(i.orPermission)
   Data: "Reports and Excel",
   "HR Services": "Services and ads",
   Leads: "Services and ads",

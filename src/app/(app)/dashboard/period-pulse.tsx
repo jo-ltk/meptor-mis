@@ -33,12 +33,11 @@ async function ownOverview({ user }: Ctx) {
 /** What is waiting today: the same list on the Dashboard, Weekly MIS and Monthly MIS, whatever period they show. */
 async function waiting(ctx: Ctx, unmapped: number | null, overview: Overview) {
   const { engine: m, today, user } = ctx
-  const [bdModule, callsPart, all] = await Promise.all([
-    isModuleEnabledFor(user, "business-development"),
+  const [callsPart, all] = await Promise.all([
     isPartEnabledFor(user, "bd-follow-ups"),
     overview,
   ])
-  const callsPage = bdModule && callsPart && can(user.role, "bd:view")
+  const callsPage = callsPart && clientProfile(serverEnv) !== "recruitment"
   const bd = all && { ...all.waiting, open: all.open }
   const late = m.followUpsOverdueNow()
   const due = m.followUpsDue({ from: today, to: today })

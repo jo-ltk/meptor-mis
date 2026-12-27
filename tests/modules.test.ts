@@ -227,7 +227,8 @@ describe("navigation follows module availability, and permissions stay separate"
     for (const a of actionsForRole("admin", "full", without("business-development"))) expect(a.module).not.toBe("business-development")
     expect(actionsForRole("admin", "full", without("hr-services")).some((a) => a.title === "HR service enquiry")).toBe(false)
     expect(actionsForRole("admin", "full", ALL)).toHaveLength(NAV_ACTIONS.length)
-    expect(actionsForRole("admin", "full", [])).toEqual([])
+    // Income belongs to every company, whatever is switched on.
+    expect(actionsForRole("admin", "full", []).map((a) => a.title)).toEqual(["Income record"])
     expect(searchTargetsForRole("admin", "full", without("recruitment")).map((t) => t.id)).toEqual([
       "hr-services",
       "companies",
@@ -248,8 +249,8 @@ describe("navigation follows module availability, and permissions stay separate"
   it("lists the menu entries of each module for the settings page", () => {
     expect(navTitlesForModule("recruitment")).toEqual(["Candidates", "Employers", "Vacancies"])
     expect(navTitlesForModule("hr-services")).toEqual(["Other HR services"])
+    // Follow-ups is not here: it stays for the calls to candidates and employers when Business Development is off.
     expect(navTitlesForModule("business-development")).toEqual([
-      "Follow-ups",
       "BD dashboard",
       "Companies",
       "Enquiries",
@@ -270,8 +271,9 @@ describe("parts (sub-options inside a module)", () => {
       for (const r of p.routes) {
         expect(seen.has(r)).toBe(false)
         seen.add(r)
-        // a part never changes who owns the page: the module still owns it, so licence and module switches are unchanged
-        expect(moduleForPath(r)).toBe(p.module)
+        // a part never changes who owns the page: the module still owns it, so licence and module switches are unchanged.
+        // Follow-ups is shared: it lists the calls of Recruitment too, so no module owns it.
+        expect(moduleForPath(r)).toBe(id === "bd-follow-ups" ? null : p.module)
       }
     }
     expect(partsOfModule("hr-services")).toEqual([])
