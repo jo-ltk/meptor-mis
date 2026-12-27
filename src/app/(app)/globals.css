@@ -1058,6 +1058,11 @@ a[data-navigating] {
   color: inherit;
   overflow: visible;
 }
+@media (min-width: 768px) {
+  html [data-sonner-toaster][data-x-position="center"] {
+    left: var(--toast-center, 50%);
+  }
+}
 html [data-sonner-toaster][data-sonner-theme] {
   --success-bg: color-mix(in oklab, var(--success) 4%, var(--popover));
   --success-border: color-mix(in oklab, var(--success) 18%, var(--border));

@@ -21,9 +21,12 @@ describe("layers and clipping", () => {
     expect(read("src/app/(app)/dashboard/layout.tsx")).not.toContain("bg-background/85")
   })
 
-  it("messages start below the top bar and stay above an open dialog", () => {
+  it("messages keep clear of the top bar and the Save button, and stay above an open dialog", () => {
     const src = read("src/components/ui/sonner.tsx")
-    expect(src).toContain('top: "calc(var(--app-header-h) + env(safe-area-inset-top, 0px) + 16px)"')
+    // Wide: under the top bar, in the middle. Phones: at the bottom, above a Save bar.
+    expect(src).toContain('position={isMobile ? "bottom-center" : "top-center"}')
+    expect(src).toContain("offset={{ top: 72, bottom: 84 }}")
+    expect(src).toContain('bottom: "calc(env(safe-area-inset-bottom, 0px) + 84px)"')
     expect(css).toContain("--app-header-h:")
     expect(src).toContain("bindPersistentLayer(el)")
     expect(src).toContain("zIndex: 70")

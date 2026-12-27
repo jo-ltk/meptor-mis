@@ -29,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full">
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
           {children}
-          <Suspense fallback={null}><Toaster richColors position="top-right" /></Suspense>
+          <Suspense fallback={null}><Toaster richColors /></Suspense>
           <ConfirmDialogHost />
           <LiveValidation />
         </ThemeProvider>

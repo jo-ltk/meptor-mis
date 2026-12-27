@@ -8,6 +8,7 @@ import { bindPersistentLayer } from "@ui-sdk/core"
 import { createToastClock, leftOnScreen, TOAST_MS, type LiveToast } from "@/lib/toast-lifetime"
 import { InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 import { DrawnCheck } from "@/components/ui/busy-label"
+import { useIsMobile } from "@/hooks/use-mobile"
 
 /** How often toasts are checked against their time while any is alive or drawn. */
 const TICK_MS = 500
@@ -110,6 +111,8 @@ function useRouteScopedToasts() {
       dismissAll()
     }
     document.addEventListener("click", dismissOnNavigate, true)
+    // A new save: what is still showing is about the one before.
+    window.addEventListener("submit", dismissAll, true)
     // Back/forward has no link click to catch: dismiss as soon as the history entry changes, instead of
     // waiting for the new route to render (the toast visibly lingered on the previous page's name).
     const dismissOnPopState = () => {
@@ -118,6 +121,7 @@ function useRouteScopedToasts() {
     window.addEventListener("popstate", dismissOnPopState)
     return () => {
       document.removeEventListener("click", dismissOnNavigate, true)
+      window.removeEventListener("submit", dismissAll, true)
       window.removeEventListener("popstate", dismissOnPopState)
     }
   }, [])
@@ -148,6 +152,9 @@ function useRouteScopedToasts() {
   }, [page, redrawIfLeft])
 
   useEffect(() => {
+    // The latest answer replaces the ones before it: "Saved" of an edit stayed beside "Archived" and read as its result.
+    if (toasts.some((t) => !seen.current.has(t.id)))
+      for (const t of toasts) if (seen.current.has(t.id) && t.type !== "loading") toast.dismiss(t.id)
     for (const t of toasts) {
       if (seen.current.has(t.id)) continue
       seen.current.add(t.id)
@@ -179,7 +186,8 @@ function useToastsAboveDialogs(generation: number) {
 
 /**
  * Messages start under the top bar wherever it is: a trial or preview banner above it moves it down until the page is scrolled, and a
- * fixed offset then put the message over the bar. `--toast-shift` is that extra distance.
+ * fixed offset then put the message over the bar. `--toast-shift` is that extra distance. `--toast-center` is the middle of the page beside
+ * the sidebar: in the middle of the window a message covered the page's title.
  */
 function useToastsBelowHeader() {
   const count = useSonner().toasts.length
@@ -188,6 +196,7 @@ function useToastsBelowHeader() {
     const root = document.documentElement
     const place = () => {
       const bar = document.querySelector('[data-slot="app-navbar"]')?.getBoundingClientRect()
+      root.style.setProperty("--toast-center", bar ? `${Math.round(bar.left + bar.width / 2)}px` : "50%")
       root.style.setProperty("--toast-shift", `${bar ? Math.max(0, Math.round(bar.bottom - bar.height)) : 0}px`)
     }
     place()
@@ -203,6 +212,7 @@ function useToastsBelowHeader() {
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
   const generation = useRouteScopedToasts()
+  const isMobile = useIsMobile()
   useToastsAboveDialogs(generation)
   useToastsBelowHeader()
 
@@ -210,6 +220,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       key={generation}
       theme={theme as ToasterProps["theme"]}
+      // Never over a button: page actions are at the top right, on phones across the top, and Save at the bottom (84px keeps clear of it).
+      position={isMobile ? "bottom-center" : "top-center"}
       duration={TOAST_MS}
       closeButton
       expand
@@ -245,9 +257,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
           </span>
         ),
       }}
-      offset={{ top: 72, right: 24 }}
-      // Below the top bar on phones too: at 16px a message lay over the menu, search and bell.
-      mobileOffset={{ top: "calc(var(--app-header-h) + env(safe-area-inset-top, 0px) + 16px)", left: 16, right: 16 }}
+      offset={{ top: 72, bottom: 84 }}
+      mobileOffset={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 84px)", left: 16, right: 16 }}
       style={
         {
           // Order: page < table parts (10) < sidebar (10/20) < header (40) < dialogs (50/60) < toasts (70) < menus (80), so error feedback is
