@@ -18,15 +18,15 @@ export function DrawnCheck() {
   )
 }
 
-/** What a button says. While `busy` a spinner (or, once `done`, a check) takes the text's place: the button keeps its width. */
+/** What a button says. While `busy` that text and a spinner (or, once `done`, a check) take its place. The button is never narrower than before. */
 export function BusyLabel({ busy, done, children }: { busy?: string; done?: boolean; children: React.ReactNode }) {
   return (
     <span className="inline-grid place-items-center">
       <span className={`col-start-1 row-start-1 inline-flex items-center gap-1.5 ${busy ? "invisible" : ""}`}>{children}</span>
       {busy && (
-        <span className="col-start-1 row-start-1">
+        <span className="col-start-1 row-start-1 inline-flex items-center gap-1.5">
           {done ? <DrawnCheck /> : <Loader2Icon aria-hidden className="animate-spin" />}
-          <span className="sr-only">{busy}</span>
+          {busy}
         </span>
       )}
     </span>
