@@ -1,3 +1,5 @@
+import { NAME_TAP } from "@/components/sdk/styles"
+import { cn } from "@/lib/utils"
 import { serverEnv } from "@/config/server"
 import { getCurrentUser, requireAreaPage } from "@/lib/session"
 import { Suspense } from "react"
@@ -378,7 +380,7 @@ function MoneyToCollect({ rows, total, today }: Awaited<ReturnType<typeof moneyT
                   <div className="min-w-0 flex-1 basis-48">
                     <HoverLink
                       href={`/dashboard/invoices/${x.id}`}
-                      className="font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                      className={cn(NAME_TAP, "font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset max-sm:inline-block max-sm:min-w-11")}
                     >
                       {x.company}
                     </HoverLink>

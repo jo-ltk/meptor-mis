@@ -33,6 +33,7 @@ import { isFinished, LEAD_SORT_LABEL, LEAD_SORTS, LEAD_WORDS, UNASSIGNED, type L
 import type { RowStep } from "@/lib/recruitment/next-step"
 import { foundIn } from "@/lib/search-match"
 import { useAction } from "@/lib/use-action"
+import { NAME_TAP } from "@/components/sdk/styles"
 import { cn } from "@/lib/utils"
 import { changeLeadAssignee } from "./lead-changes-actions"
 import type { LeadListState } from "./use-lead-list"
@@ -432,12 +433,12 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
         <RecordAvatar name={row.name} />
         <div className="min-w-0">
           <Button
-            className="line-clamp-2 max-w-full cursor-pointer text-left font-medium [overflow-wrap:anywhere] outline-none max-sm:text-base after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+            className={cn(NAME_TAP, "block max-w-full cursor-pointer text-left font-medium [overflow-wrap:anywhere] outline-none max-sm:text-base after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset")}
             // Not for a finger: that may be the start of a scroll.
             onPointerDown={(e) => e.pointerType === "mouse" && list.prefetch(row.id)}
             onClick={() => list.open(row)}
           >
-            {row.name}
+            <span className="line-clamp-2">{row.name}</span>
           </Button>
           <p className="truncate text-body-sm text-muted-foreground">{subtitle}</p>
           {found && <p className="text-body-sm text-muted-foreground [overflow-wrap:anywhere]">{found}</p>}

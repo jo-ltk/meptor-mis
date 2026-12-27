@@ -35,7 +35,7 @@ import { SAVED_ROW_MS, useIncomeLive } from "./income-live"
 import { INCOME_PAGE, INCOME_SORTS, type IncomeQuery } from "./income-query"
 import { useTargetLive } from "./target-live"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
-import { TAB, TAB_LIST } from "@/components/sdk/styles"
+import { NAME_TAP, TAB, TAB_LIST } from "@/components/sdk/styles"
 import { GlidePill } from "@/components/sdk/glide-pill"
 
 /** The forms are only downloaded when somebody goes to open one. */
@@ -471,7 +471,7 @@ function IncomeItem({ row, busy, onEdit, onDelete }: { row: IncomeRow; busy: boo
             type="button"
             aria-label={`Edit income ${row.externalId}`}
             onClick={onEdit}
-            className="max-w-full cursor-pointer text-left text-base leading-6 font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+            className={cn(NAME_TAP, "max-w-full cursor-pointer text-left text-base leading-6 font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset")}
           >
             {name}
           </button>

@@ -7,6 +7,7 @@ import { BOARD_COLUMNS, cardStep, dropStep, type BoardKey, type Can, type Step }
 import type { Board, BoardCard } from "@/lib/business-development/flow"
 import { formatDate } from "@/lib/dates"
 import { formatInt, formatMoney } from "@/lib/format"
+import { NAME_TAP } from "@/components/sdk/styles"
 import { cn } from "@/lib/utils"
 import { PHASE, PhaseIcon, type Phase } from "@/components/sdk/stage-badge"
 import { BdStatus } from "./bd-list"
@@ -165,7 +166,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                         <div className="min-w-0">
                           <HoverLink
                             href={`${c.record}/${card.id}`}
-                            className="block truncate rounded-sm font-medium outline-none after:absolute after:inset-0 focus-visible:ring-3 focus-visible:ring-ring/45"
+                            className={cn(NAME_TAP, "block truncate rounded-sm font-medium outline-none after:absolute after:inset-0 focus-visible:ring-3 focus-visible:ring-ring/45")}
                           >
                             {card.company}
                           </HoverLink>

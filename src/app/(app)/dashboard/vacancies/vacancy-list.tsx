@@ -30,6 +30,7 @@ import {
   type VacancyView,
 } from "@/lib/recruitment/vacancy-view"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
+import { NAME_TAP } from "@/components/sdk/styles"
 import { cn } from "@/lib/utils"
 import { editValues, emptyVacancy } from "./vacancy-form-values"
 import { employerOption, findEmployers, useVacancyStatus, type EmployerChoice } from "./vacancy-forms"
@@ -378,7 +379,7 @@ export function VacancyItem({
       <div className="min-w-0">
         <button
           type="button"
-          className="max-w-full cursor-pointer text-left text-base leading-6 font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+          className={cn(NAME_TAP, "max-w-full cursor-pointer text-left text-base leading-6 font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset")}
           onClick={() => onOpen(row)}
         >
           {row.title}

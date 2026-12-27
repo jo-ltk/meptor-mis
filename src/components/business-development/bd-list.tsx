@@ -4,6 +4,7 @@ import { PhaseBadge, type Phase } from "@/components/sdk/stage-badge"
 import { StatusBadge } from "@/components/status-badge"
 import { EmptyState } from "@/components/empty-state"
 import { ViewTabs, type ViewTab } from "@/components/records/view-tabs"
+import { NAME_TAP } from "@/components/sdk/styles"
 import { cn } from "@/lib/utils"
 
 const STATUS_PHASE: Record<string, Phase> = {
@@ -137,7 +138,7 @@ export function BdList({
                 <div className="min-w-0">
                   <HoverLink
                     href={r.href}
-                    className="block truncate rounded-sm font-medium text-foreground outline-none after:absolute after:inset-0 focus-visible:ring-3 focus-visible:ring-ring/45"
+                    className={cn(NAME_TAP, "block truncate rounded-sm font-medium text-foreground outline-none after:absolute after:inset-0 focus-visible:ring-3 focus-visible:ring-ring/45")}
                   >
                     {r.title}
                   </HoverLink>

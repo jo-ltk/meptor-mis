@@ -1,5 +1,7 @@
 "use client"
 
+import { NAME_TAP } from "@/components/sdk/styles"
+import { cn } from "@/lib/utils"
 import { PhoneIcon } from "lucide-react"
 import { BdStatus } from "@/components/business-development/bd-list"
 import { HoverLink } from "@/components/hover-link"
@@ -50,7 +52,7 @@ export function DayList({ days, today }: { days: [date: string, items: FollowUpI
                         <div className="min-w-0">
                           <HoverLink
                             href={x.href}
-                            className="font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                            className={cn(NAME_TAP, "font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset max-sm:inline-block max-sm:min-w-11")}
                           >
                             {x.name}
                           </HoverLink>
