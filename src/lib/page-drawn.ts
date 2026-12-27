@@ -48,6 +48,20 @@ export function refreshUnlessDrawn(refresh: () => void, savedAt: number, tries =
   check(tries)
 }
 
+/** Done once the page on screen is at least as new as the last save, and after `most` ms in any case. */
+export function pageDrawn(most: number) {
+  return new Promise<void>((resolve) => {
+    if (isPageDrawn()) return resolve()
+    const done = () => {
+      clearTimeout(timer)
+      stop()
+      resolve()
+    }
+    const stop = watch(() => isPageDrawn() && done())
+    const timer = setTimeout(done, most)
+  })
+}
+
 /**
  * Call after a server action that revalidates (every save in the app does): its own answer carries this page freshly drawn, so there is
  * nothing to load again. NEVER call router.refresh() after such an action. After a fetch() to a route handler, which sends no page back,

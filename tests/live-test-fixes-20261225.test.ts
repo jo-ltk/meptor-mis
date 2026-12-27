@@ -44,7 +44,7 @@ describe("live test fixes", () => {
   })
 
   it("4. a popup redraws the page on every save, also when another popup follows", () => {
-    const save = /onSaved: \(to\) => \{[\s\S]*?\n {6}\},/.exec(source("business-development/popup.tsx").replace(/\r\n/g, "\n"))![0]
+    const save = /onSaved: async \(to\) => \{[\s\S]*?\n {6}\},/.exec(source("business-development/popup.tsx").replace(/\r\n/g, "\n"))![0]
     expect(save.indexOf("redraw()")).toBeGreaterThan(-1)
     expect(save.indexOf("redraw()")).toBeLessThan(save.indexOf("if (onSaved)"))
   })

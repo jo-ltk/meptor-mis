@@ -180,8 +180,8 @@ const Ctx = createContext<FormCtx | null>(null)
 /** The popup a form is in. It asks before unsaved typing is lost, and may finish a save itself instead of the form opening a page. */
 export type FormHost = {
   onDirty: (dirty: boolean) => void
-  /** True: the popup has closed and shown the result. */
-  onSaved: (redirectTo: string | null) => boolean
+  /** True: the popup has closed and shown the result. The form says "Saving…" until then. */
+  onSaved: (redirectTo: string | null) => boolean | Promise<boolean>
 }
 export const FormHostContext = createContext<FormHost | null>(null)
 
@@ -503,7 +503,7 @@ export function ValidatedForm({
         return
       }
       const succeeded = !result?.error && !result?.fields
-      if (succeeded && alive() && host?.onSaved(result?.redirectTo ?? null)) return markClean()
+      if (succeeded && alive() && (await host?.onSaved(result?.redirectTo ?? null))) return markClean()
       if (succeeded) savedAndOpening(result?.redirectTo ?? null)
       if (!alive()) return
       // A successful save clears the submitted flag and any field errors: the allocate-payment

@@ -7,11 +7,14 @@ import { RecordDialog } from "@/components/records/record-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { showTip, tipAfterSave } from "@/lib/next-step-tip"
-import { usePageDrawn } from "@/lib/page-drawn"
+import { pageDrawn, usePageDrawn } from "@/lib/page-drawn"
 import { SAVED } from "@/lib/saved-message"
 import { answerOf } from "@/lib/use-action"
 import { useRedraw } from "./use-redraw"
 import { cheer } from "@/components/fun/cheer"
+
+/** The longest a saved popup stays open for the figures behind it. */
+const SHOWN_MS = 3000
 
 /** A form in the app's centred popup. It asks before unsaved typing is lost and closes itself once the form has saved. */
 export function Popup({
@@ -46,7 +49,7 @@ export function Popup({
   const host = useMemo<FormHost>(
     () => ({
       onDirty: (d) => void (dirty.current = d),
-      onSaved: (to) => {
+      onSaved: async (to) => {
         const { onClose, onSaved, stay } = latest.current
         const url = to ? new URL(to, window.location.href) : null
         if (url && !stay && url.pathname !== window.location.pathname) {
@@ -59,6 +62,9 @@ export function Popup({
           onSaved()
           return true
         }
+        // Closed at once, the page still showed the old balance next to "Payment recorded" until its new figures arrived.
+        dirty.current = false
+        await pageDrawn(SHOWN_MS)
         onClose()
         const saved = url?.searchParams.get("saved") ?? ""
         if (SAVED[saved] === SAVED.recorded) cheer()
