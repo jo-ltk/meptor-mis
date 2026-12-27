@@ -264,7 +264,7 @@ export function AppNavbar({
       className="sticky top-0 z-40 overflow-x-clip border-b border-border/70 print:hidden"
     >
       {/* Solid, in the theme's card colour: the page scrolls under this bar. */}
-      <div className="flex h-14 min-w-0 items-center gap-1 bg-card bg-linear-to-b from-transparent to-transparent px-2 min-[22.5rem]:gap-1.5 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5 dark:from-white/10">
+      <div className="flex h-14 min-w-0 items-center gap-1 bg-background px-2 min-[22.5rem]:gap-1.5 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5">
         <div className="flex min-w-0 items-center gap-1 min-[22.5rem]:gap-1.5 sm:shrink-0 sm:gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
           <HeroMenuButton
             className={cn(

@@ -15,9 +15,9 @@ describe("layers and clipping", () => {
 
   it("page text is not readable through the top bar", () => {
     const bar = read("src/components/app-navbar.tsx").match(/<header[\s\S]*?>/)![0]
-    // Solid, in the card colour.
+    // Solid, in the page colour (the menu, the bar and the page are one ground).
     expect(bar).not.toMatch(/backdrop-blur|bg-\w+\//)
-    expect(read("src/components/app-navbar.tsx")).toMatch(/className="flex h-14 [^"]* bg-card /)
+    expect(read("src/components/app-navbar.tsx")).toMatch(/className="flex h-14 [^"]* bg-background /)
     expect(read("src/app/(app)/dashboard/layout.tsx")).not.toContain("bg-background/85")
   })
 

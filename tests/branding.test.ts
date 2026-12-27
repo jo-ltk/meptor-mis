@@ -179,6 +179,21 @@ describe("design tokens", () => {
     expect(css).toContain('[data-slot="card"]')
     expect(css).not.toMatch(/<|script|welcome/i)
   })
+  it("gives the sidebar the page's own ground unless another colour was picked for it", () => {
+    const colours = { ...DEFAULT_COLOURS, primary: "#334155", background: "#f6f7f9" }
+    for (const surface of ["#ffffff", "#fffdfb"]) {
+      // The presets' card white in the sidebar slot is not a pick.
+      const t = brandingTokens(input({ colours: { ...colours, surface, sidebar: surface } }), "light").root
+      expect(t["--sidebar"]).toBe("#f6f7f9")
+      expect(contrast(t["--sidebar-foreground"], "#f6f7f9")).toBeGreaterThanOrEqual(4.5)
+    }
+    const dark = brandingTokens(input({ colours }), "dark").root
+    expect(dark["--sidebar"]).toBe(dark["--background"])
+    expect(brandingTokens(input({ colours: { ...colours, sidebar: "#ffe9d6" } }), "light").root["--sidebar"]).toBe("#ffe9d6")
+    // A dark page with an untouched sidebar: the menu's words turn light with it.
+    const night = brandingTokens(input({ colours: { ...DEFAULT_COLOURS, background: "#101820" } }), "light").root
+    expect(contrast(night["--sidebar-foreground"], night["--sidebar"])).toBeGreaterThanOrEqual(4.5)
+  })
   it("tints the sidebar with the brand colour in the brand style", () => {
     const t = brandingTokens(input({ sidebar: { ...DEFAULT_BRANDING_INPUT.sidebar, style: "brand" } }), "light")
     expect(t.root["--sidebar"]).toBe("#26565d")

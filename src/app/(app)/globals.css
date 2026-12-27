@@ -194,7 +194,8 @@
   --chart-2: #7dbdb8;
   --chart-3: #c9a04a;
   --chart-4: #9aa7a9;
-  --sidebar: #f4f3ef;
+  /* The menu, the top bar and the page are one ground, whatever theme is picked; only cards stand on it. */
+  --sidebar: var(--background);
   --sidebar-foreground: #33464a;
   --sidebar-accent: #e2edeb;
   --sidebar-accent-foreground: #0c2328;
@@ -259,7 +260,6 @@
   --chart-2: #2f7a7c;
   --chart-3: #d8b566;
   --chart-4: #5d7275;
-  --sidebar: #081518;
   --sidebar-foreground: #c3d3d4;
   --sidebar-accent: rgb(255 255 255 / 0.06);
   --sidebar-accent-foreground: #e8f0ef;

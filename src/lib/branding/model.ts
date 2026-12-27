@@ -202,7 +202,6 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false
       const card = tone(0.11)
       const raised = tone(0.17)
       const line = tone(0.26)
-      const side = tone(0.09)
       const fg = ensureContrast(mix(WHITE, c.primary, 0.06), card, 7)
       Object.assign(root, {
         "--background": bg,
@@ -220,8 +219,8 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false
         "--border": line,
         "--input": ensureContrast(mix(fg, bg, 0.6), bg, 3),
         "--row-border": line,
-        "--sidebar": side,
-        "--sidebar-foreground": ensureContrast(mix(fg, side, 0.15), side, 4.5),
+        "--sidebar": bg,
+        "--sidebar-foreground": ensureContrast(mix(fg, bg, 0.15), bg, 4.5),
         "--sidebar-accent": raised,
         "--sidebar-accent-foreground": fg,
         "--sidebar-border": line,
@@ -244,6 +243,9 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false
         "--table-head": mix(bg, fg, 0.03),
         "--table-head-foreground": ensureContrast(mix(fg, bg, 0.2), mix(bg, fg, 0.03), 4.5),
         "--row-border": mix(bg, fg, 0.1),
+        "--sidebar": bg,
+        "--sidebar-foreground": ensureContrast("#33464a", bg, 4.5),
+        "--sidebar-border": mix(bg, fg, 0.16),
       })
     }
     if (changed("surface")) {
@@ -277,9 +279,11 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false
     }
   }
 
-  // Sidebar: its own colour, or the brand colour when the "brand" style is chosen.
+  // Sidebar: the page's own ground, unless a different colour was picked for it (the presets' card white is not a pick) or the
+  // "brand" style is chosen.
   const brandSidebar = input.sidebar.style === "brand"
-  if (brandSidebar || (scheme === "light" && changed("sidebar"))) {
+  const ownSidebar = c.sidebar !== DEFAULT_COLOURS.sidebar && c.sidebar !== c.surface && c.sidebar !== c.background
+  if (brandSidebar || (scheme === "light" && ownSidebar)) {
     const base = brandSidebar ? (scheme === "dark" ? mix(c.primary, "#000000", 0.55) : c.primary) : c.sidebar
     const on = readableOn(base)
     const tint = (t: number) => mix(base, on, t)

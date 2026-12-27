@@ -32,7 +32,7 @@ export function PresetPicker({ selectedId, onSelect }: { selectedId: string | nu
             >
               <span
                 className="w-1/4"
-                style={{ background: p.colours.sidebar, borderRight: "1px solid rgba(0,0,0,.06)" }}
+                style={{ background: p.colours.background, borderRight: "1px solid rgba(0,0,0,.06)" }}
               />
               <span className="flex flex-1 flex-col justify-center gap-1.5 px-2">
                 <span className="h-2 w-3/4 rounded-full" style={{ background: p.colours.primary }} />
