@@ -73,6 +73,7 @@ export function Pulse({
   return (
     <section aria-label="This period at a glance" data-rise className="grid min-w-0 gap-4">
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <h2 className="sr-only">Figures</h2>
         <KpiCard
           roll
           label="Money received"
