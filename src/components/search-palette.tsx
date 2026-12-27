@@ -23,10 +23,10 @@ import { cn } from "@/lib/utils"
 
 const PALETTE_ITEM =
   "flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-sm text-foreground outline-none select-none data-highlighted:bg-accent [&_svg]:size-4 [&_svg]:shrink-0"
-const PALETTE_LABEL = "px-3 pt-3 pb-1.5 text-overline text-muted-foreground uppercase"
+const PALETTE_LABEL = "px-3 pt-3 pb-1.5 text-caption text-muted-foreground"
 
 function AreaTag({ area }: { area: Area }) {
-  return <span className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{AREA_LABEL[area]}</span>
+  return <span className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{AREA_LABEL[area]}</span>
 }
 
 /** The search box and what it finds: pages, records and quick actions. */
@@ -121,9 +121,9 @@ export default function SearchPalette({
             autoFocus
             aria-label="Search"
             placeholder="Type a page, name, phone, email, company or document number…"
-            className="h-13 min-w-0 flex-1 border-0 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+            className="h-13 min-w-0 flex-1 border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
-          <kbd className="hidden shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground sm:inline-block">
+          <kbd className="hidden shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 font-sans text-xs text-muted-foreground sm:inline-block">
             Esc
           </kbd>
         </div>
@@ -241,7 +241,7 @@ export default function SearchPalette({
           </CommandEmpty>
         )}
       </Command>
-      <div className="flex items-center gap-4 border-t border-border bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground">
+      <div className="flex items-center gap-4 border-t border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1">
           <kbd className="font-sans">↑↓</kbd> move
         </span>
@@ -276,7 +276,7 @@ function PageGroups({ pages }: { pages: NavGroup[] }) {
                 <Icon />
               </CommandItemIcon>
               <span className="truncate">{i.title}</span>
-              <span className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{g.label}</span>
+              <span className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{g.label}</span>
             </CommandItem>
           )
         }),

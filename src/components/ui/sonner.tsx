@@ -6,7 +6,8 @@ import { useTheme } from "next-themes"
 import { toast, Toaster as Sonner, useSonner, type ToasterProps } from "sonner"
 import { bindPersistentLayer } from "@ui-sdk/core"
 import { createToastClock, leftOnScreen, TOAST_MS, type LiveToast } from "@/lib/toast-lifetime"
-import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { DrawnCheck } from "@/components/ui/busy-label"
 
 /** How often toasts are checked against their time while any is alive or drawn. */
 const TICK_MS = 500
@@ -220,7 +221,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       icons={{
         success: (
           <span className="toast-icon-chip">
-            <CircleCheckIcon className="size-4" />
+            <DrawnCheck />
           </span>
         ),
         info: (

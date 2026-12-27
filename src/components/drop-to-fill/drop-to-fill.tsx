@@ -365,7 +365,7 @@ export function DropToFill({
               )}
             </span>
             <div className="min-w-0 flex-1 basis-40">
-              <p className={cn("font-semibold break-words", !compact && "text-base")}>{busy ? <Working what={busy} /> : rule.title}</p>
+              <p className={cn("font-medium break-words", !compact && "text-base")}>{busy ? <Working what={busy} /> : rule.title}</p>
               <p className="text-caption text-muted-foreground">
                 {busy ? "You can type in the form meanwhile." : `${kindsText(id)}. The file is not kept.`}
               </p>
@@ -412,7 +412,7 @@ export function DropToFill({
             maxLength={MAX_TEXT}
             placeholder={`${rule.paste}…`}
             onValueChange={(v) => void takeText(v)}
-            className={cn(controlClass, "h-auto min-h-11 resize-y bg-card py-2.5 leading-relaxed sm:h-auto sm:min-h-10")}
+            className={cn(controlClass, "h-auto min-h-11 resize-y bg-card py-2.5 max-sm:placeholder-shown:min-h-18 sm:h-auto sm:min-h-10")}
           />
         </FileInputDropzone>
       </FileInput>
@@ -475,7 +475,7 @@ export function DropToFill({
           <button
             type="button"
             onClick={clear}
-            className="rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
           >
             Clear auto-fill
           </button>

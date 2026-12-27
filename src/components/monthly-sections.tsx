@@ -7,6 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatSignedPct, formatValue } from "@/lib/format"
 import type { PeriodRow } from "@/lib/reporting/reports"
 import { cn } from "@/lib/utils"
+import { TAB, TAB_LIST } from "@/components/sdk/styles"
+import { GlidePill } from "@/components/sdk/glide-pill"
 
 /** Report section number -> tab. Sections 1–10 come from `monthly()` in the reporting engine. */
 const TABS: { value: string; label: string; icon: LucideIcon; sections: number[] }[] = [
@@ -84,11 +86,7 @@ function GroupTable({
           <TableBody key={g.n}>
             {showTitles && (
               <tr>
-                <th
-                  colSpan={6}
-                  scope="colgroup"
-                  className="px-4 pt-5 pb-2 text-left text-overline font-medium text-muted-foreground uppercase"
-                >
+                <th colSpan={6} scope="colgroup" className="px-4 pt-5 pb-2 text-left text-caption font-medium text-muted-foreground">
                   {g.title}
                 </th>
               </tr>
@@ -112,7 +110,7 @@ function GroupTable({
                     {r.label}
                     {r.note && <div className="text-caption font-normal text-muted-foreground">{r.note}</div>}
                   </TableCell>
-                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-semibold">
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-medium">
                     {dash(r.current, r.fmt)}
                   </TableCell>
                   <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right text-muted-foreground">
@@ -140,16 +138,10 @@ export function MonthlySections({ rows, labels }: { rows: PeriodRow[]; labels: {
   return (
     <Tabs defaultValue={tabs[0]?.value} className="flex min-w-0 flex-col gap-4">
       <div className="overflow-x-auto">
-        <TabsList
-          aria-label="Monthly MIS sections"
-          className="inline-flex gap-1 rounded-full border border-border bg-card p-1 shadow-card max-sm:grid max-sm:grid-cols-2 max-sm:rounded-3xl max-sm:[&>*]:h-11 max-sm:[&>:first-child]:col-span-full"
-        >
+        <TabsList aria-label="Monthly MIS sections" className={cn(TAB_LIST, "max-sm:grid max-sm:grid-cols-2")}>
+          <GlidePill />
           {tabs.map((t) => (
-            <TabsTab
-              key={t.value}
-              value={t.value}
-              className="inline-flex h-9 min-w-0 cursor-default items-center justify-center gap-2 rounded-full px-3 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:hover:bg-primary sm:px-4"
-            >
+            <TabsTab key={t.value} value={t.value} className={TAB}>
               <TabsTabIcon className="hidden sm:inline-flex">
                 <t.icon className="size-4" />
               </TabsTabIcon>

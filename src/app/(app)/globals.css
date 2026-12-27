@@ -11,10 +11,11 @@
    Raw values live on :root / .dark; this block exposes them as Tailwind utilities. */
 @theme inline {
   --color-background: var(--background);
+  --color-scrim: var(--scrim);
   --color-foreground: var(--foreground);
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-geist), var(--font-malayalam), ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  --font-heading: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-heading: var(--font-geist), var(--font-malayalam), ui-sans-serif, system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -63,11 +64,6 @@
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
-  --color-hero: var(--hero);
-  --color-hero-foreground: var(--hero-foreground);
-  --color-hero-muted: var(--hero-muted);
-  --color-hero-chip: var(--hero-chip);
-  --color-hero-line: var(--hero-line);
   /* Data tables and form controls */
   --color-table-head: var(--table-head);
   --color-table-head-foreground: var(--table-head-foreground);
@@ -75,60 +71,71 @@
   --color-row-hover: var(--row-hover);
   --color-input-hover: var(--input-hover);
   --color-input-background: var(--input-background);
-  /* Radius scale is fixed (not derived from --radius): sm 6 · md 10 · lg 14 · xl 20 · 2xl 24 */
+  /* Radius: small parts 6 · buttons 10 · fields 12 · cards 16 · popups 20 · chips full. An inner corner is always smaller than the one around it. */
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
-  --radius-2xl: 24px;
-  --radius-3xl: 28px;
-  --radius-4xl: 32px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-3xl: 20px;
+  --radius-4xl: 20px;
 }
 
-/* Type scale (tokens.json → type.groups). Use as text-hero-title, text-kpi, text-overline, … */
+/* Type scale. These sizes and the weights 400 (read), 500 (act or name) and 600 (page title, main figure) are all there is.
+   A size changes only between phone and laptop, in the media query below. */
 @theme {
-  --text-hero-title: 2.25rem;
-  --text-hero-title--line-height: 2.5rem;
-  --text-hero-title--letter-spacing: -0.025em;
-  --text-hero-title--font-weight: 600;
-  --text-page-title: 1.75rem;
-  --text-page-title--line-height: 2.125rem;
+  --text-page-title: 1.5rem;
+  --text-page-title--line-height: 2rem;
   --text-page-title--letter-spacing: -0.02em;
   --text-page-title--font-weight: 600;
-  --text-section-title: 1.125rem;
-  --text-section-title--line-height: 1.625rem;
-  --text-section-title--letter-spacing: -0.01em;
-  --text-section-title--font-weight: 600;
-  --text-card-title: 0.9375rem;
-  --text-card-title--line-height: 1.375rem;
-  --text-card-title--letter-spacing: -0.005em;
-  --text-card-title--font-weight: 600;
-  --text-kpi: 2rem;
-  --text-kpi--line-height: 2.375rem;
-  --text-kpi--letter-spacing: -0.025em;
+  --text-section-title: 1rem;
+  --text-section-title--line-height: 1.5rem;
+  --text-section-title--font-weight: 500;
+  --text-card-title: 1rem;
+  --text-card-title--line-height: 1.5rem;
+  --text-card-title--font-weight: 500;
+  --text-kpi: 1.75rem;
+  --text-kpi--line-height: 2.25rem;
+  --text-kpi--letter-spacing: -0.02em;
   --text-kpi--font-weight: 600;
-  --text-kpi-sm: 1.5rem;
-  --text-kpi-sm--line-height: 1.875rem;
-  --text-kpi-sm--letter-spacing: -0.02em;
-  --text-kpi-sm--font-weight: 600;
-  --text-body-sm: 0.8125rem;
-  --text-body-sm--line-height: 1.125rem;
-  --text-label: 0.8125rem;
-  --text-label--line-height: 1.125rem;
+  --text-body-sm: 0.875rem;
+  --text-body-sm--line-height: 1.25rem;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.25rem;
   --text-label--font-weight: 500;
   --text-caption: 0.75rem;
   --text-caption--line-height: 1rem;
-  --text-overline: 0.6875rem;
-  --text-overline--line-height: 0.875rem;
-  --text-overline--letter-spacing: 0.08em;
-  --text-overline--font-weight: 600;
+
+  /* Motion. No page has a timing of its own. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: var(--ease-out);
+}
+:root {
+  --press: 120ms;
+  --hover: 150ms;
+  --menu: 160ms;
+  --popup: 220ms;
+  --drawer: 280ms;
+  --glide: 200ms;
+}
+@media (max-width: 767px) {
+  :root {
+    --text-page-title: 1.25rem;
+    --text-page-title--line-height: 1.75rem;
+    --text-kpi: 1.5rem;
+    --text-kpi--line-height: 2rem;
+  }
 }
 
 :root {
-  /* Meptor brand. Values marked "kept" are the codebase's existing brand values, which take
-     precedence over the design-system defaults (warm off-white #fdfcf9, light aqua #e7f3f2). */
-  --radius: 1.25rem;
-  --background: #f2f1ec; /* warm light grey so white cards/sidebar separate from the page (was #fdfcf9) */
+  /* White, near-white, greys and one theme colour. Red, amber and green only ever mean a status. */
+  --radius: 1rem;
+  --background: #fafbfb;
+  /* Over the page behind a popup. */
+  --scrim: color-mix(in srgb, var(--foreground) 30%, transparent);
   --foreground: #0c2328;
   --card: #ffffff;
   --card-foreground: #0c2328;
@@ -141,23 +148,23 @@
   --brand-strong: #1b444b;
   --brand-active: #15373d;
   --brand-ink: var(--brand);
-  --secondary: #ddecea; /* light aqua, one step deeper than --accent so secondary buttons read on white */
-  --secondary-foreground: #1b444b;
-  --muted: #ebe9e3;
-  --muted-foreground: #4f5f62;
-  --accent: oklch(0.955 0.013 191); /* kept: light aqua #e7f3f2 (DS default #eef4f3) */
+  --secondary: #f0f3f3;
+  --secondary-foreground: #0c2328;
+  --muted: #f3f5f5;
+  --muted-foreground: #566568;
+  --accent: #f3f6f6;
   --accent-foreground: #0c2328;
   --destructive: #b42d24;
   --destructive-foreground: #ffffff;
   --destructive-soft: #fbe6e4;
-  --border: #d4d1c7;
-  --input: #8b9799;
-  --input-hover: #66767a;
+  --border: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --input: color-mix(in oklab, var(--foreground) 16%, transparent);
+  --input-hover: color-mix(in oklab, var(--foreground) 32%, transparent);
   --input-background: #ffffff;
-  --table-head: #f5f4f0;
-  --table-head-foreground: #3d4f53;
-  --row-border: #e6e3db;
-  --row-hover: #f1f7f6;
+  --table-head: transparent;
+  --table-head-foreground: var(--muted-foreground);
+  --row-border: var(--border);
+  --row-hover: color-mix(in oklab, var(--foreground) 2.5%, transparent);
   --aqua: #7dbdb8;
   --gold: #c9a04a;
   --gold-foreground: #0c2328;
@@ -167,20 +174,15 @@
   --success-soft: #e3f3ea;
   --warning: #a2560a;
   --warning-soft: #fbeedd;
-  --hero: #0c2328;
-  --hero-foreground: #f4f7f6;
-  --hero-muted: #a8c2c1;
-  --hero-chip: rgba(255, 255, 255, 0.1);
-  --hero-line: rgba(255, 255, 255, 0.16);
   /* Chart series – fixed meaning: 1 Google/Income/primary · 2 Meta/comparison · 3 Target (gold) · 4 neutral · 5 emphasis */
   --chart-2: #7dbdb8;
   --chart-3: #c9a04a;
   --chart-4: #9aa7a9;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #33464a;
-  --sidebar-accent: oklch(0.955 0.013 191); /* kept light aqua */
+  --sidebar: #fafbfb;
+  --sidebar-foreground: #566568;
+  --sidebar-accent: color-mix(in oklab, var(--foreground) 5%, transparent);
   --sidebar-accent-foreground: #0c2328;
-  --sidebar-border: #d4d1c7;
+  --sidebar-border: var(--border);
   /* How far a record is, the same on every page (components/sdk/stage-badge.tsx). Done is --success; amber and red only ever mean "look at this". */
   --phase-start: #565b61;
   --phase-start-soft: #ebecee;
@@ -192,12 +194,13 @@
   --phase-nearly-soft: #f9e5f1;
   --phase-stopped: #665b53;
   --phase-stopped-soft: #eeebe7;
-  --shadow-card: 0 1px 2px rgba(12, 35, 40, 0.06), 0 1px 3px rgba(12, 35, 40, 0.04);
-  --shadow-pop: 0 12px 32px rgba(12, 35, 40, 0.12);
+  --shadow-card: 0 1px 2px rgba(12, 35, 40, 0.04);
+  --shadow-pop: 0 1px 2px rgba(12, 35, 40, 0.06), 0 16px 40px -8px rgba(12, 35, 40, 0.16);
 }
 
 .dark {
   --background: #0a1b1f;
+  --scrim: rgb(0 0 0 / 0.55);
   --foreground: #e8f0ef;
   --card: #10272c;
   --card-foreground: #e8f0ef;
@@ -217,14 +220,14 @@
   --destructive: #f08a80;
   --destructive-foreground: #0c2328;
   --destructive-soft: #3f1f1d;
-  --border: #22403f;
-  --input: #5e7a7d;
-  --input-hover: var(--input);
+  --border: rgb(255 255 255 / 0.1);
+  --input: rgb(255 255 255 / 0.18);
+  --input-hover: rgb(255 255 255 / 0.32);
   --input-background: var(--background);
-  --table-head: var(--muted);
+  --table-head: transparent;
   --table-head-foreground: var(--muted-foreground);
   --row-border: var(--border);
-  --row-hover: color-mix(in oklab, var(--accent) 60%, transparent);
+  --row-hover: rgb(255 255 255 / 0.03);
   --aqua: #3f8f8f;
   --gold: #d8b566;
   --gold-foreground: #0c2328;
@@ -234,19 +237,14 @@
   --success-soft: #173a2b;
   --warning: #f0a35a;
   --warning-soft: #3d2b17;
-  --hero: #12343a;
-  --hero-foreground: #f4f7f6;
-  --hero-muted: #b3cbca;
-  --hero-chip: rgba(255, 255, 255, 0.1);
-  --hero-line: rgba(255, 255, 255, 0.18);
   --chart-2: #2f7a7c;
   --chart-3: #d8b566;
   --chart-4: #5d7275;
-  --sidebar: #0d2227;
-  --sidebar-foreground: #c3d3d4;
-  --sidebar-accent: #17333a;
+  --sidebar: #0a1b1f;
+  --sidebar-foreground: #9db1b3;
+  --sidebar-accent: rgb(255 255 255 / 0.06);
   --sidebar-accent-foreground: #e8f0ef;
-  --sidebar-border: #22403f;
+  --sidebar-border: var(--border);
   --phase-start: #b3b8be;
   --phase-start-soft: #2b3036;
   --phase-sent: #9cc3f2;
@@ -257,8 +255,8 @@
   --phase-nearly-soft: #45213a;
   --phase-stopped: #bdb2aa;
   --phase-stopped-soft: #2e2f2e;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --shadow-card: none;
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
 
 /* Elevation: cards whisper, floating layers lift. Nothing else gets a shadow. */
@@ -299,46 +297,96 @@
   --phase-soft: var(--warning-soft);
 }
 
-/* The hero band ground: fine vertical lines + one soft aqua glow (top-right).
-   The only gradient in the product. */
-@utility hero-surface {
-  background-color: var(--hero);
-  color: var(--hero-foreground);
-  background-image:
-    radial-gradient(55% 140% at 88% -20%, color-mix(in oklab, var(--aqua) 38%, transparent), transparent 70%),
-    repeating-linear-gradient(90deg, color-mix(in oklab, var(--hero-foreground) 5%, transparent) 0 1px, transparent 1px 12px);
+/* Motion recipes. Only opacity, scale and translate move; colours may fade. Things leave about 30% faster than they come. */
+@utility press {
+  transition:
+    scale var(--press) var(--ease-out),
+    background-color var(--hover),
+    border-color var(--hover),
+    color var(--hover),
+    opacity var(--hover);
+  &:active:not(:disabled, [aria-disabled="true"], [aria-haspopup]) {
+    scale: 0.97;
+  }
 }
-
-/* Token scope for controls placed inside the hero band. Surface tokens are remapped to the hero's
-   chip / line tokens, so stock shadcn controls render as hero chips without one-off classes:
-   outline Button / Select → translucent chip · default Button → the light hero action pill.
-   (Popups portal to <body>, so menus and popovers keep the normal surface tokens.) */
-@utility hero-scope {
-  color-scheme: dark;
-  --foreground: var(--hero-foreground);
-  --card: var(--hero-chip);
-  --card-foreground: var(--hero-foreground);
-  --background: var(--hero);
-  --muted: var(--hero-chip);
-  --muted-foreground: var(--hero-muted);
-  --accent: color-mix(in oklab, var(--hero-foreground) 18%, transparent);
-  --accent-foreground: var(--hero-foreground);
-  --secondary: var(--hero-chip);
-  --secondary-foreground: var(--hero-foreground);
-  --border: var(--hero-line);
-  --input: var(--hero-line);
-  --ring: var(--hero-foreground);
-  --primary: var(--hero-foreground);
-  --primary-foreground: var(--hero);
-  --primary-strong: color-mix(in oklab, var(--hero-foreground) 86%, var(--hero));
-  --primary-active: color-mix(in oklab, var(--hero-foreground) 76%, var(--hero));
-  --primary-ink: var(--hero-foreground);
-  /* The hero is dark in both themes, so status colours use their dark-theme values here. */
-  --success: #5fc796;
-  --warning: #f0a35a;
-  --destructive: #f08a80;
-  & [data-slot="select-trigger"] {
-    border-radius: 9999px;
+/* One soft pearl light across a main button, once per hover. */
+@utility sheen {
+  position: relative;
+  @media (hover: hover) and (pointer: fine) {
+    overflow: clip;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.16) 50%, transparent 65%);
+      translate: -100%;
+      pointer-events: none;
+    }
+    &:hover::before {
+      translate: 100%;
+      transition: translate 700ms var(--ease-out);
+    }
+  }
+}
+/* Menus, selects, popovers and tooltips: out of the control they belong to. */
+@utility motion-menu {
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity var(--menu) var(--ease-out),
+    scale var(--menu) var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    scale: 0.97;
+  }
+  &[data-ending-style] {
+    transition-duration: 110ms;
+  }
+}
+/* Popups: the same from their own centre. On a phone they are sheets that come up from the bottom edge. */
+@utility motion-popup {
+  transition:
+    opacity var(--popup) var(--ease-out),
+    scale var(--popup) var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    scale: 0.97;
+  }
+  &[data-ending-style] {
+    transition-duration: 150ms;
+    pointer-events: none;
+  }
+}
+@utility motion-sheet {
+  transition: translate var(--drawer) var(--ease-drawer);
+  &[data-starting-style],
+  &[data-ending-style] {
+    translate: 0 100%;
+  }
+  &[data-ending-style] {
+    transition-duration: 200ms;
+    pointer-events: none;
+  }
+}
+@utility motion-backdrop {
+  transition: opacity var(--popup) var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+  }
+  &[data-ending-style] {
+    transition-duration: 150ms;
+    pointer-events: none;
+  }
+}
+/* A card that opens something: its line gets a little darker, nothing jumps. */
+@utility card-press {
+  transition: border-color var(--hover);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+    }
   }
 }
 
@@ -367,9 +415,6 @@
     @apply bg-background text-foreground;
     /* Tabular figures everywhere: KPIs, tables and charts line up. */
     font-variant-numeric: tabular-nums;
-    /* Inter at text sizes reads best a touch tighter, with contextual alternates and its slashed-zero-free default digits. */
-    font-optical-sizing: auto;
-    letter-spacing: -0.006em;
     line-height: 1.5;
     /* Mobile: no sideways page scroll from wide cards/tables, no grey tap flash. */
     overflow-x: clip;
@@ -379,8 +424,15 @@
   video {
     max-width: 100%;
   }
+  b,
+  strong {
+    font-weight: 500;
+  }
   html {
     @apply font-sans;
+    /* An open popup hides the page's scrollbar: its room stays, so the page does not shift. The strip dims with the page. */
+    scrollbar-gutter: stable;
+    background-color: var(--background);
     /* Anchor/focus scrolling stops above the floating assistant button instead of under it. */
     scroll-padding-bottom: 6rem;
     /* scroll-padding-top (below the sticky navbar) is set with --app-header-h further down. Next's route-change
@@ -388,13 +440,15 @@
   }
 }
 
+/* Reduced motion: nothing moves, but short fades stay. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-property: opacity, color, background-color, border-color !important;
     scroll-behavior: auto !important;
   }
 }
@@ -416,19 +470,6 @@
   }
   body {
     background: white;
-  }
-  .hero-surface {
-    background: none !important;
-    color: black !important;
-    /* Hero text uses the light-on-dark hero tokens directly; switch them to ink for paper. */
-    --hero-foreground: black;
-    --hero-muted: #4b5563;
-    --hero-chip: transparent;
-    --hero-line: #d1d5db;
-    --color-hero-foreground: black;
-    --color-hero-muted: #4b5563;
-    --color-hero-chip: transparent;
-    --color-hero-line: #d1d5db;
   }
 }
 
@@ -557,15 +598,15 @@ a[data-navigating] {
     radial-gradient(1.5px 1.5px at 62% 7%, white, transparent), radial-gradient(1px 1px at 71% 31%, white, transparent),
     radial-gradient(1px 1px at 79% 12%, white, transparent), radial-gradient(1.5px 1.5px at 92% 24%, white, transparent);
 }
-/* The sun: a round face in the middle of the room between the clock and the button. The page sets the hour now (--rest),
+/* The sun: a round face at the right end of the strip. The page sets the hour now (--rest),
    the hour the keyboard moved it to (--at) and how far it is taken from there (--x and --y, px). The slider places its thumb with
    inline styles, hence the !important. */
 .sidebar-scene-sun {
-  --size: 4.5rem;
+  --size: 2.5rem;
   right: auto !important;
   margin: 0 !important;
-  left: clamp(var(--size) * 0.75, 50% + (var(--at) - var(--rest)) * 100%, 100% - var(--size) * 0.75) !important;
-  top: calc(7.75rem + (100% - var(--size) - 11.75rem) / 2) !important;
+  left: calc(100% - 2.75rem) !important;
+  top: calc(50% - var(--size) / 2) !important;
   translate: calc(-50% + var(--x) * 1px) calc(var(--y) * 1px) !important;
   width: var(--size);
   height: var(--size);
@@ -579,9 +620,6 @@ a[data-navigating] {
     top 0.4s,
     left 0.4s,
     scale 0.3s;
-}
-.sidebar-scene-sun:hover {
-  scale: 1.04;
 }
 .sidebar-scene[data-held] {
   transition-duration: 0.25s;
@@ -721,25 +759,6 @@ a[data-navigating] {
     transform: translate(-22%, -14%);
   }
 }
-/* No room under the clock: the sun stays right of it, one cloud is left out. */
-@container (max-height: 17rem) {
-  .sidebar-scene-sun {
-    --size: 3.5rem;
-    left: calc(50% + 3.5rem + var(--at) * (50% - 6.1rem)) !important;
-    top: calc(1rem + (1 - var(--height)) * (100% - var(--size) - 4.5rem)) !important;
-  }
-  .sidebar-scene-cloud:first-of-type {
-    display: none;
-  }
-}
-/* The slim strip in the phone menu. */
-@media (max-width: 1023.98px) {
-  .sidebar-scene-sun {
-    --size: 2.5rem;
-    left: calc(100% - 2.75rem) !important;
-    top: calc(50% - var(--size) / 2) !important;
-  }
-}
 /* Clouds cross the sky from one side to the other. --from is where one stands when nothing may move. */
 .sidebar-scene-cloud {
   position: absolute;
@@ -785,21 +804,8 @@ a[data-navigating] {
   }
 }
 
-/* ---- Liquid-glass popups: selects, menus, popovers, dialogs, sheets, tooltips ----
-   Frosted translucent glass, tinted with the theme colour, with a bright rim + specular highlight.
-   Pure CSS (backdrop-filter) so it stays cheap; the WebGL engine is reserved for hero widgets. */
-:root {
-  --glass-pop-bg: var(--popover); /* opaque: 94% glass showed page text through menus (R10) */
-  --glass-pop-rim: rgba(255, 255, 255, 0.65);
-  --glass-pop-edge: color-mix(in oklab, var(--primary) 18%, transparent);
-  --glass-pop-shadow: 0 18px 48px rgba(12, 35, 40, 0.22), 0 2px 8px rgba(12, 35, 40, 0.08);
-}
-.dark {
-  --glass-pop-bg: var(--popover);
-  --glass-pop-rim: rgba(255, 255, 255, 0.16);
-  --glass-pop-edge: color-mix(in oklab, var(--primary) 22%, transparent);
-  --glass-pop-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
-}
+/* ---- Popups: selects, menus, popovers, dialogs, tooltips ----
+   Plain and solid, one thin line, one soft shadow. Only things that float have a shadow. Dialogs set their own corners (ui/dialog.tsx). */
 [data-slot="select-content"],
 [data-slot="popover-content"],
 [data-slot="combobox-content"],
@@ -807,30 +813,21 @@ a[data-navigating] {
 [data-slot="alert-dialog-content"],
 [data-slot="drawer-popup"],
 [data-slot="tooltip-content"] {
-  background-color: var(--glass-pop-bg) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(1.9) brightness(1.06);
-  backdrop-filter: blur(18px) saturate(1.9) brightness(1.06);
-  border: 1px solid var(--glass-pop-edge) !important;
-  box-shadow:
-    var(--glass-pop-shadow),
-    inset 0 1px 0 var(--glass-pop-rim),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-    inset 0 -18px 28px -22px color-mix(in oklab, var(--primary) 25%, transparent) !important;
-  border-radius: 1rem;
+  background-color: var(--popover) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-pop) !important;
+  overscroll-behavior: contain;
+}
+[data-slot="select-content"],
+[data-slot="popover-content"],
+[data-slot="combobox-content"] {
+  border-radius: 0.75rem;
 }
 [data-slot="tooltip-content"] {
-  border-radius: 0.6rem;
-}
-/* Modal dialogs hold forms and long text, so they stay solid (white in light mode) instead of glass. */
-[data-slot="dialog-content"],
-[data-slot="alert-dialog-content"] {
-  background-color: var(--popover) !important;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  border-radius: 0.625rem;
 }
 /* The one place the theme colour becomes the colour of actions. A theme only sets the --brand tokens.
-   Popups are listed because ui-sdk draws them inside the element they were opened from: without this, a dialog opened from the hero
-   keeps the hero's own near-white --primary. */
+   Popups are listed because ui-sdk draws them inside the element they were opened from, which may have its own --primary. */
 :root,
 .theme-scope,
 [data-slot="select-content"],
@@ -854,7 +851,7 @@ a[data-navigating] {
   --chart-1: var(--brand-ink);
   --chart-5: var(--brand-strong);
 }
-/* The hero's other tokens are undone the same way, from --popover and --popover-foreground, which it never changes. */
+/* The other colours start again from --popover and --popover-foreground, which nothing else changes. */
 [data-slot="select-content"],
 [data-slot="popover-content"],
 [data-slot="menu-content"],
@@ -871,14 +868,14 @@ a[data-navigating] {
   --card: var(--popover);
   --card-foreground: var(--popover-foreground);
   --input-background: var(--popover);
-  --muted: color-mix(in oklab, var(--popover-foreground) 8%, var(--popover));
+  --muted: color-mix(in oklab, var(--popover-foreground) 5%, var(--popover));
   --muted-foreground: color-mix(in oklab, var(--popover-foreground) 68%, var(--popover));
-  --accent: color-mix(in oklab, var(--brand-ink) 12%, var(--popover));
+  --accent: color-mix(in oklab, var(--popover-foreground) 5%, var(--popover));
   --accent-foreground: var(--popover-foreground);
-  --secondary: color-mix(in oklab, var(--popover-foreground) 12%, var(--popover));
+  --secondary: color-mix(in oklab, var(--popover-foreground) 7%, var(--popover));
   --secondary-foreground: var(--popover-foreground);
-  --border: color-mix(in oklab, var(--popover-foreground) 22%, var(--popover));
-  --input: color-mix(in oklab, var(--popover-foreground) 45%, var(--popover));
+  --border: color-mix(in oklab, var(--popover-foreground) 10%, var(--popover));
+  --input: color-mix(in oklab, var(--popover-foreground) 18%, var(--popover));
 }
 [data-slot="select-content"],
 [data-slot="combobox-content"] {
@@ -886,41 +883,23 @@ a[data-navigating] {
 }
 [data-slot="select-item"],
 [data-slot="combobox-item"] {
-  border-radius: 0.65rem !important;
+  border-radius: 0.5rem !important;
   padding-block: 0.45rem !important;
-  transition: background-color 120ms ease;
 }
 [data-slot="select-item"]:focus,
 [data-slot="select-item"][data-highlighted],
 [data-slot="combobox-item"][data-highlighted] {
   background-color: var(--accent) !important;
 }
-[data-slot="select-item"][data-selected] {
-  font-weight: 600;
-}
 [data-slot="select-scroll-up-button"],
 [data-slot="select-scroll-down-button"] {
   background: transparent !important;
 }
-/* Dimmed, softly blurred scrim behind modal surfaces */
+/* The page dims behind a popup. */
 [data-slot="dialog-overlay"],
 [data-slot="alert-dialog-overlay"],
 [data-slot="drawer-overlay"] {
-  background: radial-gradient(ellipse at 50% 30%, color-mix(in oklab, var(--primary) 22%, transparent), rgba(6, 20, 24, 0.45)) !important;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-}
-@media (prefers-reduced-transparency: reduce) {
-  [data-slot="select-content"],
-  [data-slot="popover-content"],
-  [data-slot="combobox-content"],
-  [data-slot="dialog-content"],
-  [data-slot="alert-dialog-content"],
-  [data-slot="drawer-popup"],
-  [data-slot="tooltip-content"] {
-    background-color: var(--popover) !important;
-    backdrop-filter: none;
-  }
+  background: rgb(6 20 24 / 0.4) !important;
 }
 
 /* iOS Safari zooms the page when a text field under 16px is focused. Touch screens and tablets/phones get 16px fields (desktop keeps the compact size). */
@@ -933,10 +912,16 @@ a[data-navigating] {
 }
 
 /* ── Fun layer (components/fun) ───────────────────────────────────────────────────────────────────────────
-   The pearl-dot burst for a reached target, the warm hero light, friendlier toasts and mascots. Movement switches off for reduced motion. */
+   The dot burst for a good event, toasts and mascots. Movement switches off for reduced motion. */
 .app-fx {
   position: fixed;
   inset: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
   z-index: 100000;
   overflow: hidden;
   pointer-events: none;
@@ -944,34 +929,26 @@ a[data-navigating] {
 .app-fx-dot {
   position: absolute;
   border-radius: 9999px;
-  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 46%), var(--dot);
-  box-shadow: 0 2px 6px rgba(12, 35, 40, 0.18);
-  will-change: transform, opacity;
+  background: var(--dot);
 }
-
-/* Hero: a soft warm (gold) light on the dark band, next to the existing aqua glow. */
-.hero-surface::after {
+.app-fx-balloon {
+  position: absolute;
+  width: 34px;
+  height: 42px;
+  margin-left: -17px;
+  border-radius: 50% 50% 48% 48% / 46% 46% 54% 54%;
+  background: radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.55), transparent 30%), var(--dot);
+}
+.app-fx-balloon::after {
   content: "";
   position: absolute;
-  z-index: -1;
-  inset: -40% -10% -60% -30%;
-  pointer-events: none;
-  background:
-    radial-gradient(28% 55% at 22% 78%, color-mix(in oklab, var(--gold) 12%, transparent), transparent 70%),
-    radial-gradient(22% 45% at 62% 18%, color-mix(in oklab, #f0c987 7%, transparent), transparent 70%);
+  top: 100%;
+  left: 50%;
+  width: 1px;
+  height: 34px;
+  background: color-mix(in oklab, var(--dot) 50%, transparent);
 }
-/* Phones: the hero band is narrow, so the full-size aqua/gold glows (a pale yellow with a yellow brand)
-   washed over the title and action. Shrink and fade them; desktop keeps the original glow. */
-@media (max-width: 767px) {
-  .hero-surface {
-    background-image:
-      radial-gradient(38% 70% at 96% -25%, color-mix(in oklab, var(--aqua) 16%, transparent), transparent 70%),
-      repeating-linear-gradient(90deg, color-mix(in oklab, var(--hero-foreground) 5%, transparent) 0 1px, transparent 1px 12px);
-  }
-  .hero-surface::after {
-    opacity: 0.35;
-  }
-}
+
 /* Success, warning and error toasts keep their own colour in every theme: on a red theme a brand-coloured "Saved" looked like an
    error. Only info follows the theme, its text half --card-foreground so that a pale brand stays readable. The second attribute is there
    to outrank sonner's own colours. */
@@ -989,31 +966,26 @@ a[data-navigating] {
   overflow: visible;
 }
 html [data-sonner-toaster][data-sonner-theme] {
-  --success-bg: color-mix(in oklab, var(--success-soft) 94%, transparent);
-  --success-border: color-mix(in oklab, var(--success) 35%, var(--border));
+  --success-bg: color-mix(in oklab, var(--success) 4%, var(--popover));
+  --success-border: color-mix(in oklab, var(--success) 18%, var(--border));
   --success-text: var(--success);
-  --info-bg: color-mix(in oklab, var(--primary) 8%, var(--card));
-  --info-border: color-mix(in oklab, var(--primary-strong) 35%, var(--border));
+  --info-bg: color-mix(in oklab, var(--primary) 4%, var(--popover));
+  --info-border: color-mix(in oklab, var(--primary-strong) 18%, var(--border));
   --info-text: color-mix(in oklab, var(--primary-strong) 50%, var(--card-foreground));
-  --warning-bg: color-mix(in oklab, var(--warning-soft) 94%, transparent);
-  --warning-border: color-mix(in oklab, var(--warning) 35%, var(--border));
+  --warning-bg: color-mix(in oklab, var(--warning) 5%, var(--popover));
+  --warning-border: color-mix(in oklab, var(--warning) 18%, var(--border));
   --warning-text: var(--warning);
-  --error-bg: color-mix(in oklab, var(--destructive-soft) 94%, transparent);
-  --error-border: color-mix(in oklab, var(--destructive) 35%, var(--border));
+  --error-bg: color-mix(in oklab, var(--destructive) 4%, var(--popover));
+  --error-border: color-mix(in oklab, var(--destructive) 18%, var(--border));
   --error-text: var(--destructive);
 }
 .cn-toast {
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  backdrop-filter: blur(14px) saturate(1.4);
-  /* A slim accent stripe on the leading edge in the toast's own tone, plus a soft lift. */
-  box-shadow:
-    inset 3px 0 0 color-mix(in oklab, currentColor 70%, transparent),
-    0 14px 34px -14px rgba(12, 35, 40, 0.35),
-    0 2px 6px -2px rgba(12, 35, 40, 0.12) !important;
+  border-radius: 12px !important;
+  box-shadow: var(--shadow-pop) !important;
   gap: 12px !important;
   /* Standard size: same width (set on the toaster), padding and minimum height for every toast. */
-  min-height: 68px;
-  padding: 14px 16px !important;
+  min-height: 60px;
+  padding: 12px 16px !important;
   align-items: center !important;
 }
 /* Sonner sizes and left-aligns [data-icon] itself; pin it to a fixed square and let the chip inside do the centring. */
@@ -1033,8 +1005,7 @@ html [data-sonner-toaster][data-sonner-theme] {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: color-mix(in oklab, currentColor 14%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
+  background: color-mix(in oklab, currentColor 10%, transparent);
 }
 /* Stacked toasts are expanded (sonner.tsx): each close button stays inside its own toast, never under the next. */
 .cn-toast {
@@ -1065,16 +1036,15 @@ html [data-sonner-toast][data-styled] {
   overflow-wrap: anywhere;
 }
 .cn-toast [data-title] {
-  font-weight: 600;
-  font-size: 13.5px;
-  line-height: 1.35;
+  color: var(--popover-foreground);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
 }
 .cn-toast [data-description] {
-  margin-top: 2px;
-  font-size: 12.5px;
-  line-height: 1.45;
-  /* Near-full strength: at 78% the description dropped under readable contrast on tinted toast backgrounds. */
-  color: color-mix(in oklab, currentColor 92%, transparent) !important;
+  font-size: 12px;
+  line-height: 16px;
+  color: color-mix(in oklab, var(--popover-foreground) 72%, var(--popover)) !important;
 }
 /* The toast action (e.g. a notification's "Open") is a brand button on success/info toasts. */
 .cn-toast[data-type="success"] [data-button],
@@ -1098,7 +1068,7 @@ html [data-sonner-toast][data-styled] {
 }
 
 .target-fill {
-  animation: target-fill 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation: target-fill 0.6s var(--ease-out) backwards;
 }
 @keyframes target-fill {
   from {
@@ -1106,14 +1076,153 @@ html [data-sonner-toast][data-styled] {
   }
 }
 .phase-land {
-  animation: phase-land 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: phase-land 0.2s var(--ease-out);
 }
 @keyframes phase-land {
   from {
-    transform: translateY(-6px) scale(0.97);
+    transform: translateY(-6px);
+  }
+}
+/* ── The marker behind the selected tab or page (sdk/glide-pill.tsx) ── */
+.glide-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(12 35 40 / 0.08);
+  pointer-events: none;
+  opacity: 0;
+}
+.dark .glide-pill {
+  background: rgb(255 255 255 / 0.1);
+}
+/* The menu: the same tint on the page itself until the marker is placed. */
+.glide-pill[data-tint],
+[data-sidebar="group"]:not([data-glide]) [data-active]:is([data-sidebar="menu-button"], [data-sidebar="menu-sub-button"]) {
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--primary) 9%, transparent);
+  box-shadow: none;
+}
+.dark .glide-pill[data-tint],
+.dark [data-sidebar="group"]:not([data-glide]) [data-active]:is([data-sidebar="menu-button"], [data-sidebar="menu-sub-button"]) {
+  background: color-mix(in oklab, var(--primary) 20%, transparent);
+}
+[data-glide] > .glide-pill {
+  opacity: 1;
+}
+.glide-pill[data-ready] {
+  transition: transform var(--glide) var(--ease-in-out);
+}
+.tab-list:not([data-glide]) > :is([aria-selected="true"], [aria-current="page"]) {
+  background: var(--card);
+}
+.dark .tab-list:not([data-glide]) > :is([aria-selected="true"], [aria-current="page"]) {
+  background: rgb(255 255 255 / 0.1);
+}
+
+/* ── First load ───────────────────────────────────────────────────────────────────────────────────────────
+   html[data-fresh] is there from the first paint of a loaded page until the first press or key, or 3 seconds (branding-cache.tsx).
+   Moving between pages, filters, tabs and "back" never sets it, so all of this shows once. */
+[data-fresh] [data-rise] > * {
+  animation: rise 0.36s var(--ease-out) backwards;
+}
+[data-fresh] [data-rise] > :nth-child(2) {
+  animation-delay: 40ms;
+}
+[data-fresh] [data-rise] > :nth-child(3) {
+  animation-delay: 80ms;
+}
+[data-fresh] [data-rise] > :nth-child(4) {
+  animation-delay: 120ms;
+}
+[data-fresh] [data-rise] > :nth-child(5) {
+  animation-delay: 160ms;
+}
+[data-fresh] [data-rise] > :nth-child(n + 6) {
+  animation-delay: 200ms;
+}
+@keyframes rise {
+  from {
+    opacity: 0.01;
+    transform: translateY(6px);
+  }
+}
+/* Figures roll up to their value. The real digit is always in the page and keeps the width; the roll is drawn over it. */
+.digit {
+  position: relative;
+  display: inline-block;
+}
+[data-fresh] .digit {
+  clip-path: inset(0);
+  -webkit-text-fill-color: transparent;
+}
+[data-fresh] .digit::before {
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9" / "";
+  position: absolute;
+  inset: 0 0 auto;
+  white-space: pre;
+  -webkit-text-fill-color: currentColor;
+  transform: translateY(calc(var(--d) * -1lh));
+  animation: digit 0.6s var(--ease-out) backwards;
+}
+@keyframes digit {
+  from {
+    transform: none;
+  }
+}
+/* The chart is drawn from left to right by a cover that slides away. */
+.chart-cover {
+  display: none;
+}
+[data-fresh] .chart-cover {
+  display: block;
+  animation: chart-cover 0.6s var(--ease-in-out) both;
+}
+@keyframes chart-cover {
+  to {
+    transform: translateX(101%);
+  }
+}
+/* A saved button's check draws itself. */
+.check-draw path {
+  stroke-dasharray: 1;
+  animation: check-draw 0.24s var(--ease-out) backwards;
+}
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+/* The bell moves only when a new notification has just come in. */
+.bell-ring {
+  transform-origin: 50% 0;
+  animation: bell-ring 0.6s var(--ease-out);
+}
+@keyframes bell-ring {
+  20% {
+    transform: rotate(14deg);
+  }
+  45% {
+    transform: rotate(-10deg);
+  }
+  70% {
+    transform: rotate(5deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  [data-fresh] .digit {
+    clip-path: none;
+    -webkit-text-fill-color: currentColor;
+  }
+  [data-fresh] .digit::before,
+  [data-fresh] .chart-cover {
+    display: none;
+  }
+  .bell-ring,
+  .check-draw path {
+    animation: none;
+  }
   .app-fx {
     display: none;
   }
@@ -1123,7 +1232,6 @@ html [data-sonner-toast][data-styled] {
   }
 }
 @media print {
-  .hero-surface::after,
   .app-fx {
     display: none;
   }
@@ -1140,13 +1248,10 @@ html [data-sonner-toast][data-styled] {
    --app-header-h: height of the sticky top navbar (h-14). Sticky page parts sit below it instead of under it. */
 :root {
   --app-header-h: 3.5rem;
-  /* Height of the phone tabs at the bottom (PhoneTabs); fixed and sticky parts at the bottom sit above it. */
-  --app-tabs-h: calc(3.75rem + env(safe-area-inset-bottom, 0px));
 }
 html {
   /* Anchor jumps and focus() scrolling stop below the sticky navbar, not under it. */
   scroll-padding-top: calc(var(--app-header-h) + 0.75rem);
-  scroll-padding-bottom: var(--app-tabs-h);
 }
 @layer base {
   /* Grid items default to min-width:auto, so one wide table or long word inside a 1fr column pushed the whole page
@@ -1187,23 +1292,8 @@ html {
     appearance: none;
   }
 }
-/* The floating assistant button and its window sit above the phone tabs. */
-@media (max-width: 63.99rem) {
-  [data-testid="assistant-button"] {
-    bottom: calc(var(--app-tabs-h) + 0.5rem);
-  }
-}
-@media (min-width: 40rem) and (max-width: 63.99rem) {
-  [data-testid="assistant-panel"] {
-    bottom: calc(var(--app-tabs-h) + 4rem);
-    height: min(620px, calc(100dvh - 6rem - var(--app-tabs-h)));
-  }
-}
 /* Sticky side panels (form summaries: lg:sticky lg:top-4) slid under the sticky navbar. */
 @media (min-width: 64rem) {
-  :root {
-    --app-tabs-h: 0px;
-  }
   [data-slot="sidebar-inset"] .lg\:sticky.lg\:top-4 {
     top: calc(var(--app-header-h) + 1rem);
   }
@@ -1235,34 +1325,6 @@ html {
     overflow-wrap: break-word;
   }
 }
-@media (max-width: 639px) {
-  /* Phone navbar: the organisation's name sits beside its logo, on up to two small lines. The logo never shrinks;
-     when it leaves less than 3.75rem, the name wraps below the fixed height and is not shown (never "Ac…"). */
-  [data-slot="app-navbar"] a:has([data-brand-name]) {
-    flex-wrap: wrap;
-    height: 32px;
-    min-height: 0;
-    overflow: hidden;
-  }
-  [data-slot="app-navbar"] a:has([data-brand-name]) > :first-child {
-    margin-block: 2px;
-  }
-  [data-slot="app-navbar"] a:has([data-brand-name]) > img:first-child {
-    margin-block: 4px;
-  }
-  [data-slot="app-navbar"] [data-brand-name] {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    flex: 1 1 3.75rem;
-    min-width: 0;
-    max-width: max-content; /* a short name needs only its own width */
-    font-size: 13px;
-    line-height: 16px;
-    white-space: normal;
-  }
-}
-
 /* Ultimate QA mobile: tables scroll in their box, header never overlaps content, long words wrap. */
 @media (max-width: 767px) {
   [data-slot="table-container"] {
@@ -1347,4 +1409,25 @@ html {
 [data-filled="check"] :is(input:not([type="hidden"]), textarea, [data-slot="select-trigger"]):not([aria-invalid="true"]) {
   border-color: color-mix(in oklab, var(--warning) 60%, transparent);
   background-color: color-mix(in oklab, var(--warning-soft) 45%, var(--card));
+}
+
+@layer base {
+  .lucide {
+    stroke-width: 1.75;
+  }
+}
+
+/* ── Popups: the Save button stays in sight above the keyboard while a long form scrolls ── */
+@layer base {
+  html[style*="overflow: hidden"] {
+    background-image: linear-gradient(var(--scrim), var(--scrim));
+  }
+  [role="dialog"] form > button[type="submit"],
+  [role="dialog"] form div:has(> button[type="submit"]):not(:has(input, textarea, select), .sticky) {
+    position: sticky;
+    bottom: 12px;
+    z-index: 10;
+    background-color: var(--popover);
+    box-shadow: 0 0 0 12px var(--popover);
+  }
 }

@@ -47,7 +47,6 @@ function FreshnessChip({
   if (!latest) return <HeroChip label="Data" value="No imports yet" tone="warning" />
   return (
     <Hint
-      className="focus-visible:ring-hero-foreground focus-visible:ring-offset-hero"
       content={
         <div className="grid gap-1 text-xs">
           <span className="font-medium">Data as of {formatDate(latest)}</span>

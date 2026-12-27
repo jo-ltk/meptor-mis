@@ -134,7 +134,7 @@ function NavigationIndicator({ visible }: { visible: boolean }) {
       data-visible={visible || undefined}
       aria-hidden={!visible}
       className={cn(
-        "pointer-events-none fixed inset-x-0 top-0 z-[100] transition-opacity duration-200 print:hidden",
+        "pointer-events-none fixed inset-x-0 top-0 z-[100] transition-opacity print:hidden",
         visible ? "opacity-100" : "opacity-0",
       )}
     >

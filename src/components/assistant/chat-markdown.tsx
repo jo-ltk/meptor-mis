@@ -16,13 +16,13 @@ function inline(text: string): ReactNode[] {
   return plain.split(token).filter(Boolean).map((part, i) => {
     if (part.startsWith("***") && part.endsWith("***") && part.length > 6)
       return (
-        <strong key={i} className="font-semibold italic">
+        <strong key={i} className="font-medium italic">
           {part.slice(3, -3)}
         </strong>
       )
     if ((part.startsWith("**") && part.endsWith("**") && part.length > 4) || (part.startsWith("__") && part.endsWith("__") && part.length > 4))
       return (
-        <strong key={i} className="font-semibold">
+        <strong key={i} className="font-medium">
           {part.slice(2, -2).replace(/\*/g, "")}
         </strong>
       )
@@ -84,7 +84,7 @@ export function ChatMarkdown({ text }: { text: string }) {
         }
         if (b.kind === "h")
           return (
-            <p key={i} className="font-semibold">
+            <p key={i} className="font-medium">
               {inline(b.text)}
             </p>
           )

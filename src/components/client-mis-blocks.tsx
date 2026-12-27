@@ -63,7 +63,7 @@ export function ComparisonBlock({
             {rows.map((r) => (
               <TableRow key={r.label}>
                 <TableCell className={r.indent ? "pl-8 text-muted-foreground" : "font-medium"}>{r.label}</TableCell>
-                <TableCell className="text-right font-semibold tabular-nums">{formatValue(r.current, r.fmt)}</TableCell>
+                <TableCell className="text-right font-medium tabular-nums">{formatValue(r.current, r.fmt)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatValue(r.previous, r.fmt)}</TableCell>
                 <TableCell className="text-right tabular-nums">{signed(r)}</TableCell>
                 <TableCell className="text-right tabular-nums">
@@ -98,7 +98,7 @@ function PlatformSection({ p, previousLabel }: { p: PaidPlatform; previousLabel:
         <div className="grid gap-4 *:min-w-0 lg:grid-cols-3">
           {p.types.map((t) => (
             <div key={t.type}>
-              <h3 className="mb-1 text-label font-semibold">{t.label}</h3>
+              <h3 className="mb-1 text-label">{t.label}</h3>
               <Table stack>
                 <TableHeader>
                   <TableRow>
@@ -108,7 +108,7 @@ function PlatformSection({ p, previousLabel }: { p: PaidPlatform; previousLabel:
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  <TableRow className="font-semibold">
+                  <TableRow className="font-medium">
                     <TableCell>Total enquiries</TableCell>
                     <TableCell className="text-right tabular-nums">{formatInt(t.enquiries)}</TableCell>
                     <TableCell className="text-right tabular-nums">—</TableCell>
@@ -185,14 +185,14 @@ export function PaidAdsBlock({
               {shown.map((p) => (
                 <TableRow key={p.platform}>
                   <TableCell className="font-medium">{p.label}</TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">{formatInt(p.enquiries)}</TableCell>
+                  <TableCell className="text-right font-medium tabular-nums">{formatInt(p.enquiries)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatInt(p.previousEnquiries)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatInt(p.converted)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatPct(p.conversionRate)}</TableCell>
                 </TableRow>
               ))}
               {!filter && (
-                <TableRow className="font-semibold">
+                <TableRow className="font-medium">
                   <TableCell>Total Paid Ads</TableCell>
                   <TableCell className="text-right tabular-nums">{formatInt(totalEnquiries)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatInt(totalPrevious)}</TableCell>
@@ -226,11 +226,11 @@ export function EmployerHrBlock({ employers, hr }: { employers: ClientBlocks["em
         </CardHeader>
         <CardContent className="space-y-3">
           <div>
-            <p className="mb-1 text-label font-medium">Recruitment status</p>
+            <p className="mb-1 text-label">Recruitment status</p>
             <Counts rows={employers.recruitmentStatus} />
           </div>
           <div>
-            <p className="mb-1 text-label font-medium">Placement status</p>
+            <p className="mb-1 text-label">Placement status</p>
             <Counts rows={employers.placementStatus} />
           </div>
         </CardContent>
@@ -246,15 +246,15 @@ export function EmployerHrBlock({ employers, hr }: { employers: ClientBlocks["em
         </CardHeader>
         <CardContent className="space-y-3">
           <div>
-            <p className="mb-1 text-label font-medium">Consultation</p>
+            <p className="mb-1 text-label">Consultation</p>
             <Counts rows={hr.consultation} />
           </div>
           <div>
-            <p className="mb-1 text-label font-medium">Proposal / agreement</p>
+            <p className="mb-1 text-label">Proposal / agreement</p>
             <Counts rows={hr.proposalAgreement} />
           </div>
           <div>
-            <p className="mb-1 text-label font-medium">Follow-up status</p>
+            <p className="mb-1 text-label">Follow-up status</p>
             <Counts rows={hr.followUpStatus} />
           </div>
           {hr.followUps.length > 0 && (
@@ -324,7 +324,7 @@ export function ShortfallBlock({ targets }: { targets: ClientBlocks["targets"] }
                   <TableCell>{t.incomeLabel}</TableCell>
                   <TableCell className="text-right">{formatMoney(t.target, t.currency)}</TableCell>
                   <TableCell className="text-right">{formatMoney(t.collected, t.currency)}</TableCell>
-                  <TableCell className="text-right font-semibold">{formatMoney(t.shortfall, t.currency)}</TableCell>
+                  <TableCell className="text-right font-medium">{formatMoney(t.shortfall, t.currency)}</TableCell>
                   <TableCell className="max-w-64 whitespace-normal">
                     {t.reason ?? <span className="text-muted-foreground">Not recorded</span>}
                   </TableCell>

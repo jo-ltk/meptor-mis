@@ -41,7 +41,7 @@ export default function SetupPage() {
     <div className="flex min-h-svh flex-col items-center justify-center bg-muted p-6 md:p-10">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-xl">Create the first administrator</CardTitle>
+          <CardTitle className="text-page-title">Create the first administrator</CardTitle>
           <CardDescription>This page works only once, while no user accounts exist.</CardDescription>
         </CardHeader>
         <CardContent>

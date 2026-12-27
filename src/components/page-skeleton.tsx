@@ -8,11 +8,11 @@ type Variant = "dashboard" | "pulse" | "table" | "detail" | "form"
 
 /**
  * Loading layout shaped like the final page, so nothing jumps when data arrives.
- * - dashboard (default): hero band · KPI row · chart cards
- * - pulse: the Dashboard, Week and Month: money goal · next action · three figures
- * - table: hero · filter bar · table rows (list pages)
- * - detail: hero · summary band · field grid · line items (record pages)
- * - form: hero · form fields (create / settings pages)
+ * - dashboard (default): title · KPI row · chart cards
+ * - pulse: the Dashboard, Week and Month: four figures · next action · money goal · what waits
+ * - table: title · filter bar · table rows (list pages)
+ * - detail: title · summary band · field grid · line items (record pages)
+ * - form: title · form fields (create / settings pages)
  */
 export function PageSkeleton({
   cards = 4,
@@ -38,11 +38,18 @@ export function PageSkeleton({
         Loading…
       </p>
       {variant === "pulse" && (
-        <div className="grid gap-3 lg:grid-cols-5 lg:gap-4">
-          <Skeleton className="h-44 rounded-2xl lg:col-span-2 lg:h-72" />
-          <Skeleton className="h-52 rounded-2xl lg:col-span-3 lg:h-72" />
-          <Skeleton className="h-20 rounded-2xl lg:col-span-5 lg:h-32" />
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <KpiCardSkeleton key={i} />
+            ))}
+          </div>
+          <Skeleton className="h-36 rounded-xl sm:h-20" />
+          <div className="grid gap-4 lg:grid-cols-5">
+            <Skeleton className="h-96 rounded-xl lg:col-span-3" />
+            <Skeleton className="h-60 rounded-xl lg:col-span-2 lg:h-96" />
+          </div>
+        </>
       )}
       {variant === "table" && <TableSkeleton rows={rows} />}
       {variant === "detail" && <DetailSkeleton />}
@@ -86,26 +93,10 @@ export function PageSkeleton({
 
 function HeroSkeleton({ phoneBar }: { phoneBar: boolean }) {
   return (
-    <>
-      {phoneBar && <div className="hero-surface relative isolate h-14 shrink-0 overflow-hidden rounded-2xl md:hidden" />}
-      <div
-        className={cn(
-          "hero-surface hero-scope relative isolate overflow-hidden rounded-2xl px-4 pt-5 pb-5 sm:px-6 sm:pt-6 sm:pb-6 lg:pt-8",
-          phoneBar && "max-md:hidden",
-        )}
-      >
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1 space-y-3">
-            <Skeleton className="h-3.5 w-40 bg-hero-chip" />
-            <Skeleton className="h-9 w-64 max-w-full bg-hero-chip" />
-          </div>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2 sm:mt-4">
-          <Skeleton className="h-7 w-32 rounded-full bg-hero-chip" />
-          <Skeleton className="h-7 w-28 rounded-full bg-hero-chip" />
-        </div>
-      </div>
-    </>
+    <div className={cn("grid gap-2", phoneBar && "max-md:hidden")}>
+      <Skeleton className="h-4 w-40" />
+      <Skeleton className="h-8 w-64 max-w-full" />
+    </div>
   )
 }
 
@@ -122,7 +113,7 @@ export function TableSkeleton({ rows = 8 }: { rows?: number }) {
         <Skeleton className="h-9 w-28" />
         <Skeleton className="ml-auto h-9 w-24" />
       </div>
-      <div className="flex gap-4 border-b bg-muted/40 px-4 py-3 md:px-5">
+      <div className="flex gap-4 border-b px-4 py-3 md:px-5">
         {COLS.map((w, i) => (
           <div key={i} className={w}>
             <Skeleton className="h-3 w-2/3" />

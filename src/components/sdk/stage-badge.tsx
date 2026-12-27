@@ -20,9 +20,6 @@ export const PHASE: Record<Phase, string> = {
   hold: "phase-hold",
 }
 const PILL = "bg-(--phase-soft) text-(color:--phase)"
-/** A button in the colour of the step it leads to. */
-export const PHASE_BUTTON =
-  "border-(color:--phase)/35 bg-(--phase-soft) text-(color:--phase) hover:border-(color:--phase) hover:bg-(--phase-soft) hover:text-(color:--phase)"
 
 export const STEP_PHASE: Record<CandidateStep, Phase> = {
   shared: "sent",

@@ -28,7 +28,6 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  Loader2Icon,
   XIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -60,7 +59,7 @@ import { confirmLargeMoney, moneyIn } from "@/components/form/confirm-large-mone
 import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 import { useRecordsChanged } from "@/lib/query/records-changed"
-import { savedOnThisPage } from "@/lib/saved-message"
+import { SAVED, savedOnThisPage } from "@/lib/saved-message"
 import { useAdoptTypedValue } from "@/components/form/adopt-typed-value"
 import { FillTag, markOf, type FillMarks } from "@/components/form/fill-mark"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -70,6 +69,8 @@ import { emailProblem, saveFailureMessage } from "@/lib/entry-rules"
 import { isStaleServerAction, reloadForStaleAction, clearFormDraft, peekFormDraft, storeFormDraft } from "@/lib/stale-action"
 import { FAST_SAVE_TIMEOUT_MESSAGE, FAST_SAVE_TIMEOUT_MS, hasIdempotentSaveKey, isUnconfirmedSave, SAVE_UNCONFIRMED_TITLE, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
+import { BusyLabel } from "@/components/ui/busy-label"
+import { cheer } from "@/components/fun/cheer"
 
 export type FormValues = Record<string, string>
 export type Validator = (value: string, values: FormValues) => string | null | undefined
@@ -83,8 +84,7 @@ const NONE = "__none__"
 
 const CONTROL = controlClass
 
-const POPUP =
-  "z-50 rounded-xl border border-border bg-popover text-popover-foreground shadow-pop origin-(--transform-origin) transition-[opacity,scale] duration-150 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none"
+const POPUP = "z-50 rounded-lg border border-border bg-popover text-popover-foreground shadow-pop motion-menu"
 
 /**
  * Field values live in this small store, not in React state, so typing in one field does not re-render every field of
@@ -525,6 +525,7 @@ export function ValidatedForm({
         if (message || samePage) {
           // Already on that page, and the save's own answer carries it freshly drawn: no refresh here, it would only
           // replace that answer and start over (page-drawn.ts). An address with filters or a cursor is still opened.
+          if (message === SAVED.recorded) cheer()
           if (message) toast.success(message)
           else router.replace(result.redirectTo)
           recordsChanged()
@@ -586,7 +587,7 @@ export function ValidatedForm({
               type="button"
               aria-label="Dismiss this message"
               onClick={() => setFormError(null)}
-              className="shrink-0 rounded-full p-1 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="shrink-0 rounded-full p-1 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45"
             >
               <XIcon aria-hidden className="size-4" />
             </button>
@@ -1024,7 +1025,7 @@ export function SelectField({
               key={o.value}
               value={o.value}
               label={o.label}
-              className="flex cursor-default items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm outline-none select-none data-highlighted:bg-accent data-selected:font-medium"
+              className="flex cursor-default items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm outline-none select-none data-highlighted:bg-accent"
             >
               <SelectItemText>{o.label}</SelectItemText>
               <SelectItemIndicator>
@@ -1056,8 +1057,8 @@ export function ChoiceField({
           <label
             key={o.value}
             className={cn(
-              "flex min-h-11 cursor-pointer items-center rounded-full border px-4 text-sm transition-colors select-none has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background sm:min-h-9",
-              o.value === f.value ? "border-primary bg-primary font-medium text-primary-foreground" : "border-input bg-card hover:bg-accent",
+              "flex min-h-11 cursor-pointer items-center rounded-md border px-4 text-sm transition-colors select-none has-focus-visible:ring-3 has-focus-visible:ring-ring/45 sm:min-h-9",
+              o.value === f.value ? "border-primary bg-primary/8 text-primary-ink" : "border-input bg-card hover:bg-accent",
             )}
           >
             <Radio value={o.value} className="sr-only" />
@@ -1070,7 +1071,7 @@ export function ChoiceField({
 }
 
 const NAV_BUTTON =
-  "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-30 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-30 outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
 
 /** Why the picker refused the typed text: outside min/max, or not a date it can read. */
 export function dateProblem(text: string, label: string, min?: string, max?: string): string {
@@ -1156,7 +1157,7 @@ export function DateField({
             <CalendarPrevious className={NAV_BUTTON}>
               <ChevronLeftIcon aria-hidden className="size-4" />
             </CalendarPrevious>
-            <CalendarHeading className="text-sm font-semibold" />
+            <CalendarHeading className="text-sm font-medium" />
             <CalendarNext className={NAV_BUTTON}>
               <ChevronRightIcon aria-hidden className="size-4" />
             </CalendarNext>
@@ -1174,7 +1175,7 @@ export function DateField({
               {(cell) => (
                 <CalendarDay
                   value={cell.date}
-                  className="size-9 cursor-pointer rounded-md p-0 text-center align-middle text-sm tabular-nums transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-today:font-semibold data-today:text-primary data-outside:text-muted-foreground/50 data-selected:bg-primary data-selected:text-primary-foreground data-disabled:pointer-events-none data-disabled:opacity-30"
+                  className="size-9 cursor-pointer rounded-md p-0 text-center align-middle text-sm tabular-nums transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/45 data-today:font-medium data-today:text-primary data-outside:text-muted-foreground/50 data-selected:bg-primary data-selected:text-primary-foreground data-disabled:pointer-events-none data-disabled:opacity-30"
                 />
               )}
             </CalendarWeeks>
@@ -1217,7 +1218,7 @@ export function CheckboxField({
         id={id}
         name={name}
         value={value}
-        className="mt-0.5 inline-flex size-4.5 shrink-0 items-center justify-center rounded-[5px] border border-input bg-input-background transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground"
+        className="mt-0.5 inline-flex size-4.5 shrink-0 items-center justify-center rounded-[5px] border border-input bg-input-background transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/45 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground"
       >
         <CheckboxIndicator>
           <CheckIcon aria-hidden className="size-3.5" strokeWidth={3} />
@@ -1288,8 +1289,9 @@ export function SubmitButton({
   const busy = pending || leaving
   return (
     <Button type="submit" size="lg" variant={variant} disabled={busy || disabled} aria-busy={busy} className={className}>
-      {busy && <Loader2Icon aria-hidden className="animate-spin" />}
-      {pending ? pendingText : leaving ? "Saved. Opening…" : children}
+      <BusyLabel busy={pending ? pendingText : leaving ? "Saved. Opening…" : undefined} done={!pending && leaving}>
+        {children}
+      </BusyLabel>
     </Button>
   )
 }

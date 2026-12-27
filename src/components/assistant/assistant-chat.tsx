@@ -332,7 +332,7 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
         </Avatar>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h2 className="truncate text-sm font-semibold">Meptor AI Assistant</h2>
+            <h2 className="truncate text-sm font-medium">Meptor AI Assistant</h2>
             <Badge variant="secondary" className="gap-1.5">
               <span className="size-1.5 rounded-full bg-primary" aria-hidden />
               {p.busy ? "Thinking…" : "Ask me"}
@@ -431,7 +431,7 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>
-        <p className="mt-1.5 text-center text-[11px] text-muted-foreground">AI answers can be wrong – open the linked record to confirm.</p>
+        <p className="mt-1.5 text-center text-xs text-muted-foreground">AI answers can be wrong – open the linked record to confirm.</p>
       </form>
     </div>
   )
@@ -466,7 +466,7 @@ function AssistantMessage({ m, onRetry, onNavigate }: { m: UiMessage; onRetry: (
         {m.guide && m.status !== "streaming" && (
           <span
             data-testid="assistant-guide"
-            className="-mt-2 inline-flex max-w-full items-center gap-1 text-[11px] text-muted-foreground/80"
+            className="-mt-2 inline-flex max-w-full items-center gap-1 text-xs text-muted-foreground/80"
           >
             <BookOpenIcon className="size-3 shrink-0" aria-hidden />
             <span className="truncate">Meptor help guide · {m.guide}</span>
@@ -484,7 +484,7 @@ function AssistantMessage({ m, onRetry, onNavigate }: { m: UiMessage; onRetry: (
               <Card key={`${r.kind}-${r.id}`} size="sm" className="gap-2 p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="truncate font-semibold">{r.title}</div>
+                    <div className="truncate font-medium">{r.title}</div>
                     {r.subtitle && <div className="truncate text-xs text-muted-foreground">{r.subtitle}</div>}
                   </div>
                   {r.status && <Badge variant={r.status.tone}>{r.status.label}</Badge>}

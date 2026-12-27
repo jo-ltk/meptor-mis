@@ -20,6 +20,7 @@ import {
   createConfirm,
 } from "@ui-sdk/react/alert-dialog"
 import { TriangleAlertIcon } from "lucide-react"
+import { BACKDROP, DIALOG, FOCUS } from "@/components/sdk/styles"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -62,8 +63,6 @@ export async function confirmWithReason(options: ConfirmDialogOptions & { reason
   return ok ? reasonText.trim() : null
 }
 
-const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-
 function ConfirmBody({ o }: { o: Payload }) {
   const [text, setText] = React.useState("")
   const min = o.reason?.minLength ?? 3
@@ -80,7 +79,7 @@ function ConfirmBody({ o }: { o: Payload }) {
         <label className="mt-4 grid gap-1 text-body-sm text-foreground">
           {o.reason.label}
           <textarea
-            className={cn("min-h-16 rounded-md border border-border bg-background px-3 py-2", FOCUS)}
+            className={cn("min-h-16 rounded-lg border border-input bg-input-background px-3 py-2", FOCUS)}
             maxLength={o.reason.maxLength ?? 500}
             value={text}
             onChange={(e) => {
@@ -90,7 +89,7 @@ function ConfirmBody({ o }: { o: Payload }) {
           />
         </label>
       )}
-      <div className="mt-6 flex justify-end gap-2">
+      <div className="mt-6 flex justify-end gap-2 max-sm:*:flex-1">
         <AlertDialogClose className={buttonVariants({ variant: "outline" })}>
           {o.cancelLabel ?? "Cancel"}
         </AlertDialogClose>
@@ -110,12 +109,9 @@ function ConfirmBody({ o }: { o: Payload }) {
 export function ConfirmDialogHost() {
   return (
     <AlertDialog controller={confirm.controller}>
-      <AlertDialogBackdrop className="fixed inset-0 z-[60] bg-foreground/30 transition-opacity duration-200 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+      <AlertDialogBackdrop className={cn(BACKDROP, "z-[60]")} />
       <AlertDialogContent<Payload>
-        className={cn(
-          "fixed top-1/2 left-1/2 z-[60] m-0 w-[min(440px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-pop",
-          "transition-[opacity,scale] duration-200 data-ending-style:pointer-events-none data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none",
-        )}
+        className={cn(DIALOG, "z-[60] p-5 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:w-[min(440px,calc(100vw-2rem))] sm:p-6")}
       >
         {(state) => (state.payload ? <ConfirmBody key={state.payload.nonce} o={state.payload} /> : null)}
       </AlertDialogContent>

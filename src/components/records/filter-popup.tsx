@@ -21,7 +21,7 @@ export default function FilterPopup({ filters, trigger, startOpen }: Reached & {
       >
         {filters.map(({ name, ...x }) => (
           <div key={x.param} className="grid gap-1.5">
-            <span aria-hidden className="text-label font-medium">
+            <span aria-hidden className="text-label">
               {name}
             </span>
             <UrlSelect {...x} />

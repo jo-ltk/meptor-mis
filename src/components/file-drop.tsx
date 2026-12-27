@@ -76,19 +76,19 @@ export function FileDropCover({ drag }: { drag: DragVerdict | null }) {
       role="status"
       data-slot="file-drop-cover"
       className={cn(
-        "pointer-events-none absolute -inset-0.5 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 text-center backdrop-blur-md animate-in fade-in-0 zoom-in-95 duration-200 motion-reduce:animate-none",
+        "pointer-events-none absolute -inset-0.5 z-10 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 text-center backdrop-blur-sm animate-in fade-in-0",
         drag.ok ? "border-primary bg-primary/15" : "border-destructive bg-destructive/10",
       )}
     >
       <span
         className={cn(
-          "grid size-16 place-items-center rounded-full shadow-lg",
+          "grid size-16 place-items-center rounded-full",
           drag.ok ? "bg-primary text-primary-foreground" : "bg-destructive text-white",
         )}
       >
         <Icon className="size-8" aria-hidden />
       </span>
-      <span className="text-2xl font-semibold text-foreground">{drag.ok ? "Drop it here" : drag.title}</span>
+      <span className="text-kpi text-foreground">{drag.ok ? "Drop it here" : drag.title}</span>
       <span className="max-w-md text-sm text-foreground/80">{drag.ok ? "Let go to add this file." : drag.hint}</span>
     </span>
   )

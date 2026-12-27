@@ -16,7 +16,7 @@ export default function ResetPasswordPage() {
         </div>
         <Card>
           <CardHeader className="text-center">
-            <CardTitle className="text-xl">Choose a new password</CardTitle>
+            <CardTitle className="text-page-title">Choose a new password</CardTitle>
             <CardDescription>Use at least 10 characters.</CardDescription>
           </CardHeader>
           <CardContent>

@@ -4,11 +4,10 @@ import { useRouter } from "next/navigation"
 import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { HoverLink } from "@/components/hover-link"
 import { OtherTabs } from "@/components/records/action-menu"
+import { GlidePill } from "@/components/sdk/glide-pill"
+import { TAB, TAB_LIST } from "@/components/sdk/styles"
 import { foldTabs } from "@/lib/fold-tabs"
 import { cn } from "@/lib/utils"
-
-/** Phones: every tab in view on a small grid, none hidden past the edge. */
-const PHONE_COLUMNS = ["", "", "max-sm:grid-cols-2", "max-sm:grid-cols-3", "max-sm:grid-cols-2"]
 
 export type LinkTabItem = { value: string; label: React.ReactNode; href: string }
 
@@ -31,20 +30,10 @@ export function LinkTabs({ value, items, label, className }: { value: string; it
       }}
       className={cn("flex min-w-0 items-center gap-1", className)}
     >
-      <TabsList
-        aria-label={label}
-        className={cn(
-          "inline-flex max-w-full gap-1 overflow-x-auto overscroll-x-contain rounded-full border border-border bg-card p-1 shadow-card [scrollbar-width:none] max-sm:grid max-sm:w-full max-sm:rounded-2xl",
-          PHONE_COLUMNS[shown.length] ?? "max-sm:grid-cols-3",
-        )}
-      >
+      <TabsList aria-label={label} className={cn(TAB_LIST, "min-w-0")}>
+        <GlidePill />
         {shown.map((item) => (
-          <TabsTab
-            key={item.value}
-            value={item.value}
-            render={<HoverLink href={item.href} scroll={false} />}
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-full px-4 text-label whitespace-nowrap max-sm:h-11 max-sm:rounded-xl max-sm:px-1 max-sm:text-center max-sm:leading-4 max-sm:whitespace-normal text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:hover:bg-primary"
-          >
+          <TabsTab key={item.value} value={item.value} render={<HoverLink href={item.href} scroll={false} />} className={TAB}>
             {item.label}
           </TabsTab>
         ))}

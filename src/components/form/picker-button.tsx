@@ -40,7 +40,7 @@ export function PickerButton({
         onPointerEnter={() => void code?.load().catch(() => {})}
         onFocus={() => void code?.load().catch(() => {})}
         onClick={() => (code ? whenLoaded(code, () => setOpen((o) => !o)) : setOpen((o) => !o))}
-        className="absolute end-1 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute end-1 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45"
       >
         <CalendarIcon aria-hidden className="size-4" />
       </button>

@@ -18,7 +18,7 @@ import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 
 const ITEM =
-  "relative flex cursor-default items-center gap-1.5 rounded-[0.65rem] px-1.5 py-[0.45rem] text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-50 data-destructive:text-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "relative flex cursor-default items-center gap-1.5 rounded-sm px-2 py-1.5 max-sm:min-h-11 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-50 data-destructive:text-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
 /** Not modal: the first click outside an open menu must also reach the button or link it was aimed at. */
 function DropdownMenu({ onOpenChange, ...props }: ComponentProps<typeof Menu>) {
@@ -32,7 +32,7 @@ function DropdownMenuContent({ className, sideOffset = 4, collisionPadding = 8, 
       collisionPadding={collisionPadding}
       className={cn(
         POPUP,
-        "max-h-(--available-height) w-(--anchor-width) max-w-[calc(100vw-1rem)] min-w-32 rounded-2xl p-[0.3rem] overflow-x-hidden overflow-y-auto outline-none",
+        "max-h-(--available-height) w-(--anchor-width) max-w-[calc(100vw-1rem)] min-w-32 p-1 overscroll-contain overflow-x-hidden overflow-y-auto outline-none",
         className,
       )}
       {...props}
@@ -41,7 +41,7 @@ function DropdownMenuContent({ className, sideOffset = 4, collisionPadding = 8, 
 }
 
 function DropdownMenuLabel({ className, ...props }: ComponentProps<typeof MenuGroupLabel>) {
-  return <MenuGroupLabel className={cn("px-1.5 py-1 text-xs font-medium text-muted-foreground", className)} {...props} />
+  return <MenuGroupLabel className={cn("px-2 py-1 text-xs font-medium text-muted-foreground", className)} {...props} />
 }
 
 function DropdownMenuItem({ className, ...props }: ComponentProps<typeof MenuItem>) {

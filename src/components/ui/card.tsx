@@ -33,7 +33,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-title"
       className={cn(
-        "min-w-0 font-heading text-card-title break-words text-card-foreground group-data-[size=sm]/card:text-label group-data-[size=sm]/card:font-semibold",
+        "min-w-0 font-heading text-card-title break-words text-card-foreground group-data-[size=sm]/card:text-label",
         className,
       )}
       {...props}
@@ -63,7 +63,7 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-footer"
-      className={cn("flex min-w-0 flex-wrap items-center gap-2 rounded-b-xl border-t bg-muted/60 p-(--card-spacing)", className)}
+      className={cn("flex min-w-0 flex-wrap items-center gap-2 rounded-b-xl border-t p-(--card-spacing)", className)}
       {...props}
     />
   )

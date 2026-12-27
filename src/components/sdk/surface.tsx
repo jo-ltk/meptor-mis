@@ -11,7 +11,7 @@ export function SheetCode({ code }: { code?: string }) {
   if (!code) return null
   return (
     <span
-      className="inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-[11px] font-medium tracking-wide text-muted-foreground tabular-nums"
+      className="inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-xs font-medium text-muted-foreground tabular-nums"
       title={`Weekly Update Sheet section ${code}`}
     >
       {code}

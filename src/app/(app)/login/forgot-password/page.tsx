@@ -15,7 +15,7 @@ export default function ForgotPasswordPage() {
         </div>
         <Card>
           <CardHeader className="text-center">
-            <CardTitle className="text-xl">Forgot your password?</CardTitle>
+            <CardTitle className="text-page-title">Forgot your password?</CardTitle>
             <CardDescription>Enter your email and we will send you a link to choose a new password.</CardDescription>
           </CardHeader>
           <CardContent>

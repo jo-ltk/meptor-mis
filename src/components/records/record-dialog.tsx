@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { XIcon } from "lucide-react"
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog"
-import { FOCUS } from "@/components/sdk/styles"
+import { BACKDROP, DIALOG, FOCUS } from "@/components/sdk/styles"
 import { PortalContainerContext } from "@/components/ui/portal-container"
 import { cn } from "@/lib/utils"
 
@@ -118,17 +118,17 @@ export function RecordDialog({
   }, [element, scrollKey])
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onRequestClose()}>
-      <DialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+      <DialogBackdrop className={BACKDROP} />
       <DialogContent
         ref={setElement}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 m-0 flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-none -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-pop sm:max-h-[min(860px,calc(100dvh-2rem))]",
-          "transition-[opacity,scale] duration-200 data-ending-style:pointer-events-none data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none",
+          DIALOG,
+          "flex flex-col p-0 sm:max-h-[min(860px,calc(100dvh-2rem))]",
           WIDTH[size],
         )}
       >
         <PortalContainerContext.Provider value={element}>
-          <header className="border-b border-border px-5 pt-5 pb-4 sm:px-6">
+          <header className="px-4 pt-5 pb-3 sm:px-6">
             <div className="flex items-start gap-3">
               {leading}
               <div className="min-w-0 flex-1">
@@ -142,7 +142,7 @@ export function RecordDialog({
               <DialogClose
                 aria-label="Close"
                 className={cn(
-                  "-mt-1 -mr-1 inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-9",
+                  "-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-9",
                   FOCUS,
                 )}
               >
@@ -151,10 +151,10 @@ export function RecordDialog({
             </div>
             {toolbar && <div className="mt-4">{toolbar}</div>}
           </header>
-          <div key={scrollKey} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 text-sm sm:px-6">
+          <div key={scrollKey} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-5 text-sm sm:px-6">
             {children}
           </div>
-          {footer && <footer className="border-t border-border px-5 py-3 sm:px-6">{footer}</footer>}
+          {footer && <footer className="border-t border-border px-4 py-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6">{footer}</footer>}
         </PortalContainerContext.Provider>
       </DialogContent>
     </Dialog>

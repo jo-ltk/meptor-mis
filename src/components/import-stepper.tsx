@@ -48,7 +48,7 @@ export function ImportStepper({
                     i + 1
                   )}
                 </span>
-                <span className={cn("text-label", st === "current" ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                <span className={cn("text-label", st === "current" ? "font-medium text-foreground" : "text-muted-foreground")}>
                   {s}
                   <span className="sr-only">{st === "done" ? " (done)" : st === "error" ? " (needs attention)" : ""}</span>
                 </span>

@@ -1,11 +1,10 @@
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
-/** Urgency tiers: 1-2 days amber, 3-7 days soft red, over 7 days solid red. */
+/** Urgency tiers: 1-2 days amber, then red. */
 function tier(days: number) {
   if (days <= 2) return "bg-warning-soft text-warning"
-  if (days <= 7) return "bg-destructive-soft text-destructive"
-  return "bg-destructive text-destructive-foreground"
+  return "bg-destructive-soft text-destructive"
 }
 
 /** Left-edge accent for the first cell of an overdue row, same tiers as the pill (inset shadow, so it works on table cells). */
@@ -16,7 +15,7 @@ export function overdueStrip(days: number | null | undefined) {
   return "shadow-[inset_4px_0_0_0_var(--destructive)]"
 }
 
-/** "N days overdue" pill that gets stronger the later the follow-up is. Renders nothing for 0 or fewer days. */
+/** "N days overdue". Renders nothing for 0 or fewer days. */
 export function OverdueBadge({ days, className }: { days: number; className?: string }) {
   if (!(days > 0)) return null
   return (

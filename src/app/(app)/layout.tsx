@@ -5,6 +5,7 @@ import { LiveValidation } from "@/components/form/live-validation"
 import { Toaster } from "@/components/ui/sonner"
 import { BRANDING_BOOT } from "@/components/branding/branding-cache"
 import { ThemeProvider } from "@/components/theme-provider"
+import { geist, malayalam } from "./fonts"
 import "./globals.css"
 
 // ui-sdk's own rule, word for word. It adds this to a page that does not have it, and the browser then styles that whole page again.
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN" suppressHydrationWarning className="h-full antialiased">
+    <html lang="en-IN" suppressHydrationWarning className={`${geist.variable} ${malayalam.variable} h-full antialiased`}>
       <head>
         {/* Last-seen organisation colours, before the first paint (see branding-cache.tsx). */}
         <script dangerouslySetInnerHTML={{ __html: BRANDING_BOOT }} />

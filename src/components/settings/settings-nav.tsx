@@ -2,6 +2,7 @@ import { HoverLink as Link } from "@/components/hover-link"
 import { BlocksIcon, DatabaseIcon, KeyRoundIcon, PaletteIcon, SlidersHorizontalIcon, UsersIcon, type LucideIcon } from "lucide-react"
 import { localBackupsOffered } from "@/lib/feature-availability"
 import { cn } from "@/lib/utils"
+import { TAB } from "@/components/sdk/styles"
 
 type Entry = { key: string; title: string; icon: LucideIcon; href: string }
 
@@ -17,19 +18,13 @@ export const SETTINGS_SECTIONS: Entry[] = [
 export function SettingsNav({ current }: { current: string }) {
   return (
     <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
-      <ul className="flex w-max min-w-full gap-1.5">
-        {SETTINGS_SECTIONS.filter((s) => s.key !== "data" || localBackupsOffered()).map(({ key, title, icon: Icon, href }) => {
-          const base =
-            "inline-flex h-11 items-center gap-2 sm:h-9 whitespace-nowrap rounded-full border px-3.5 text-label outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      <ul className="flex w-max gap-1 rounded-lg bg-secondary p-1">
+        {SETTINGS_SECTIONS.filter((s) => s.key !== "data" || localBackupsOffered()).map(({ key, title, href }) => {
+          const base = TAB
           const active = key === current
           return (
             <li key={key} className={key === current ? "[scroll-initial-target:nearest]" : undefined}>
-              <Link
-                href={href}
-                aria-current={active ? "page" : undefined}
-                className={cn(base, active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-accent")}
-              >
-                <Icon className="size-4" />
+              <Link href={href} aria-current={active ? "page" : undefined} className={cn(base, active && "bg-card text-foreground")}>
                 {title}
               </Link>
             </li>

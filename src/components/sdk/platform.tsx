@@ -63,11 +63,11 @@ function PlatformCard({
   return (
     // Every card is white; "quiet" (Other, All sources) only softens the heading and value size, never the background.
     <article className="flex min-w-0 flex-col gap-2.5 rounded-xl border bg-card p-4 shadow-card sm:gap-3 sm:p-5">
-      <h3 className={cn("text-label font-semibold", quiet ? "text-muted-foreground" : "text-foreground")}>
+      <h3 className={cn("text-label", quiet ? "text-muted-foreground" : "text-foreground")}>
         {platform ? <PlatformLabel platform={platform} label={label} /> : label}
       </h3>
       <div className="grid gap-1">
-        <p className={cn("tabular-nums", quiet ? "text-kpi-sm" : "text-kpi")}>
+        <p className={cn("tabular-nums", quiet ? "text-kpi" : "text-kpi")}>
           {formatInt(f.enquiries.value)}
           <span className="ml-2 text-body-sm font-normal text-muted-foreground max-sm:mt-0.5 max-sm:ml-0 max-sm:block">enquiries</span>
         </p>
@@ -76,7 +76,7 @@ function PlatformCard({
       <dl className="mt-auto grid gap-2.5 border-t pt-3 text-sm sm:grid-cols-2 sm:gap-3">
         <div className="grid gap-0.5">
           <dt className="text-caption text-muted-foreground">Converted</dt>
-          <dd className="font-semibold tabular-nums">
+          <dd className="font-medium tabular-nums">
             {formatInt(f.converted.value)}{" "}
             <span className="font-normal text-muted-foreground max-sm:block">
               ({formatInt(f.converted.previous)} {LAST[noun]})
@@ -85,7 +85,7 @@ function PlatformCard({
         </div>
         <div className="grid gap-0.5">
           <dt className="text-caption text-muted-foreground">Conversion rate</dt>
-          <dd className="font-semibold tabular-nums">{f.conversionRate.value === null ? "—" : formatPct(f.conversionRate.value)}</dd>
+          <dd className="font-medium tabular-nums">{f.conversionRate.value === null ? "—" : formatPct(f.conversionRate.value)}</dd>
           {f.convertedEnquiries && f.enquiries.value > 0 && (
             <dd className="text-caption text-muted-foreground">
               {formatInt(f.convertedEnquiries.value)} of {formatInt(f.enquiries.value)} new {f.enquiries.value === 1 ? "enquiry" : "enquiries"}
@@ -186,7 +186,7 @@ export function PlatformSectionTable({
                   </TableCell>
                 </>
               )}
-              <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-semibold">
+              <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-medium">
                 {formatValue(r.total, r.fmt)}
               </TableCell>
             </TableRow>

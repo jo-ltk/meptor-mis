@@ -16,8 +16,8 @@ export function RecordAvatar({ name, size = "md" }: { name: string; size?: "sm" 
     <span
       aria-hidden
       className={cn(
-        "grid shrink-0 place-items-center rounded-full bg-accent font-semibold text-primary select-none",
-        size === "lg" ? "size-12 text-base" : size === "sm" ? "size-8 text-xs" : "size-10 text-[0.8125rem]",
+        "grid shrink-0 place-items-center rounded-full bg-accent font-medium text-primary select-none",
+        size === "lg" ? "size-12 text-base" : size === "sm" ? "size-8 text-xs" : "size-10 text-sm",
       )}
     >
       {initials(name)}

@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogTrigger as SheetTrigger,
 } from "@ui-sdk/react/dialog"
+import { BACKDROP } from "@/components/sdk/styles"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -23,12 +24,10 @@ function SheetContent({
 }: ComponentProps<typeof DialogContent> & { children: ReactNode; showCloseButton?: boolean }) {
   return (
     <>
-      <DialogBackdrop
-        className="fixed inset-0 z-50 bg-foreground/30 backdrop-blur-xs transition-opacity duration-150 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0"
-      />
+      <DialogBackdrop className={BACKDROP} />
       <DialogContent
         className={cn(
-          "fixed inset-x-0 top-auto bottom-0 z-50 m-0 flex rounded-b-none! w-full max-w-none flex-col gap-4 p-0 text-sm transition duration-200 ease-in-out data-ending-style:translate-y-10 data-ending-style:opacity-0 data-starting-style:translate-y-10 data-starting-style:opacity-0",
+          "fixed inset-x-0 top-auto bottom-(--kb,0px) z-50 m-0 flex w-full max-w-none flex-col gap-4 rounded-t-2xl rounded-b-none! p-0 text-sm motion-sheet",
           className,
         )}
         {...props}
@@ -49,7 +48,7 @@ function SheetHeader({ className, ...props }: ComponentProps<"div">) {
 }
 
 function SheetTitle({ className, ...props }: ComponentProps<typeof DialogTitle>) {
-  return <DialogTitle className={cn("font-heading text-base font-medium text-foreground", className)} {...props} />
+  return <DialogTitle className={cn("text-section-title text-foreground", className)} {...props} />
 }
 
 function SheetDescription({ className, ...props }: ComponentProps<typeof DialogDescription>) {

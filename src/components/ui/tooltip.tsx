@@ -14,7 +14,7 @@ function TooltipContent({ className, side = "top", sideOffset = 6, ...props }: C
     <TooltipPopup
       side={side}
       sideOffset={sideOffset}
-      className={cn("z-[80] m-0 max-w-xs rounded-md bg-popover px-3 py-1.5 text-xs text-popover-foreground", POPUP_MOTION, className)}
+      className={cn("z-[80] m-0 max-w-xs rounded-md bg-popover px-3 py-2 text-xs text-popover-foreground", POPUP_MOTION, className)}
       {...props}
     />
   )

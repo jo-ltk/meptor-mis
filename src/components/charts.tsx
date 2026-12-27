@@ -54,7 +54,7 @@ export function preloadChartPlots() {
 export const CHART_SLOW_MS = 3_000
 
 const RETRY_BUTTON =
-  "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3 text-caption font-medium text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+  "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 text-caption font-medium text-foreground transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:outline-none"
 
 /** Catches a plot that throws while drawing, so one broken chart never blanks the page. */
 class PlotBoundary extends React.Component<

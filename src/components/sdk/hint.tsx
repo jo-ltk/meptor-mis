@@ -25,7 +25,7 @@ export function Hint({
     <Tooltip delay={250}>
       <TooltipTrigger
         aria-label={label}
-        className={cn("rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2", className)}
+        className={cn("rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/45", className)}
       >
         {children}
       </TooltipTrigger>

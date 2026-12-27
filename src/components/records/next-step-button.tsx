@@ -28,9 +28,9 @@ export function NextStepButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        buttonVariants({ size: "sm", variant: waiting ? "ghost" : "outline" }),
-        "relative z-10 h-auto min-h-8 max-w-full sm:h-auto justify-between rounded-2xl py-1 text-left whitespace-normal",
-        waiting && "border-0 px-0 font-normal text-muted-foreground hover:bg-transparent hover:underline",
+        buttonVariants({ size: "sm", variant: "ghost" }),
+        "relative z-10 h-auto min-h-8 max-w-full sm:h-auto justify-start px-2 -ms-2 py-1 text-left whitespace-normal text-primary-ink",
+        waiting && "font-normal text-muted-foreground",
         late && "text-destructive",
         className,
       )}

@@ -52,7 +52,7 @@ function Table({ className, stack = false, ...props }: React.ComponentProps<"tab
         tabIndex={moreRight ? 0 : -1}
         role={moreRight ? "region" : undefined}
         aria-label={moreRight ? "Table, scroll sideways for more columns" : undefined}
-        className="relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain outline-none focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:ring-inset"
       >
         <table data-slot="table" className={cn("w-full caption-bottom text-sm", stack && STACK, className)} {...props} />
       </div>
@@ -68,7 +68,7 @@ function Table({ className, stack = false, ...props }: React.ComponentProps<"tab
       {/* Below the table, not over it: on the last row it covered the edit buttons. */}
       {moreRight && (
         <div aria-hidden data-print="hide" className="pointer-events-none flex justify-end px-2 pt-1">
-          <span className="inline-flex items-center gap-0.5 rounded-full border border-border bg-card/95 py-0.5 pr-1.5 pl-2 text-[11px] font-medium text-muted-foreground shadow-card">
+          <span className="inline-flex items-center gap-0.5 text-caption text-muted-foreground">
             Scroll
             <ChevronRightIcon className="size-3" />
           </span>
@@ -82,7 +82,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-0 [&_tr]:bg-table-head [&_tr]:hover:bg-table-head", className)}
+      className={cn("[&_tr]:border-row-border [&_tr]:bg-table-head [&_tr]:hover:bg-table-head", className)}
       {...props}
     />
   )
@@ -97,7 +97,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b border-row-border transition-colors duration-150 hover:bg-row-hover has-aria-expanded:bg-row-hover data-[state=selected]:bg-secondary",
+        "border-b border-row-border transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover data-[state=selected]:bg-secondary",
         className,
       )}
       {...props}
@@ -110,7 +110,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-10 px-3 text-left align-middle sm:px-4 text-xs font-medium tracking-[0.01em] whitespace-nowrap text-table-head-foreground first:rounded-l-md last:rounded-r-md [&:has([role=checkbox])]:pr-0",
+        "h-10 px-3 text-left align-middle sm:px-4 text-caption font-medium whitespace-nowrap text-table-head-foreground [&:has([role=checkbox])]:pr-0",
         className,
       )}
       {...props}

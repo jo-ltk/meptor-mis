@@ -61,13 +61,13 @@ export function SetupPendingCard({ what, variant = "missing" }: { what: string; 
         <ol className="list-decimal space-y-1 pl-5 text-body-sm text-muted-foreground">
           <li>Take/confirm a database backup first.</li>
           <li>
-            Open <span className="font-mono text-[13px]">docs/production/APPLY-0052-0055.sql</span> on GitHub and copy the whole file.
+            Open <span className="font-mono text-sm">docs/production/APPLY-0052-0055.sql</span> on GitHub and copy the whole file.
           </li>
           <li>Supabase dashboard → SQL Editor → paste the whole file → Run. (Safe to re-run: every statement is idempotent.)</li>
           <li>
             Check the final SELECT shows the vacancies tables and team functions present, app-role access true and{" "}
-            <span className="font-mono text-[13px]">journal_rows_0052_0055 = 4</span>, then refresh this page. (Migration 0056 is only for
-            BD archiving — this page does not need it.)
+            <span className="font-mono text-sm">journal_rows_0052_0055 = 4</span>, then refresh this page. (Migration 0056 is only for BD
+            archiving — this page does not need it.)
           </li>
         </ol>
         <div className="flex flex-wrap gap-2">

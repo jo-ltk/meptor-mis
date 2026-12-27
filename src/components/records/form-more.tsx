@@ -29,7 +29,7 @@ export function FormMore({
   const toCheck = useFillsToCheck(names)
   return (
     <details open={defaultOpen || undefined} className={cn("group/more rounded-xl border border-border bg-muted/30", className)}>
-      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/45 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">
           <span className="block font-medium text-foreground">{title}</span>
           <span className="block text-body-sm text-muted-foreground">{description}</span>

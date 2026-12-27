@@ -25,23 +25,23 @@ export function NextStepTip() {
           onTransitionEnd={() => !currentTip() && setDrawn(null)}
           onKeyDown={(e) => e.key === "Escape" && closeTip()}
           className={cn(
-            "fixed right-2 bottom-[calc(var(--app-tabs-h)+4rem)] z-15 flex w-[min(21rem,calc(100vw-1rem))] items-start gap-3 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-pop sm:right-4",
-            "transition-[opacity,translate] duration-200 starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0",
-            !tip && "opacity-0 duration-150",
+            "fixed right-2 bottom-[calc(env(safe-area-inset-bottom,0px)+4rem)] z-15 flex w-[min(21rem,calc(100vw-1rem))] items-start gap-3 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-pop sm:right-4",
+            "transition-[opacity,translate] starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0",
+            !tip && "opacity-0",
           )}
         >
           <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-success-soft text-success">
             <CheckIcon className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="font-semibold">{drawn.done}</p>
+            <p className="font-medium">{drawn.done}</p>
             <p className="text-body-sm text-muted-foreground">{drawn.next}</p>
             <HoverLink href={drawn.action.href} className={buttonVariants({ size: "sm", className: "mt-3" })} onClick={() => closeTip()}>
               {drawn.action.label}
             </HoverLink>
             <button
               type="button"
-              className="mt-2 block rounded-sm text-caption text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-2 block rounded-sm text-caption text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
               onClick={neverAgain}
             >
               Don&apos;t show this tip again
