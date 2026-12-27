@@ -376,6 +376,7 @@ async function Content({ searchParams }: Props) {
             query={query}
             canManage={ctx.canImport}
             canDelete={can(ctx.user.role, "records:archive")}
+            add={first(ctx.sp.add) === "1"}
             currencies={ctx.settings.currencies}
             consultants={consultantUsers}
             allowedTypes={types}

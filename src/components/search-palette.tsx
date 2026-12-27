@@ -16,7 +16,7 @@ import {
 import { AREA_LABEL, iconFor, type Area, type PaletteProps } from "@/components/app-navbar"
 import { Button } from "@/components/ui/button"
 import type { SearchRecord } from "@/lib/global-search"
-import { MODULE_LABEL, PAGE_KEYWORDS, paletteScore, searchHref, searchTargetsForRole, type NavGroup } from "@/lib/nav"
+import { ACTION_LABEL, PAGE_KEYWORDS, paletteScore, searchHref, searchTargetsForRole, type NavGroup } from "@/lib/nav"
 import { recordSearchMessage, recordSearchState } from "@/lib/palette-state"
 import { READ_TIMEOUT_MS, timeoutSignal } from "@/lib/request-timeout"
 import { cn } from "@/lib/utils"
@@ -192,7 +192,7 @@ export default function SearchPalette({
                     key={a.href}
                     value={`new:${i}`}
                     label={`New ${a.title}`}
-                    keywords={["add", "create", a.hint, MODULE_LABEL[a.module]]}
+                    keywords={["add", "create", a.hint, ACTION_LABEL[a.module]]}
                     className={PALETTE_ITEM}
                   >
                     <CommandItemIcon className="text-muted-foreground">

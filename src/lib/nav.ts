@@ -175,6 +175,9 @@ export type NavModule = ModuleId
 /** Module names, as the top navbar shows them. */
 export const MODULE_LABEL = Object.fromEntries(MODULE_IDS.map((id) => [id, MODULES[id].name])) as Record<NavModule, string>
 
+/** The headings of "+ New". */
+export const ACTION_LABEL: Record<NavAction["module"], string> = { ...MODULE_LABEL, finance: "Finance" }
+
 /** Titles of the navigation entries that belong to a module (for the module settings page). */
 export function navTitlesForModule(id: ModuleId): string[] {
   return NAV.flatMap((g) => g.items)
@@ -183,7 +186,8 @@ export function navTitlesForModule(id: ModuleId): string[] {
 }
 
 export type NavAction = NavItem & {
-  module: NavModule
+  /** "finance": income, which every company has. */
+  module: NavModule | "finance"
   hint: string
   /** The page the new record ends up on, when it is started from another list: both must be switched on. */
   madeOn?: string
@@ -271,6 +275,15 @@ export const NAV_ACTIONS: NavAction[] = [
   },
   {
     module: "business-development",
+    title: "Work order",
+    hint: "Start the job after the client says yes",
+    href: "/dashboard/quotations?intent=work",
+    madeOn: "/dashboard/work",
+    icon: "clipboard-check",
+    permission: "bd:manage",
+  },
+  {
+    module: "business-development",
     title: "Invoice",
     hint: "Bill the client for a job",
     href: "/dashboard/work?intent=invoice",
@@ -285,6 +298,14 @@ export const NAV_ACTIONS: NavAction[] = [
     href: "/dashboard/payments/new",
     icon: "banknote",
     permission: "bd:finance",
+  },
+  {
+    module: "finance",
+    title: "Income record",
+    hint: "Money earned from a placement or a service",
+    href: "/dashboard/income?add=1",
+    icon: "wallet",
+    permission: "imports:manage",
   },
 ]
 
@@ -354,7 +375,7 @@ export function navItemVisible(item: Pick<NavItem, "permission" | "orPermission"
   return allowed && !item.hideFor?.includes(role)
 }
 
-const inProfile = (profile: ClientProfile, module: NavModule) => profile !== "recruitment" || module !== "business-development"
+const inProfile = (profile: ClientProfile, module: NavAction["module"]) => profile !== "recruitment" || module !== "business-development"
 
 export function actionsForRole(
   role: Role,
@@ -367,7 +388,7 @@ export function actionsForRole(
       navItemVisible(a, role) &&
       inProfile(profile, a.module) &&
       (!enabled ||
-        (enabled.includes(a.module) && [a.href, a.madeOn ?? a.href].every((href) => moduleAvailable(href, enabled, disabledParts)))),
+        ((a.module === "finance" || enabled.includes(a.module)) && [a.href, a.madeOn ?? a.href].every((href) => moduleAvailable(href, enabled, disabledParts)))),
   )
 }
 
@@ -596,6 +617,12 @@ export type PageFilter = {
  */
 export function pagesForRole(role: Role, filter: PageFilter = {}): NavGroup[] {
   const base = navFor(filter.profile ?? "full", filter.enabled, filter.disabledParts ?? [], filter.unavailable ?? [])
+  // A page two modules share (Follow-ups) needs one of them: without Business Development it is only for those who may see leads.
+  const held = (p?: Permission) => {
+    const owner = p && moduleForPermission(p)
+    return !!p && can(role, p) && (!owner || !filter.enabled || filter.enabled.includes(owner))
+  }
+  const shared = (i: NavItem) => !i.orPermission || held(i.permission) || held(i.orPermission)
   return [...base, ACCOUNT_NAV]
     .map((g) =>
       g === ACCOUNT_NAV
@@ -618,12 +645,6 @@ const DAILY = ["/dashboard", "/dashboard/candidates", "/dashboard/employers", "/
 /** The headings inside "More", by menu group. A group nobody placed keeps its own name, so no page can go missing. */
 const HEADING: Record<string, string> = {
   Overview: "Reports and Excel",
-  // A page two modules share (Follow-ups) needs one of them: without Business Development it is only for those who may see leads.
-  const held = (p?: Permission) => {
-    const owner = p && moduleForPermission(p)
-    return !!p && can(role, p) && (!owner || !filter.enabled || filter.enabled.includes(owner))
-  }
-  const shared = (i: NavItem) => !i.orPermission || held(i.permission) || held(i.orPermission)
   Data: "Reports and Excel",
   "HR Services": "Services and ads",
   Leads: "Services and ads",

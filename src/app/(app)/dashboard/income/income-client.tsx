@@ -177,6 +177,7 @@ export function IncomeTable({
   total,
   any,
   query,
+  add = false,
   canManage = false,
   canDelete = false,
   currencies = ["INR"],
@@ -193,6 +194,8 @@ export function IncomeTable({
   query: IncomeQuery
   /** The next free record ID, filled in for a new record. */
   nextId?: string
+  /** Opened from "+ New" (`?add=1`): starts with the empty form. */
+  add?: boolean
   canManage?: boolean
   /** Administrators only (records:archive): deleting is permanent, there is no archived state for income. */
   canDelete?: boolean
@@ -205,7 +208,12 @@ export function IncomeTable({
   const typeOptions = (["candidate", "employer", "hr_service"] as const).filter((t) => !allowedTypes || allowedTypes.includes(t))
   const live = useIncomeLive()
   const [record, setRecord] = useState<IncomeRow | null>(null)
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(add)
+  const [seenAdd, setSeenAdd] = useState(add)
+  if (add !== seenAdd) {
+    setSeenAdd(add)
+    if (add) setCreating(true)
+  }
   const [deleting, setDeleting] = useState<string | null>(null)
   // A saved record shows its new values at once, from the values just submitted. The page refresh that
   // follows can be slow (or serve the pre-edit payload), which left the old amount/status on screen after
@@ -276,6 +284,11 @@ export function IncomeTable({
   const close = () => {
     setCreating(false)
     setRecord(null)
+    if (!add) return
+    // Out of the address, so the same link works again and a reload does not open the form.
+    const url = new URL(window.location.href)
+    url.searchParams.delete("add")
+    router.replace(`${url.pathname}${url.search}`, { scroll: false })
   }
   const sendOnce = useSubmissionKey(submit)
   async function submit(form: FormData) {

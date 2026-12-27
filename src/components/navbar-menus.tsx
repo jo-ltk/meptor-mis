@@ -38,7 +38,7 @@ import { confirmDialog } from "@/components/confirm-dialog"
 import { MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
 import type { Reached } from "@/components/ui/on-reach"
 import { MODULE_IDS } from "@/lib/modules/registry"
-import { MODULE_LABEL, type NavAction } from "@/lib/nav"
+import { ACTION_LABEL, type NavAction } from "@/lib/nav"
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
 import { answerOf } from "@/lib/use-action"
 import { useOpen } from "@/lib/use-open"
@@ -50,7 +50,7 @@ const SEPARATOR = "mx-1 my-1 h-px bg-border"
 
 /** "+ New": start a record from anywhere, grouped by module. Two columns; on a phone, tiles two in a row, so it fits without scrolling. */
 export function CreateMenu({ actions, trigger, startOpen }: Reached & { actions: NavAction[] }) {
-  const groups = MODULE_IDS.map((module) => ({ module, items: actions.filter((a) => a.module === module) })).filter(
+  const groups = ([...MODULE_IDS, "finance"] as const).map((module) => ({ module, items: actions.filter((a) => a.module === module) })).filter(
     (g) => g.items.length > 0,
   )
   // Business Development has as many entries as the others together.
@@ -85,7 +85,7 @@ export function CreateMenu({ actions, trigger, startOpen }: Reached & { actions:
                 <Fragment key={g.module}>
                   {i > 0 && <MenuSeparator className={cn(SEPARATOR, "max-sm:mx-0 max-sm:mt-2")} />}
                   <MenuGroup>
-                    <MenuGroupLabel className={cn(MENU_LABEL, "px-2")}>{MODULE_LABEL[g.module]}</MenuGroupLabel>
+                    <MenuGroupLabel className={cn(MENU_LABEL, "px-2")}>{ACTION_LABEL[g.module]}</MenuGroupLabel>
                     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1 sm:gap-0">
                       {g.items.map((a) => {
                         const Icon = iconFor(a.icon)

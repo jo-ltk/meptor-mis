@@ -42,8 +42,11 @@ describe("top navbar shortcuts", () => {
         actionsForRole(role)
           .filter((a) => a.module === "business-development")
           .map((a) => a.title),
-      ).toEqual(["Company", "Enquiry", "Follow-up", "Quotation", "Invoice", "Payment received"])
+      ).toEqual(["Company", "Enquiry", "Follow-up", "Quotation", "Work order", "Invoice", "Payment received"])
     expect(new Set(NAV_ACTIONS.map((a) => a.href)).size).toBe(NAV_ACTIONS.length)
+    // Income can be added from anywhere by those who may write it.
+    const income = (role: "manager" | "recruiter" | "viewer") => actionsForRole(role).some((a) => a.title === "Income record")
+    expect([income("manager"), income("recruiter"), income("viewer")]).toEqual([true, false, false])
   })
 
   it("builds search links that the list pages read", () => {

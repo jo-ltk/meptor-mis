@@ -152,7 +152,7 @@ describe("recruitment-client navigation", () => {
   it("shortcuts and search never point to Business Development in the recruitment profile, and never exceed the role's permission", () => {
     for (const role of ROLES) {
       for (const a of actionsForRole(role, "recruitment")) {
-        expect(["recruitment", "hr-services"], a.href).toContain(a.module)
+        expect(["recruitment", "hr-services", "finance"], a.href).toContain(a.module)
         expect(pathHiddenForProfile("recruitment", a.href.split("?")[0].split("#")[0]), a.href).toBe(false)
         expect(can(role, a.permission)).toBe(true)
       }
