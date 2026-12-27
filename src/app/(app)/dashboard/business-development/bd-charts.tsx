@@ -6,6 +6,9 @@ import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from "@ui-sdk/react/t
 import { BarsChart, DonutChart, FunnelChart, TrendChart, type Series } from "@/components/charts"
 import type { ChartColorIndex } from "@/components/dashboard/chart-colors"
 import { CurrencySelect } from "@/components/dashboard/sdk"
+import { TAB, TAB_LIST } from "@/components/sdk/styles"
+import { GlidePill } from "@/components/sdk/glide-pill"
+import { cn } from "@/lib/utils"
 
 export type BdChartData = {
   currencies: string[]
@@ -45,16 +48,10 @@ export function BdCharts({ d }: { d: BdChartData }) {
       </h2>
       <Tabs defaultValue="overview" className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList
-            aria-label="Business development sections"
-            className="grid w-full grid-cols-3 gap-1 rounded-full border border-border bg-card p-1 shadow-card sm:inline-flex sm:w-auto"
-          >
+          <TabsList aria-label="Business development sections" className={cn(TAB_LIST, "max-sm:grid max-sm:w-full max-sm:grid-cols-3")}>
+            <GlidePill />
             {TABS.map((t) => (
-              <TabsTab
-                key={t.value}
-                value={t.value}
-                className="inline-flex h-11 min-w-0 cursor-default sm:h-9 items-center justify-center gap-2 rounded-full px-2 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:hover:bg-primary sm:px-4"
-              >
+              <TabsTab key={t.value} value={t.value} className={TAB}>
                 <TabsTabIcon className="hidden sm:inline-flex">
                   <t.icon className="size-4" />
                 </TabsTabIcon>

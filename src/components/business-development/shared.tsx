@@ -68,7 +68,7 @@ export function BdLink({ href, children }: { href: string; children: React.React
 /** The facts of a record. Empty ones show a dash, so staff see what is still missing. */
 export function BdFacts({ items }: { items: (readonly [label: string, value: React.ReactNode, wide?: boolean])[] }) {
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-body-sm sm:grid-cols-3">
+    <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(8rem,45%),1fr))] gap-x-6 gap-y-4 text-body-sm">
       {items.map(([label, value, wide]) => (
         <div key={label} className={wide ? "col-span-full" : "min-w-0"}>
           <dt className="text-caption text-muted-foreground">{label}</dt>

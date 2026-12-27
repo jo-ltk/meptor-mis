@@ -48,7 +48,7 @@ async function Content({ params, searchParams }: Props) {
         <BdCard key={b.currency} title={own.balances.length > 1 ? `Balance in ${b.currency}` : "Balance"}>
           <BdFacts
             items={[
-              ["Still to pay", <span key="o" className="text-xl font-semibold">{formatMinorAmount(b.outstandingMinor, b.currency)}</span>],
+              ["Still to pay", <span key="o" className="text-kpi">{formatMinorAmount(b.outstandingMinor, b.currency)}</span>],
               ["Invoiced", formatMinorAmount(b.amountMinor, b.currency)],
               ["Paid", formatMinorAmount(b.allocatedMinor, b.currency)],
             ]}

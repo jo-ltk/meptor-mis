@@ -111,7 +111,7 @@ export function DealTrack({
               {s.href && !current ? (
                 <Link
                   href={s.href}
-                  className={cn(box, "rounded-b-md outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring")}
+                  className={cn(box, "rounded-b-md outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/45")}
                 >
                   {body}
                 </Link>

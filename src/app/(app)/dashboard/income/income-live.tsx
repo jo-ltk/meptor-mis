@@ -5,7 +5,7 @@
  * figures, so deleting a record takes it out of Proposed, Expected and Outstanding in the same moment it leaves the list.
  */
 import { createContext, useCallback, useContext, useMemo, useState } from "react"
-import { ChevronDownIcon, WalletIcon } from "lucide-react"
+import { ChevronDownIcon } from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { MetricInfo } from "@/components/dashboard/sdk"
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
@@ -118,7 +118,6 @@ export function IncomeKpi({
       <KpiCard
         className="h-auto flex-1"
         label={`Got (${currency})`}
-        icon={WalletIcon}
         meta={
           <MetricInfo label={`money got in ${currency}`}>
             <b>Got</b>: collected income from {scope} only, by payment date in this period. It excludes BD payments. <b>Still to get</b>:
@@ -149,10 +148,9 @@ export function IncomeKpi({
             : null
         }
         footer={[{ label: `Still to get (${scope} only)`, value: formatMoney(c.outstanding, currency) }]}
-        footerInset
       />
       <Collapsible className="group/unbilled">
-        <CollapsibleTrigger className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-body-sm max-sm:min-h-11 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <CollapsibleTrigger className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-body-sm max-sm:min-h-11 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45">
           Not billed yet
           <ChevronDownIcon
             aria-hidden
@@ -160,7 +158,7 @@ export function IncomeKpi({
           />
         </CollapsibleTrigger>
         <CollapsiblePanel>
-          <p className="px-2 pb-1 text-body-sm text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">
+          <p className="px-2 pb-1 text-body-sm text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
             Proposed <b>{formatMoney(c.proposed, currency)}</b> · Expected <b>{formatMoney(c.expected, currency)}</b>
           </p>
         </CollapsiblePanel>

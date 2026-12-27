@@ -48,7 +48,7 @@ export function SavedBanner({ saved }: { saved: string }) {
       <button
         type="button"
         aria-label="Dismiss message"
-        className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-primary/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-primary/10 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:outline-none"
         onClick={() => setDismissed(true)}
       >
         <XIcon className="size-4" aria-hidden />

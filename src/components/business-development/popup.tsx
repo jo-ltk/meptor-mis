@@ -11,6 +11,7 @@ import { usePageDrawn } from "@/lib/page-drawn"
 import { SAVED } from "@/lib/saved-message"
 import { answerOf } from "@/lib/use-action"
 import { useRedraw } from "./use-redraw"
+import { cheer } from "@/components/fun/cheer"
 
 /** A form in the app's centred popup. It asks before unsaved typing is lost and closes itself once the form has saved. */
 export function Popup({
@@ -60,6 +61,7 @@ export function Popup({
         }
         onClose()
         const saved = url?.searchParams.get("saved") ?? ""
+        if (SAVED[saved] === SAVED.recorded) cheer()
         const tip = url && tipAfterSave(url.pathname, saved)
         if (!tip || !showTip(tip)) toast.success(typeof stay === "string" ? stay : (SAVED[saved] ?? "Saved."), tip ? { duration: 4000 } : undefined)
         return true

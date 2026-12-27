@@ -15,6 +15,7 @@ import { formatDate } from "@/lib/dates"
 import { requirePage } from "@/lib/session"
 import { cn } from "@/lib/utils"
 import { BdCharts } from "./bd-charts"
+import { formatInt } from "@/lib/format"
 
 export const metadata = { title: "Business Development" }
 
@@ -34,8 +35,8 @@ async function Content() {
   const { counts } = data
   const has = (href: string) => access.tabs.some((t) => t.href === href)
   const calls = [
-    { label: "Overdue calls", n: counts.overdue, queue: "overdue", tone: "border-destructive/40 bg-destructive-soft text-destructive" },
-    { label: "Calls to make today", n: counts.dueToday, queue: "due", tone: "border-warning/40 bg-warning-soft text-warning" },
+    { label: "Overdue calls", n: counts.overdue, queue: "overdue", tone: "text-destructive" },
+    { label: "Calls to make today", n: counts.dueToday, queue: "due", tone: "text-warning" },
   ].filter((x) => x.n > 0 && has(PAGE_OF.quote))
   const metrics: [string, number, string][] = [
     ["New enquiries", counts.new, "/dashboard/enquiries?status=New"],
@@ -64,11 +65,10 @@ async function Content() {
               key={x.queue}
               href={`/dashboard/enquiries?queue=${x.queue}`}
               className={cn(
-                "inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-label max-sm:min-h-11 max-sm:flex-1 max-sm:justify-center outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
-                x.tone,
+                "inline-flex min-h-10 items-center gap-2 rounded-md border border-border bg-card px-4 text-label transition-colors outline-none hover:border-input-hover focus-visible:ring-3 focus-visible:ring-ring/45 max-sm:min-h-11 max-sm:flex-1 max-sm:justify-center max-sm:px-2",
               )}
             >
-              <span className="text-base font-semibold tabular-nums">{x.n}</span>
+              <span className={cn("tabular-nums", x.tone)}>{formatInt(x.n)}</span>
               {x.label}
             </Link>
           ))}
@@ -86,9 +86,9 @@ async function Content() {
       >
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3 lg:grid-cols-5">
           {metrics.map(([label, value, href]) => (
-            <Link key={label} href={href} className="bg-card px-4 py-3 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+            <Link key={label} href={href} className="bg-card px-4 py-3 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:ring-inset">
               <dt className="text-caption text-muted-foreground">{label}</dt>
-              <dd className="text-xl font-semibold tabular-nums">{value}</dd>
+              <dd className="text-kpi tabular-nums">{value}</dd>
             </Link>
           ))}
         </dl>
@@ -100,7 +100,7 @@ async function Content() {
             <div className="grid gap-3 sm:grid-cols-2">
               {data.financial.map((x) => (
                 <div className="rounded-lg border p-4" key={x.currency}>
-                  <h3 className="font-semibold">{x.currency}</h3>
+                  <h3 className="font-medium">{x.currency}</h3>
                   <dl className="mt-3 grid gap-2 text-sm">
                     <div className="flex justify-between">
                       <dt>Invoiced</dt>
@@ -110,7 +110,7 @@ async function Content() {
                       <dt>Collected today</dt>
                       <dd>{formatMinorAmount(x.collectedMinor, x.currency)}</dd>
                     </div>
-                    <div className="flex justify-between font-semibold">
+                    <div className="flex justify-between font-medium">
                       <dt>Outstanding</dt>
                       <dd>{formatMinorAmount(x.outstandingMinor, x.currency)}</dd>
                     </div>

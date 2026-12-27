@@ -8,7 +8,7 @@ import type { Board, BoardCard } from "@/lib/business-development/flow"
 import { formatDate } from "@/lib/dates"
 import { formatInt, formatMoney } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { PHASE, PHASE_BUTTON, PhaseIcon, type Phase } from "@/components/sdk/stage-badge"
+import { PHASE, PhaseIcon, type Phase } from "@/components/sdk/stage-badge"
 import { BdStatus } from "./bd-list"
 import { StepButton, useOpenPopup } from "./steps"
 
@@ -118,19 +118,19 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
               aria-labelledby={`board-${key}`}
               className={cn(
                 PHASE[COLUMN_PHASE[key]],
-                "relative grid min-w-0 content-start gap-2 rounded-2xl border border-transparent bg-(--phase-soft)/70 p-2.5 transition-colors lg:min-h-80",
+                "relative grid min-w-0 content-start gap-2 rounded-2xl border border-transparent bg-secondary/60 p-2 transition-colors lg:min-h-80",
                 canDrop && "border-dashed border-(color:--phase) bg-(--phase-soft)",
                 canDrop && drag.over === key && "ring-2 ring-(--phase)",
                 drag && !canDrop && drag.column !== key && "opacity-60",
               )}
             >
-              <header className="px-1.5 pt-1 pb-1.5">
+              <header className="px-2 pt-2 pb-1">
                 <div className="flex items-center gap-1.5">
                   <PhaseIcon phase={COLUMN_PHASE[key]} />
                   <h2 id={`board-${key}`} className="text-card-title">
                     {c.title}
                   </h2>
-                  <span className="ms-auto rounded-full bg-card px-2.5 text-label leading-6 tabular-nums">{formatInt(total)}</span>
+                  <span className="ms-auto text-body-sm text-muted-foreground tabular-nums">{formatInt(total)}</span>
                 </div>
                 <p className="text-body-sm font-medium tabular-nums">
                   {money.length ? (
@@ -157,7 +157,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                         onDragStart={(e) => e.preventDefault()}
                         className={cn(
                           PHASE[COLUMN_PHASE[key]],
-                          "relative grid gap-2 rounded-xl border border-s-4 border-border border-s-(--phase) bg-card p-3 shadow-xs transition-shadow select-none hover:shadow-card",
+                          "relative grid gap-3 rounded-xl border border-border bg-card p-3 transition-shadow select-none hover:shadow-card",
                           dropped && "pointer-fine:cursor-grab",
                           drag?.card.id === card.id && "opacity-40",
                         )}
@@ -165,7 +165,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                         <div className="min-w-0">
                           <HoverLink
                             href={`${c.record}/${card.id}`}
-                            className="block truncate rounded-sm font-semibold outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring"
+                            className="block truncate rounded-sm font-medium outline-none after:absolute after:inset-0 focus-visible:ring-3 focus-visible:ring-ring/45"
                           >
                             {card.company}
                           </HoverLink>
@@ -173,7 +173,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                           {card.currency && card.amountMinor !== null && (
-                            <span className="font-semibold tabular-nums">
+                            <span className="font-medium tabular-nums">
                               {card.amountMinor > 0 ? formatMoney(card.amountMinor / 100, card.currency) : "All invoiced"}
                             </span>
                           )}
@@ -193,11 +193,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                             stay
                             size="sm"
                             variant="outline"
-                            // In the colour of the next column, when that is where it leads.
-                            className={cn(
-                              "relative z-10 w-full max-sm:h-11",
-                              dropped?.kind === step.kind && [PHASE[COLUMN_PHASE[target(key)]], PHASE_BUTTON],
-                            )}
+                            className="relative z-10 w-full max-sm:h-11"
                           />
                         )}
                       </li>
@@ -212,7 +208,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
                   href={c.all}
                   className={cn(
                     total <= cards.length && "sm:hidden",
-                    "rounded-xl px-3 py-2 max-sm:py-3.5 text-center text-body-sm font-medium text-primary outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring",
+                    "rounded-xl px-3 py-2 max-sm:py-3.5 text-center text-body-sm font-medium text-primary outline-none hover:bg-card focus-visible:ring-3 focus-visible:ring-ring/45",
                   )}
                 >
                   See all {formatInt(total)}
@@ -227,7 +223,7 @@ export function DealBoard({ board, can, today, columns }: { board: Board; can: C
           data-drop={PAID}
           className={cn(
             PHASE.done,
-            "sticky bottom-[calc(var(--app-tabs-h)+1rem)] z-20 rounded-2xl border-2 border-dashed border-(color:--phase) bg-(--phase-soft) px-4 py-6 text-center font-medium text-(color:--phase) shadow-pop",
+            "sticky bottom-4 z-20 rounded-2xl border-2 border-dashed border-(color:--phase) bg-(--phase-soft) px-4 py-6 text-center font-medium text-(color:--phase) shadow-pop",
             drag.over === PAID && "ring-2 ring-(--phase)",
           )}
         >

@@ -39,8 +39,8 @@ export function BdPage({
     <PageContainer>
       <StepHost>
         <PageHero
-          phoneBar={section === "/dashboard/business-development"}
-          eyebrow="Business Development"
+          // Its name is in the top bar of a phone already, unless this is one record.
+          phoneBar={section === "/dashboard/business-development" || !!access?.tabs.some((t) => t.label === title)}
           title={title}
           subtitle={subtitle}
           tabs={tabs}

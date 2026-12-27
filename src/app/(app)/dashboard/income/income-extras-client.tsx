@@ -23,6 +23,7 @@ import { deleteConsultantBudget, findOpenIncome, recordIncomePayment, saveConsul
 import { applyTargetChanges } from "@/lib/target-changes"
 import { useTargetLive } from "./target-live"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
+import { cheer } from "@/components/fun/cheer"
 
 /** The forms are only downloaded when somebody goes to open one. */
 const loadForms = () => import("./income-forms")
@@ -89,6 +90,7 @@ export function PaymentsCard({
       reference: value("reference"),
     })
     if (!res.ok) return { error: res.error, fields: "fields" in res ? res.fields : undefined }
+    cheer()
     toast.success("Payment recorded.", { description: "The amount still due is updated." })
     redraw()
     if (picked) {
@@ -189,7 +191,7 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
                   <TableCell className="text-right">
                     <WhileIncomePending fallback="…">{formatMoney(r.collected, r.currency)}</WhileIncomePending>
                   </TableCell>
-                  <TableCell className="text-right font-semibold">
+                  <TableCell className="text-right font-medium">
                     <WhileIncomePending fallback="…">{formatPct(r.achievement)}</WhileIncomePending>
                   </TableCell>
                   <TableCell className="max-w-64 whitespace-normal">
@@ -377,7 +379,7 @@ export function ConsultantsCard({
         )}
         {budgets.length > 0 && (
           <div className="space-y-2">
-            <h3 className="text-label font-semibold">Feedback and suggestions</h3>
+            <h3 className="text-label">Feedback and suggestions</h3>
             <ul className="space-y-3">
               {budgets.map((b) => (
                 <li key={b.id} className="rounded-md border p-3 text-sm">

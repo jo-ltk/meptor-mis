@@ -105,14 +105,14 @@ export function BdList({
     <HoverLink
       href={clear}
       scroll={false}
-      className="rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+      className="rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
     >
       Clear filters
     </HoverLink>
   )
   const what = label.toLowerCase()
   return (
-    <section aria-label={label} className="min-w-0 rounded-2xl border border-border bg-card shadow-card">
+    <section aria-label={label} className="@container min-w-0 rounded-2xl border border-border bg-card shadow-card">
       {(tabs || search || filters) && (
         <div className="grid gap-3 border-b border-border p-4 sm:p-5">
           {(search || filters) && (
@@ -133,11 +133,11 @@ export function BdList({
         <ul aria-label={label} className="divide-y divide-border">
           {rows.map((r) => (
             <li key={r.id} className="relative px-4 py-4 transition-colors hover:bg-muted/40 sm:px-5">
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 md:grid-cols-[minmax(0,1fr)_10rem_9rem_10rem]">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 @3xl:grid-cols-[minmax(0,1fr)_10rem_9rem_10rem]">
                 <div className="min-w-0">
                   <HoverLink
                     href={r.href}
-                    className="block truncate rounded-sm font-semibold text-foreground outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring"
+                    className="block truncate rounded-sm font-medium text-foreground outline-none after:absolute after:inset-0 focus-visible:ring-3 focus-visible:ring-ring/45"
                   >
                     {r.title}
                   </HoverLink>
@@ -150,12 +150,12 @@ export function BdList({
                     ))}
                   </div>
                 </div>
-                <div className="justify-self-end md:justify-self-start">{r.status}</div>
-                <div className={cn("text-left tabular-nums md:text-right", !r.amount && "max-md:hidden")}>
-                  <div className="font-semibold">{r.amount}</div>
+                <div className="justify-self-end @3xl:justify-self-start">{r.status}</div>
+                <div className={cn("text-left tabular-nums @3xl:text-right", !r.amount && "@max-3xl:hidden")}>
+                  <div className="font-medium">{r.amount}</div>
                   {r.amountNote && <div className="text-caption text-muted-foreground">{r.amountNote}</div>}
                 </div>
-                <div className={cn("relative z-10 flex justify-end", !r.action && "max-md:hidden")}>{r.action}</div>
+                <div className={cn("relative z-10 flex justify-end", !r.action && "@max-3xl:hidden")}>{r.action}</div>
               </div>
               {r.more && <div className="relative z-10 mt-3">{r.more}</div>}
             </li>

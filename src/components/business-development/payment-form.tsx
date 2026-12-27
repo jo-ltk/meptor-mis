@@ -211,7 +211,7 @@ function Split({ invoices, chosen, currency: first }: { invoices: OpenInvoice[];
         <h3 className="font-medium">Where this money goes</h3>
         <button
           type="button"
-          className="rounded-sm text-body-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          className="rounded-sm text-body-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
           onClick={() => setOwn(own ? null : Object.fromEntries(Object.entries(auto).map(([id, n]) => [id, major(n)])))}
         >
           {own ? "Do it for me" : "Change"}
@@ -241,7 +241,7 @@ function Split({ invoices, chosen, currency: first }: { invoices: OpenInvoice[];
               ) : (
                 <span className="shrink-0 text-right">
                   <input type="hidden" name="allocationAmount" value={major(parts[x.id])} />
-                  <span className="block font-semibold tabular-nums">{money(parts[x.id])}</span>
+                  <span className="block font-medium tabular-nums">{money(parts[x.id])}</span>
                   <span className="block text-caption text-muted-foreground">
                     {parts[x.id] >= x.outstandingMinor ? "Paid in full" : `${money(x.outstandingMinor - parts[x.id])} still to pay`}
                   </span>

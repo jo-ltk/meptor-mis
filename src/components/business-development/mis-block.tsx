@@ -8,6 +8,9 @@ import { formatMinorAmount } from "@/lib/business-development/rules"
 import type { bdReport } from "@/lib/business-development/service"
 import { formatDate } from "@/lib/dates"
 import { formatInt } from "@/lib/format"
+import { TAB, TAB_LIST } from "@/components/sdk/styles"
+import { GlidePill } from "@/components/sdk/glide-pill"
+import { cn } from "@/lib/utils"
 
 type Report = Awaited<ReturnType<typeof bdReport>>
 type Stat = readonly [label: string, value: number, alert?: boolean, meaning?: string]
@@ -84,7 +87,7 @@ export function BdMISBlock({ report }: { report: Report }) {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 *:min-w-0">
         {groups.map((g) => (
           <section key={g.title} className="rounded-xl border bg-card p-4 text-sm shadow-card">
-            <h3 className="mb-3 text-overline text-muted-foreground uppercase">{g.title}</h3>
+            <h3 className="mb-3 text-caption text-muted-foreground">{g.title}</h3>
             <dl className="grid gap-2">
               {g.stats.map(([label, value, alert, meaning]) => (
                 <div key={label} className="flex items-baseline justify-between gap-3">
@@ -92,9 +95,7 @@ export function BdMISBlock({ report }: { report: Report }) {
                     {label}
                     {meaning && <span className="block text-caption">{meaning}</span>}
                   </dt>
-                  <dd className={alert ? "font-semibold text-destructive tabular-nums" : "font-semibold tabular-nums"}>
-                    {formatInt(value)}
-                  </dd>
+                  <dd className={alert ? "font-medium text-destructive tabular-nums" : "font-medium tabular-nums"}>{formatInt(value)}</dd>
                 </div>
               ))}
             </dl>
@@ -145,7 +146,7 @@ export function BdMISBlock({ report }: { report: Report }) {
                   <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
                     {formatMinorAmount(x.collectedMinor, x.currency)}
                   </TableCell>
-                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-semibold">
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-medium">
                     {formatMinorAmount(x.outstandingMinor, x.currency)}
                   </TableCell>
                 </TableRow>
@@ -164,14 +165,11 @@ export function BdMISBlock({ report }: { report: Report }) {
           <Tabs defaultValue={dimensions[0].value} className="flex min-w-0 flex-col gap-3">
             <TabsList
               aria-label="Enquiry breakdown"
-              className="inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-card p-1 max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:[&>*]:h-11 max-sm:[&>*]:px-1"
+              className={cn(TAB_LIST, "w-fit max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:[&>*]:px-1")}
             >
+              <GlidePill />
               {dimensions.map((d) => (
-                <TabsTab
-                  key={d.value}
-                  value={d.value}
-                  className="inline-flex h-8 cursor-default items-center justify-center gap-1.5 rounded-full px-3 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:hover:bg-primary"
-                >
+                <TabsTab key={d.value} value={d.value} className={TAB}>
                   {d.label}
                   <span className="tabular-nums opacity-70">{formatInt(d.rows.length)}</span>
                 </TabsTab>
@@ -194,7 +192,7 @@ export function BdMISBlock({ report }: { report: Report }) {
                     {d.rows.map((x) => (
                       <TableRow key={x.id}>
                         <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 whitespace-normal break-words">{x.name}</TableCell>
-                        <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-semibold">
+                        <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-medium">
                           {formatInt(x.count)}
                         </TableCell>
                       </TableRow>

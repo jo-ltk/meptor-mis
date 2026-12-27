@@ -21,9 +21,9 @@ const blank = (key: number, description = ""): Row => ({ key, description, quant
 const textOf = (rows: Row[]) =>
   JSON.stringify(rows.map(({ description, quantity, unitPrice, discount, taxRate }) => ({ description, quantity, unitPrice, discount, taxRate })))
 const cell =
-  "h-9 w-full rounded-md border border-input bg-input-background px-2 text-sm outline-none hover:border-input-hover focus-visible:ring-2 focus-visible:ring-ring"
+  "h-9 w-full rounded-md border border-input bg-input-background px-2 text-sm outline-none hover:border-input-hover focus-visible:ring-3 focus-visible:ring-ring/45"
 
-const link = "rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+const link = "rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
 
 /**
  * Quotation line-item editor. Live totals use the same integer minor-unit rules as the server (rules.ts); the server
@@ -239,7 +239,7 @@ export function QuotationItemsEditor({
             </div>
           </>
         )}
-        <div className="flex justify-between text-base font-semibold">
+        <div className="flex justify-between text-base font-medium">
           <dt>Total</dt>
           <dd data-testid="quote-grand-total">{fmt(sum((l) => l.totalMinor))}</dd>
         </div>

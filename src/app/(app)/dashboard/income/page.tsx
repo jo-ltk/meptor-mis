@@ -315,9 +315,9 @@ async function Content({ searchParams }: Props) {
               return (
                 <TableRow key={b.currency}>
                   <TableCell className="font-medium">{b.currency}</TableCell>
-                  <TableCell className="text-right font-semibold">{formatMoney(b.paid, b.currency)}</TableCell>
+                  <TableCell className="text-right font-medium">{formatMoney(b.paid, b.currency)}</TableCell>
                   <TableCell className="text-right">{b.payments.toLocaleString("en-IN")}</TableCell>
-                  <TableCell className="text-right font-semibold">
+                  <TableCell className="text-right font-medium">
                     <CombinedCollected
                       server={{ proposed: 0, expected: 0, outstanding: 0, collected: b.own }}
                       currency={b.currency}
@@ -326,7 +326,7 @@ async function Content({ searchParams }: Props) {
                   </TableCell>
                   {owed && <TableCell className="text-right">{formatMoney(b.unpaid?.bd ?? 0, b.currency)}</TableCell>}
                   {owed && (
-                    <TableCell className="text-right font-semibold">
+                    <TableCell className="text-right font-medium">
                       <CombinedOutstanding
                         server={{ proposed: 0, expected: 0, collected: 0, outstanding: b.unpaid?.own ?? 0 }}
                         currency={b.currency}
@@ -461,7 +461,7 @@ async function Content({ searchParams }: Props) {
                           {c.byType.map((t) => (
                             <TableRow key={t.type}>
                               <TableCell className="font-medium">{t.label}</TableCell>
-                              <TableCell className="text-right font-semibold">
+                              <TableCell className="text-right font-medium">
                                 <WhileIncomePending fallback="…">{formatMoney(t.collected, c.currency)}</WhileIncomePending>
                               </TableCell>
                               <TableCell className="text-right">

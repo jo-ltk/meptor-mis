@@ -71,7 +71,7 @@ async function Content({ params, searchParams }: Props) {
       section="/dashboard/invoices"
       payFrom={d.archive.archivedAt ? null : { id: d.company.id, name: d.company.name }}
       action={
-        <Button nativeButton={false} render={<a href={pdf} download data-testid="invoice-download-pdf" />}>
+        <Button variant="outline" nativeButton={false} render={<a href={pdf} download data-testid="invoice-download-pdf" />}>
           <DownloadIcon />
           Download PDF
         </Button>
@@ -113,9 +113,10 @@ async function Content({ params, searchParams }: Props) {
             items={[
               [
                 "Still to pay",
-                <span key="o" data-testid="invoice-outstanding" className="text-xl font-semibold">
+                <span key="o" data-testid="invoice-outstanding" className="text-kpi whitespace-nowrap">
                   {money(d.outstandingMinor, i.currency)}
                 </span>,
+                true,
               ],
               ["Invoiced", money(i.amountMinor, i.currency)],
               ["Paid", money(d.allocatedMinor, i.currency)],

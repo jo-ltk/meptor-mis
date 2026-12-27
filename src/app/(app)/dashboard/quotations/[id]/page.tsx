@@ -51,6 +51,7 @@ async function Content({ params, searchParams }: Props) {
       section="/dashboard/quotations"
       action={
         <Button
+          variant="outline"
           nativeButton={false}
           render={<a href={`/api/business-development/quotations/${q.id}/pdf`} download data-testid="quotation-download-pdf" />}
         >
@@ -108,7 +109,7 @@ async function Content({ params, searchParams }: Props) {
                   <dd>{value}</dd>
                 </div>
               ))}
-            <div className="flex justify-between border-t pt-2 text-base font-semibold">
+            <div className="flex justify-between border-t pt-2 text-base font-medium">
               <dt>Total</dt>
               <dd>{money(q.amountMinor, q.currency)}</dd>
             </div>

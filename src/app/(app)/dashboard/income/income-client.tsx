@@ -35,6 +35,8 @@ import { SAVED_ROW_MS, useIncomeLive } from "./income-live"
 import { INCOME_PAGE, INCOME_SORTS, type IncomeQuery } from "./income-query"
 import { useTargetLive } from "./target-live"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
+import { TAB, TAB_LIST } from "@/components/sdk/styles"
+import { GlidePill } from "@/components/sdk/glide-pill"
 
 /** The forms are only downloaded when somebody goes to open one. */
 const loadForms = () => import("./income-forms")
@@ -85,13 +87,14 @@ export function IncomeTabs({ items }: { items: IncomeTab[] }) {
     <Tabs defaultValue={items[0].value} className="grid min-w-0 gap-4">
       <TabsList
         aria-label="Parts of this page"
-        className="flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]"
+        className={cn(TAB_LIST, "w-fit")}
       >
+        <GlidePill />
         {items.map((x) => (
           <TabsTab
             key={x.value}
             value={x.value}
-            className="-mb-px h-11 shrink-0 cursor-pointer border-b-2 border-transparent px-4 text-label whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:border-primary aria-selected:text-foreground"
+            className={TAB}
           >
             {x.label}
           </TabsTab>
@@ -484,7 +487,7 @@ function IncomeItem({ row, busy, onEdit, onDelete }: { row: IncomeRow; busy: boo
         <StatusBadge tone={STATUS_TONE[row.status] ?? "neutral"}>{INCOME_STATUS_LABEL[row.status as IncomeStatus] ?? row.status}</StatusBadge>
       </div>
       <div className="text-right tabular-nums max-sm:col-span-2">
-        <p className="font-semibold">{formatMoney(row.amount, row.currency)}</p>
+        <p className="font-medium">{formatMoney(row.amount, row.currency)}</p>
         <p className="text-caption text-muted-foreground">Got {formatMoney(row.paid, row.currency)}</p>
       </div>
       <div className="z-10 justify-self-end max-sm:absolute max-sm:top-3 max-sm:right-3 sm:relative">
@@ -651,7 +654,7 @@ export function TargetsCard({
     {
       accessorKey: "amount",
       header: () => <div className="text-right">Goal</div>,
-      cell: ({ row }) => <div className="text-right font-semibold">{formatMoney(row.original.amount, row.original.currency)}</div>,
+      cell: ({ row }) => <div className="text-right font-medium">{formatMoney(row.original.amount, row.original.currency)}</div>,
       meta: { label: "Goal" },
     },
     {
@@ -703,7 +706,7 @@ export function TargetsCard({
           mobileRow={(row) => (
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-semibold tabular-nums">{formatMoney(row.amount, row.currency)}</p>
+                <p className="font-medium tabular-nums">{formatMoney(row.amount, row.currency)}</p>
                 <div className="text-body-sm">{periodOf(row)}</div>
                 <p className="text-caption text-muted-foreground">{INCOME_TYPE_LABEL[row.incomeType as IncomeType | "all"]}</p>
                 {row.notes && <p className="mt-1 text-caption text-muted-foreground [overflow-wrap:anywhere]">{row.notes}</p>}
