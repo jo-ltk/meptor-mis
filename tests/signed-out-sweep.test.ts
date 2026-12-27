@@ -2,7 +2,7 @@
  * Every API route and every server action, called by somebody who is not signed in. None may answer with success or reach the
  * database before it has refused. New files are found by themselves, so a route added without a guard fails here.
  */
-import { describe, expect, it, vi } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 
 const touched = vi.hoisted(() => [] as string[])
 vi.mock("next/headers", () => ({
@@ -41,14 +41,22 @@ const ID = "11111111-1111-4111-8111-111111111111"
 const routes = import.meta.glob("../src/app/api/**/route.ts")
 const actions = import.meta.glob("../src/app/**/*actions.ts")
 
+type Module = Record<string, unknown>
+const loaded = { routes: [] as [string, Module][], actions: [] as [string, Module][] }
+
 describe("nobody signed in", () => {
-  it("gets a refusal from every API route", { timeout: 60_000 }, async () => {
+  // Nearly all the time of this file is reading the whole app in, which is slow on a busy computer; the calls themselves are quick.
+  beforeAll(async () => {
+    for (const [file, load] of Object.entries(routes)) loaded.routes.push([file, (await load()) as Module])
+    for (const [file, load] of Object.entries(actions)) loaded.actions.push([file, (await load()) as Module])
+  }, 240_000)
+
+  it("gets a refusal from every API route", async () => {
     const wrong: string[] = []
     let called = 0
-    for (const [file, load] of Object.entries(routes)) {
+    for (const [file, mod] of loaded.routes) {
       const name = file.replace("../src/app/api/", "").replace("/route.ts", "")
       if (PUBLIC_ROUTES.includes(name)) continue
-      const mod = (await load()) as Record<string, unknown>
       const { NextRequest } = await import("next/server")
       for (const method of METHODS) {
         const handler = mod[method] as ((req: Request, ctx: unknown) => Promise<Response>) | undefined
@@ -72,11 +80,11 @@ describe("nobody signed in", () => {
     expect(called).toBeGreaterThan(40)
   })
 
-  it("gets a refusal from every server action", { timeout: 60_000 }, async () => {
+  it("gets a refusal from every server action", async () => {
     const wrong: string[] = []
     let called = 0
-    for (const [file, load] of Object.entries(actions)) {
-      for (const [name, action] of Object.entries((await load()) as Record<string, unknown>)) {
+    for (const [file, mod] of loaded.actions) {
+      for (const [name, action] of Object.entries(mod)) {
         if (typeof action !== "function") continue
         called++
         for (const input of [new FormData(), {}]) {
