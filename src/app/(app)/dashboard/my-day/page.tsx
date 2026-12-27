@@ -13,6 +13,7 @@ import { HoverLink } from "@/components/hover-link"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
+import { RecordAvatar } from "@/components/records/record-parts"
 import { OverdueBadge } from "@/components/sdk/overdue-badge"
 import { Notice, SectionHeading } from "@/components/sdk/surface"
 import { buttonVariants } from "@/components/ui/button"
@@ -218,7 +219,12 @@ async function Content({ searchParams }: Props) {
             rows={work.interviews.rows.map((x) => ({
               id: x.id,
               href: x.vacancyId ? `/dashboard/vacancies?vacancy=${x.vacancyId}` : `/dashboard/candidates?scope=all&lead=${x.candidateId}`,
-              title: x.candidate,
+              title: (
+                <span className="inline-flex items-center gap-2">
+                  <RecordAvatar name={x.candidate} size="sm" />
+                  {x.candidate}
+                </span>
+              ),
               sub: [x.title, x.employer].filter(Boolean).join(" · "),
               facts: [x.date === today ? "Today" : formatDate(x.date)],
               status: x.date < today && <OverdueBadge days={daysBetween(x.date, today)} />,
@@ -256,7 +262,11 @@ async function Content({ searchParams }: Props) {
                 title: v.title,
                 sub: v.employerName,
                 facts: [v.location, `Opened ${formatDate(v.openedDate)}`],
-                status: `${formatInt(v.positions)} ${v.positions === 1 ? "position" : "positions"}`,
+                status: (
+                  <span className="text-body-sm text-muted-foreground">
+                    {formatInt(v.positions)} {v.positions === 1 ? "position" : "positions"}
+                  </span>
+                ),
               }))}
             empty={{ title: "Every open job has people in progress" }}
           />

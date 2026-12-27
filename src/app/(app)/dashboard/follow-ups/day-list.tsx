@@ -63,7 +63,7 @@ export function DayList({ days, today }: { days: [date: string, items: FollowUpI
                       </div>
                       <div className="min-w-0 max-lg:order-3">{x.stage ? <StageBadge {...x.stage} /> : <BdStatus status={x.status!} />}</div>
                       <p className="min-w-0 truncate text-muted-foreground max-lg:order-4 max-lg:text-right">
-                        <span className="lg:hidden">For </span>
+                        {x.owner && <span className="lg:hidden">For </span>}
                         {x.owner || "Not assigned"}
                       </p>
                       <div className="relative z-10 flex items-center justify-end gap-2 max-lg:order-5 max-lg:col-span-2 max-lg:justify-start">
