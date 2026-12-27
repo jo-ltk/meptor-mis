@@ -11,7 +11,14 @@ import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 import type { reportContext } from "@/lib/page-context"
 import { periodQuery, PRESETS } from "@/lib/period"
 import { can } from "@/lib/permissions"
-import { moneyByCurrency, unpaidByCurrency, type BdIncome, type PlatformSummary } from "@/lib/reporting/reports"
+import {
+  incomeTrendMonths,
+  moneyByCurrency,
+  previousRange,
+  unpaidByCurrency,
+  type BdIncome,
+  type PlatformSummary,
+} from "@/lib/reporting/reports"
 
 type Ctx = Awaited<ReturnType<typeof reportContext>>
 /** undefined: Business Development is off or not this user's. null: it could not be read. */
@@ -87,13 +94,20 @@ export function PeriodPulse({
     const owed = bd ? ((await overview)?.owed[0] ?? null) : undefined
     return { rows: unpaidByCurrency(ctx.engine, ctx.today, owed), withBd: !!owed, missing: owed === null }
   }
+  const goal = goalOf(money, ctx.engine.settings.baseCurrency, range, ctx.today, toDate)
   return (
     <Pulse
       period={
         (noun === "period" && ctx.preset !== "custom" && PRESETS.find((p) => p.value === ctx.preset)?.label) || formatRangeShort(range)
       }
       unpaid={unpaid()}
-      goal={goalOf(money, ctx.engine.settings.baseCurrency, range, ctx.today, toDate)}
+      goal={goal}
+      before={ctx.engine.collected(previousRange(range), null, goal.currency)}
+      trend={incomeTrendMonths(range).map((m) => ({
+        from: m.from,
+        received: ctx.engine.collected(m, null, goal.currency),
+        goal: ctx.engine.target(m, null, goal.currency),
+      }))}
       money={money}
       bd={bd}
       summary={summary}

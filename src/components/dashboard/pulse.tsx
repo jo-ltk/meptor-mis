@@ -1,48 +1,43 @@
 import { Suspense } from "react"
 import { HoverLink as Link } from "@/components/hover-link"
-import {
-  ArrowRightIcon,
-  CircleCheckIcon,
-  ClockIcon,
-  PartyPopperIcon,
-  TargetIcon,
-  TrendingUpIcon,
-  TriangleAlertIcon,
-  type LucideIcon,
-} from "lucide-react"
+import { ArrowRightIcon, CircleCheckIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react"
+import { AreaTrend, type TrendPoint } from "@/components/dashboard/area-trend"
 import { KpiCard, TargetBar } from "@/components/dashboard/kpi-card"
 import { MetricInfo } from "@/components/dashboard/sdk"
+import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { GOAL_WORDS, type Goal, type GoalState, type NextAction } from "@/lib/dashboard/pulse"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import type { BdIncome, MoneyByCurrency, PlatformSummary, Unpaid } from "@/lib/reporting/reports"
 import { cn } from "@/lib/utils"
+import { formatMonth } from "@/lib/dates"
 
-const CARD = "flex min-w-0 flex-col rounded-2xl border border-border bg-card p-6 shadow-card"
-/** Below a laptop a card dissolves into its parts: the first keeps the frame, the small print moves under the figures. */
-const SPLIT = "max-lg:contents"
-const FIRST = "min-w-0 max-lg:rounded-2xl max-lg:border max-lg:border-border max-lg:bg-card max-lg:p-4 max-lg:shadow-card sm:max-lg:p-6"
-
-const LOOK: Record<GoalState, { icon: LucideIcon; tone: string }> = {
-  done: { icon: PartyPopperIcon, tone: "bg-success-soft text-success" },
-  "on-track": { icon: TrendingUpIcon, tone: "bg-success-soft text-success" },
-  close: { icon: ClockIcon, tone: "bg-warning-soft text-warning" },
-  behind: { icon: TriangleAlertIcon, tone: "bg-destructive-soft text-destructive" },
-  none: { icon: TargetIcon, tone: "bg-muted text-muted-foreground" },
+const LOOK: Record<GoalState, React.ComponentProps<typeof Badge>["variant"]> = {
+  done: "success",
+  "on-track": "success",
+  close: "warning",
+  behind: "destructive",
+  none: "muted",
 }
 
 type UnpaidNow = Promise<{ rows: Unpaid[]; withBd: boolean; missing: boolean }>
+type Actions = Promise<{ list: NextAction[]; missing?: boolean }>
 type Noun = "week" | "month" | "period"
+/** Money received and the goal, month by month, in the goal's currency. */
+export type MoneyTrend = { from: string; received: number; goal: number }[]
 
 /**
- * The first screen of the Dashboard, Weekly MIS and Monthly MIS: the one thing to do next, the money goal against what came in, and three
- * figures. Everything else on those pages is closed below it.
+ * The first screen of the Dashboard, Weekly MIS and Monthly MIS: four figures, the one thing to do next, the money goal with its months,
+ * and what waits after that. Everything else on those pages is closed below it.
  */
 export function Pulse({
   period,
   goal,
   money,
+  before,
+  trend,
   bd,
   unpaid,
   summary,
@@ -51,10 +46,13 @@ export function Pulse({
   goalHref,
   actions,
 }: {
-  /** The dates shown, in words. Phones say it on the money card, where the page title is not shown. */
+  /** The dates shown, in words. */
   period: string
   goal: Goal
   money: readonly MoneyByCurrency[]
+  /** Received in the period before, in the goal's currency. */
+  before: number
+  trend: MoneyTrend
   /** Business Development payments of the period; left out when this user has none to see. */
   bd?: Promise<BdIncome>
   /** Money billed and not paid as of today, whatever period is shown. */
@@ -65,38 +63,38 @@ export function Pulse({
   dates: string
   /** Where a goal is set, for people who may. */
   goalHref?: string
-  actions: Promise<{ list: NextAction[]; missing?: boolean }>
+  actions: Actions
 }) {
   const { enquiries, converted } = summary.total
   const best = summary.platforms.filter((p) => p.platform !== "other").sort((a, b) => b.enquiries.value - a.enquiries.value)[0]
   const top = best?.enquiries.value ? best : null
-  const before = (n: number) => `${formatInt(n)} in the ${noun} before`
+  const was = (n: string) => `${n} the ${noun} before`
+  const change = pctChange(goal.got, before)
   return (
-    <section aria-label="This period at a glance" className="grid gap-3 lg:grid-cols-5 lg:gap-4">
-      <Suspense
-        fallback={
-          // Phones show it as two cards. Both keep their place, so nothing below them jumps.
-          <>
-            <Skeleton className="h-47 rounded-2xl lg:col-span-2 lg:h-auto" />
-            <Skeleton className="order-1 h-55 rounded-2xl lg:hidden" />
-          </>
-        }
-      >
-        <NextUp actions={actions} />
-      </Suspense>
-      <GoalCard period={period} goal={goal} money={money} bd={bd} unpaid={unpaid} href={goalHref} dates={dates} />
-      <div className="grid grid-cols-3 gap-2 sm:gap-4 lg:col-span-5">
+    <section aria-label="This period at a glance" data-rise className="grid min-w-0 gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <KpiCard
+          roll
+          label="Money received"
+          // From one crore the short form: the card below has the full amount.
+          value={formatMoney(goal.got, goal.currency, { compact: goal.got >= 1e7 })}
+          href={`/dashboard/income?${dates}`}
+          delta={change}
+          comparison={was(formatMoney(before, goal.currency, { compact: before >= 1e5 }))}
+        />
+        <KpiCard
+          roll
           label="New enquiries"
           value={formatInt(enquiries.value)}
           delta={pctChange(enquiries.value, enquiries.previous)}
-          comparison={before(enquiries.previous)}
+          comparison={was(formatInt(enquiries.previous))}
         />
         <KpiCard
+          roll
           label="Joined, placed or won"
           value={formatInt(converted.value)}
           delta={pctChange(converted.value, converted.previous)}
-          comparison={before(converted.previous)}
+          comparison={was(formatInt(converted.previous))}
         />
         <KpiCard
           label="Best ad source"
@@ -106,6 +104,20 @@ export function Pulse({
           comparison={top && <>{formatPct((top.enquiries.value / enquiries.value) * 100)} of enquiries</>}
         />
       </div>
+      <Suspense fallback={<Skeleton className="h-36 rounded-xl sm:h-20" />}>
+        <NextUp actions={actions} />
+      </Suspense>
+      <div className="grid min-w-0 gap-4 lg:grid-cols-5">
+        <GoalCard period={period} goal={goal} money={money} change={change} trend={trend} noun={noun} bd={bd} href={goalHref} dates={dates} />
+        <Card className="gap-8 px-(--card-spacing) lg:col-span-2">
+          <Suspense fallback={<Skeleton className="h-40" />}>
+            <AfterThat actions={actions} />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="mt-auto h-14" />}>
+            <NotPaid unpaid={unpaid} />
+          </Suspense>
+        </Card>
+      </div>
     </section>
   )
 }
@@ -114,25 +126,40 @@ function GoalCard({
   period,
   goal,
   money,
+  change,
+  trend,
+  noun,
   bd,
-  unpaid,
   href,
   dates,
 }: {
   period: string
   goal: Goal
   money: readonly MoneyByCurrency[]
+  change: number | null
+  trend: MoneyTrend
+  noun: Noun
   bd?: Promise<BdIncome>
-  unpaid: UnpaidNow
   href?: string
   dates: string
 }) {
-  const { icon: Icon, tone } = LOOK[goal.state]
   const amount = (n: number) => formatMoney(n, goal.currency)
   const others = money.filter((m) => m.currency !== goal.currency && m.collected)
+  const withGoal = trend.some((x) => x.goal > 0)
+  const points = trend.map((x): TrendPoint => {
+    const name = formatMonth(x.from)
+    return {
+      label: name.split(" ")[0],
+      name,
+      values: withGoal ? [x.received, x.goal] : [x.received],
+      texts: withGoal ? [amount(x.received), amount(x.goal)] : [amount(x.received)],
+    }
+  })
+  const flat = change !== null && Math.abs(change) < 0.05
+  const Trend = (change ?? 0) < 0 ? TrendingDownIcon : TrendingUpIcon
   return (
-    <div className={cn(CARD, SPLIT, "lg:col-span-3")}>
-      <div className={FIRST}>
+    <Card className="gap-5 px-(--card-spacing) lg:col-span-3">
+      <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-card-title">
             Money goal
@@ -141,39 +168,20 @@ function GoalCard({
               added together.
             </MetricInfo>
           </h2>
-          <span className={cn("inline-flex h-9 items-center gap-2 rounded-full px-4 text-base font-semibold", tone)}>
-            <Icon aria-hidden className="size-4" />
-            {GOAL_WORDS[goal.state]}
-          </span>
+          <Badge variant={LOOK[goal.state]}>{GOAL_WORDS[goal.state]}</Badge>
         </div>
-        <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 max-md:mt-1">
-          <span className="max-w-full min-w-0 text-4xl font-semibold tracking-tight [overflow-wrap:anywhere] tabular-nums sm:text-5xl">
-            {amount(goal.got)}
-          </span>
-          <span className="text-lg text-muted-foreground">
-            {goal.goal > 0 ? (
-              <>
-                got of <b className="font-semibold text-foreground tabular-nums">{amount(goal.goal)}</b>
-              </>
-            ) : (
-              "got so far"
-            )}
-            <span className="text-base md:hidden"> · {period}</span>
-          </span>
+        <p className="text-body-sm text-muted-foreground tabular-nums">
+          {goal.goal > 0 ? `${amount(goal.got)} of ${amount(goal.goal)}` : `${amount(goal.got)} received`} · {period}
         </p>
         {goal.goal > 0 && (
-          <TargetBar
-            actual={goal.got}
-            target={goal.goal}
-            pace={goal.daysLeft ? goal.pace : undefined}
-            phoneBarOnly
-            format={(n) => formatMoney(n, goal.currency, { compact: true })}
-          />
+          <div className="mt-4">
+            <TargetBar barOnly actual={goal.got} target={goal.goal} pace={goal.daysLeft ? goal.pace : undefined} format={amount} />
+          </div>
         )}
-        <p className="mt-4 text-base max-md:mt-2">
+        <p className="mt-3 text-body-sm">
           {goal.state === "none" ? (
             href ? (
-              <Link href={href} className="font-medium text-primary underline underline-offset-4">
+              <Link href={href} className="font-medium text-primary-ink underline-offset-4 hover:underline">
                 Set a money goal
               </Link>
             ) : (
@@ -181,42 +189,52 @@ function GoalCard({
             )
           ) : goal.state === "done" ? (
             <>
-              <b className="font-semibold tabular-nums">{amount(goal.got - goal.goal)}</b> more than the goal. Well done!
+              <b className="tabular-nums">{amount(goal.got - goal.goal)}</b> more than the goal. Well done!
             </>
           ) : (
             <>
-              <b className="font-semibold tabular-nums">{amount(goal.left)}</b>{" "}
+              <b className="tabular-nums">{amount(goal.left)}</b>{" "}
               {goal.daysLeft
                 ? `to go, ${goal.daysLeft === 1 ? "today is the last day" : `${formatInt(goal.daysLeft)} days left`}`
                 : "short of the goal"}
             </>
           )}
-          {(goal.state !== "none" || !href) && (
-            <>
-              {" "}
-              <Link
-                href={`/dashboard/income?${dates}`}
-                className="font-medium whitespace-nowrap text-primary underline-offset-4 hover:underline focus-visible:underline"
-              >
-                Open income
-              </Link>
-            </>
-          )}
         </p>
       </div>
-      <div className="mt-auto pt-3 text-caption text-muted-foreground max-lg:order-2 max-lg:px-1 max-lg:pt-0 max-lg:text-sm">
+      {points.length > 1 && <AreaTrend points={points} series={withGoal ? ["Received", "Goal"] : ["Received"]} label="Money received by month" />}
+      <div className="mt-auto grid gap-1 text-body-sm text-muted-foreground">
+        {change !== null && (
+          <p className="flex items-center gap-1.5 font-medium text-foreground">
+            {flat ? `Same as the ${noun} before` : `Trending ${change > 0 ? "up" : "down"} by ${formatPct(Math.abs(change))} this ${noun}`}
+            {!flat && <Trend aria-hidden className="size-4" />}
+          </p>
+        )}
         <p>
           Recruitment and HR services.
           {others.length > 0 && ` Also ${others.map((m) => formatMoney(m.collected, m.currency)).join(" and ")}.`}
           {bd && (
-            <Suspense fallback={<span aria-hidden className="block h-10 lg:h-4" />}>
+            <Suspense fallback={<span aria-hidden className="block h-5" />}>
               <PlusBd bd={bd} goal={goal} />
             </Suspense>
-          )}
+          )}{" "}
+          <Link href={`/dashboard/income?${dates}`} className="whitespace-nowrap text-primary-ink underline-offset-4 hover:underline focus-visible:underline">
+            Open income
+          </Link>
         </p>
-        <Suspense fallback={<div aria-hidden className="h-11 lg:h-9" />}>
-          <UnpaidLine unpaid={unpaid} />
-        </Suspense>
+      </div>
+    </Card>
+  )
+}
+
+/** Money due has its own place beside the goal; it disappears only when there is none. */
+async function NotPaid({ unpaid }: { unpaid: UnpaidNow }) {
+  const { rows, missing } = await unpaid
+  if (!missing && !rows.some((x) => x.all > 0)) return null
+  return (
+    <div>
+      <h2 className="text-card-title">Money to collect</h2>
+      <div className="text-body-sm text-muted-foreground">
+        <UnpaidLine unpaid={unpaid} />
       </div>
     </div>
   )
@@ -228,17 +246,20 @@ export async function UnpaidLine({ unpaid }: { unpaid: UnpaidNow }) {
   const open = rows.filter((x) => x.all > 0)
   if (!open.length && !missing) return null
   return (
-    <p className="pt-1">
+    <div className="grid gap-3">
+      <p>Not paid yet, right now</p>
       {open.map((x) => (
-        <span key={x.currency} className="block">
-          Not paid yet, right now: <b className="font-semibold text-foreground tabular-nums">{formatMoney(x.all, x.currency)}</b>
-          {withBd
-            ? ` (recruitment and HR services ${formatMoney(x.own, x.currency)}, Business Development ${formatMoney(x.bd, x.currency)})`
-            : " (recruitment and HR services)"}
-        </span>
+        <div key={x.currency}>
+          <p className="font-medium text-foreground tabular-nums">{formatMoney(x.all, x.currency)}</p>
+          <p className="text-caption tabular-nums">
+            {withBd && x.bd > 0
+              ? `Recruitment and HR services ${formatMoney(x.own, x.currency)} · Business Development ${formatMoney(x.bd, x.currency)}`
+              : "Recruitment and HR services"}
+          </p>
+        </div>
       ))}
-      {missing && "Unpaid Business Development invoices could not be loaded."}
-    </p>
+      {missing && <p>Unpaid Business Development invoices could not be loaded.</p>}
+    </div>
   )
 }
 
@@ -258,63 +279,67 @@ async function PlusBd({ bd, goal }: { bd: Promise<BdIncome>; goal: Goal }) {
   )
 }
 
-async function NextUp({ actions }: { actions: Promise<{ list: NextAction[]; missing?: boolean }> }) {
+/** The most urgent thing today, above everything that is only to look at. */
+async function NextUp({ actions }: { actions: Actions }) {
   const { list, missing } = await actions
-  const [first, ...rest] = list
-  const soon = rest.slice(0, 2)
-  const later = rest.slice(2)
+  const [first] = list
   return (
-    <div className={cn(CARD, SPLIT, "gap-4 lg:col-span-2")}>
-      <div className={cn(FIRST, "flex flex-1 flex-col gap-4 max-lg:gap-2")}>
-        <h2 className="text-card-title">Do this next</h2>
-        {first ? (
-          <div className="grid gap-4 max-md:gap-3">
-            <div>
-              <p className={cn("text-2xl leading-8 font-semibold tracking-tight text-balance", first.late && "text-destructive")}>
-                {first.title}
-              </p>
-              <p className="mt-1 text-body-sm text-muted-foreground max-lg:text-sm">{first.why}</p>
-            </div>
-            <Link href={first.href} className={buttonVariants({ size: "lg", className: "w-full max-md:h-14 max-md:text-lg" })}>
-              {first.button}
-              <ArrowRightIcon />
-            </Link>
+    <Card className="gap-3 px-(--card-spacing) sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      {first ? (
+        <>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-caption text-muted-foreground">Do this next</h2>
+            <p className={cn("text-section-title text-balance", first.late && "text-destructive")}>{first.title}</p>
+            <p className="text-body-sm text-muted-foreground">{first.why}</p>
           </div>
-        ) : (
-          <div className="grid flex-1 place-content-center justify-items-center gap-2 py-4 text-center">
-            <CircleCheckIcon aria-hidden className="size-10 text-success" />
-            <p className="text-xl font-semibold">Nothing due today</p>
+          <Link href={first.href} className={buttonVariants({ size: "lg", className: "max-sm:w-full" })}>
+            {first.button}
+            <ArrowRightIcon />
+          </Link>
+        </>
+      ) : (
+        <div className="flex items-start gap-3">
+          <CircleCheckIcon aria-hidden className="mt-1 size-4.5 shrink-0 text-success" />
+          <div>
+            <h2 className="text-section-title">Nothing due today</h2>
             <p className="text-body-sm text-muted-foreground">
               No calls to make and no payments to ask for. A person shows up here on the day you planned to call them.
             </p>
           </div>
-        )}
-        {missing && (
-          <p className="text-caption text-muted-foreground">Business Development work could not be loaded. Reload the page to see it.</p>
-        )}
-      </div>
-      {rest.length > 0 && (
-        <div className="-mx-2 border-t border-border pt-2 max-lg:order-1 max-lg:mx-0 max-lg:rounded-2xl max-lg:border max-lg:bg-card max-lg:p-2 max-lg:shadow-card">
-          <p aria-hidden className="px-2 pt-1 text-card-title lg:hidden">
-            After that
-          </p>
-          <ul aria-label="After that">{soon.map(waitingItem)}</ul>
-          {later.length > 0 && (
-            <details className="group">
-              <summary className={cn(WAITING, "cursor-pointer list-none text-primary group-open:hidden [&::-webkit-details-marker]:hidden")}>
-                Show {later.length} more
-              </summary>
-              <ul aria-label="Later">{later.map(waitingItem)}</ul>
-            </details>
-          )}
         </div>
+      )}
+      {missing && (
+        <p className="w-full text-caption text-muted-foreground">Business Development work could not be loaded. Reload the page to see it.</p>
+      )}
+    </Card>
+  )
+}
+
+async function AfterThat({ actions }: { actions: Actions }) {
+  const rest = (await actions).list.slice(1)
+  const soon = rest.slice(0, 4)
+  const later = rest.slice(4)
+  return (
+    <div>
+      <h2 className="text-card-title">After that</h2>
+      {rest.length === 0 && <p className="text-body-sm text-muted-foreground">Nothing else is waiting today.</p>}
+      <ul aria-label="After that" className="-mx-2 mt-2">
+        {soon.map(waitingItem)}
+      </ul>
+      {later.length > 0 && (
+        <details className="group -mx-2">
+          <summary className={cn(WAITING, "cursor-pointer list-none text-primary-ink group-open:hidden [&::-webkit-details-marker]:hidden")}>
+            Show {later.length} more
+          </summary>
+          <ul aria-label="Later">{later.map(waitingItem)}</ul>
+        </details>
       )}
     </div>
   )
 }
 
 const WAITING =
-  "flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 text-label transition-colors max-md:text-base outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
+  "flex min-h-11 items-center justify-between gap-3 rounded-md px-2 text-body-sm transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/45 lg:min-h-10"
 const waitingItem = (a: NextAction) => (
   <li key={a.id}>
     <Link href={a.href} title={a.why} className={WAITING}>

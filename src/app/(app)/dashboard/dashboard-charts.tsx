@@ -1,8 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ChartPieIcon, FunnelIcon, LayoutGridIcon, WalletIcon, type LucideIcon } from "lucide-react"
-import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from "@ui-sdk/react/tabs"
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import { BarsChart, DonutChart, FunnelChart, IncomeVsTargetChart, preloadChartPlots, TrendChart } from "@/components/charts"
 import { SERIES } from "@/components/dashboard/chart-colors"
 import { CurrencySelect, MetricInfo } from "@/components/dashboard/sdk"
@@ -13,6 +12,8 @@ import type { Platform } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 import { formatInt, formatMoney, formatPct } from "@/lib/format"
 import type { DashboardBdIncome, DashboardData, Unpaid } from "@/lib/reporting/reports"
+import { TAB, TAB_LIST } from "@/components/sdk/styles"
+import { GlidePill } from "@/components/sdk/glide-pill"
 
 const SOURCE_SERIES = [
   { key: "google", label: "Google", color: SERIES.google },
@@ -22,11 +23,11 @@ const SOURCE_SERIES = [
 const SOURCE_COLOR: Record<string, 1 | 2 | 4> = { google: SERIES.google, meta: SERIES.meta, other: SERIES.other }
 
 type TabKey = "overview" | "sources" | "pipeline" | "income"
-const TABS: { value: TabKey; label: string; icon: LucideIcon }[] = [
-  { value: "overview", label: "Overview", icon: LayoutGridIcon },
-  { value: "sources", label: "Sources", icon: ChartPieIcon },
-  { value: "pipeline", label: "Pipeline", icon: FunnelIcon },
-  { value: "income", label: "Income", icon: WalletIcon },
+const TABS: { value: TabKey; label: string }[] = [
+  { value: "overview", label: "Overview" },
+  { value: "sources", label: "Sources" },
+  { value: "pipeline", label: "Pipeline" },
+  { value: "income", label: "Income" },
 ]
 
 const GRID = "grid gap-4 *:min-w-0 lg:grid-cols-2"
@@ -58,19 +59,16 @@ export function DashboardCharts({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList
             aria-label="Dashboard sections"
-            className="grid w-full grid-cols-4 gap-1 rounded-full border border-border bg-card p-1 shadow-card max-sm:[&>*]:h-11 sm:inline-flex sm:w-auto"
-          >
+            className={cn(TAB_LIST, "max-sm:grid max-sm:w-full max-sm:grid-cols-4")}
+          ><GlidePill />
             {TABS.map((t) => (
               <TabsTab
                 key={t.value}
                 value={t.value}
                 onMouseEnter={preloadChartPlots}
                 onFocus={preloadChartPlots}
-                className="inline-flex h-11 min-w-0 cursor-default sm:h-9 items-center justify-center gap-2 rounded-full px-2 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:hover:bg-primary sm:px-4"
+                className={TAB}
               >
-                <TabsTabIcon className="hidden sm:inline-flex">
-                  <t.icon className="size-4" />
-                </TabsTabIcon>
                 {t.label}
               </TabsTab>
             ))}
@@ -195,14 +193,14 @@ function ViewSwitch<T extends string>({
   label: string
 }) {
   return (
-    <div role="group" aria-label={label} className="flex w-full rounded-full border border-border bg-card p-0.5 sm:inline-flex sm:w-auto">
+    <div role="group" aria-label={label} className="flex w-full rounded-lg bg-secondary p-1 sm:inline-flex sm:w-auto">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
-          className="h-8 min-w-0 flex-1 rounded-full px-2 sm:h-7 sm:flex-none sm:px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          className="h-9 min-w-0 flex-1 rounded-sm px-2 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 aria-pressed:bg-card aria-pressed:text-foreground sm:h-7 sm:flex-none sm:px-2.5"
         >
           {o.label}
         </button>
@@ -302,7 +300,7 @@ function SourceConversionCard({
                   <span className="text-muted-foreground tabular-nums">
                     {formatInt(r.converted)} of {formatInt(r.enquiries)} converted
                     {total > 0 && <span className="hidden sm:inline"> · {formatPct((r.enquiries / total) * 100)} of enquiries</span>}
-                    <b className="ml-2 font-semibold text-foreground">{formatPct(rt)}</b>
+                    <b className="ml-2 font-medium text-foreground">{formatPct(rt)}</b>
                   </span>
                 </div>
                 <div

@@ -27,11 +27,7 @@ export function DeltaPill({
   const text = formatSignedPct(value)
   return (
     <span
-      className={cn(
-        "inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full bg-muted px-2 text-xs font-medium tabular-nums",
-        tone,
-        className,
-      )}
+      className={cn("inline-flex shrink-0 items-center gap-0.5 text-xs font-medium tabular-nums", tone, className)}
       aria-label={label ? `${label}: ${text}` : `${flat ? "No change" : up ? "Up" : "Down"} ${text}`}
     >
       <Icon aria-hidden className="size-3" strokeWidth={2} />

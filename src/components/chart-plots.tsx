@@ -58,7 +58,7 @@ export type PlotProps = { className?: string; style?: React.CSSProperties; confi
   | { kind: "income"; data: Record<string, string | number | null>[]; currency: string; ck: string; tk: string; rk: string }
 )
 
-const GRID = <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" />
+const GRID = <CartesianGrid vertical={false} stroke="var(--border)" />
 const TICK = { fontSize: 12 }
 const PILL = [999, 999, 999, 999] as [number, number, number, number]
 
@@ -73,6 +73,7 @@ function ValueRow({ label, value }: { label: React.ReactNode; value: string }) {
 
 export default function ChartPlot({ className, style, config, ...plot }: PlotProps) {
   const narrow = useIsMobile()
+  const fade = React.useId()
   let chart: React.ReactElement
 
   if (plot.kind === "trend") {
@@ -123,6 +124,14 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
       </LineChart>
     ) : (
       <AreaChart data={data} margin={{ left: 4, right: 12, top: 8 }} accessibilityLayer>
+        <defs>
+          {series.map((s) => (
+            <linearGradient key={s.key} id={`${fade}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor={`var(--color-${s.key})`} stopOpacity={0.24} />
+              <stop offset="95%" stopColor={`var(--color-${s.key})`} stopOpacity={0.02} />
+            </linearGradient>
+          ))}
+        </defs>
         {axes}
         {tooltip}
         {series.map((s) => (
@@ -133,8 +142,8 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
             type="monotone"
             stackId={stacked ? "a" : undefined}
             stroke={`var(--color-${s.key})`}
-            fill={`var(--color-${s.key})`}
-            fillOpacity={0.15}
+            fill={`url(#${fade}-${s.key})`}
+            fillOpacity={1}
             strokeWidth={2}
             dot={false}
             activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }}
@@ -296,7 +305,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
                 y={p.y}
                 textAnchor={p.textAnchor as "start" | "middle" | "end"}
                 dominantBaseline="central"
-                className="fill-muted-foreground text-[11px] tabular-nums"
+                className="fill-muted-foreground text-xs tabular-nums"
               >
                 {row?.label} {Math.round((100 * Number(row?.value ?? 0)) / total)}%
               </text>
@@ -309,7 +318,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
         </Pie>
         {donut && centerLabel && (
           <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle">
-            <tspan x="50%" dy="-0.35em" className="fill-foreground text-2xl font-semibold tabular-nums">
+            <tspan x="50%" dy="-0.35em" className="fill-foreground text-kpi tabular-nums">
               {formatInt(total)}
             </tspan>
             <tspan x="50%" dy="1.9em" className="fill-muted-foreground text-xs">

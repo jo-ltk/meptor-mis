@@ -43,7 +43,7 @@ export async function CombinedIncome({
               ].map(([label, value]) => (
                 <div key={label} className="min-w-0">
                   <dt className="text-body-sm text-muted-foreground">{label}</dt>
-                  <dd className="text-kpi-sm font-semibold tabular-nums">{formatMoney(value as number, currency)}</dd>
+                  <dd className="text-kpi tabular-nums">{formatMoney(value as number, currency)}</dd>
                 </div>
               ))}
             </dl>

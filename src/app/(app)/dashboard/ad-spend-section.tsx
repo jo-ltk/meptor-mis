@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@ui-sdk/react/button"
-import { HandCoinsIcon, PlusIcon, TrophyIcon, UsersIcon, WalletMinimalIcon } from "lucide-react"
+import { PlusIcon } from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { adMetrics, spendInRange } from "@/lib/ads/spend"
 import { applySpendChanges, pendingSpendChanges, recentMonths, type SpendChanges, type SpendEntry } from "@/lib/ads/spend-changes"
@@ -16,7 +16,7 @@ import { AdSpendDialog } from "./ad-spend-dialog"
 
 const RECENT = 6
 const TILE =
-  "grid min-h-16 content-center gap-0.5 rounded-xl border px-3.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  "grid min-h-16 content-center gap-0.5 rounded-xl border px-3.5 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
 
 /**
  * What the ads cost and what came back, and the monthly spend behind it. Worked out here from the monthly entries, so a saved or
@@ -81,17 +81,11 @@ export function AdSpendSection({
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <KpiCard label="You spent" icon={WalletMinimalIcon} value={x.spend ? money(x.spend) : null} emptyText="Not entered" />
-        <KpiCard label="Enquiries" icon={UsersIcon} value={formatInt(leads)} comparison={each(x.costPerLead, "enquiries")} />
-        <KpiCard
-          label="Reached the final stage"
-          icon={TrophyIcon}
-          value={formatInt(placements)}
-          comparison={each(x.costPerPlacement, "results")}
-        />
+        <KpiCard label="You spent" value={x.spend ? money(x.spend) : null} emptyText="Not entered" />
+        <KpiCard label="Enquiries" value={formatInt(leads)} comparison={each(x.costPerLead, "enquiries")} />
+        <KpiCard label="Reached the final stage" value={formatInt(placements)} comparison={each(x.costPerPlacement, "results")} />
         <KpiCard
           label="Money back"
-          icon={HandCoinsIcon}
           value={money(income)}
           comparison={
             x.returnOnSpend === null ? (
@@ -107,11 +101,11 @@ export function AdSpendSection({
 
       <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-card sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h3 className="text-label font-semibold">Spend per month ({currency})</h3>
+          <h3 className="text-label">Spend per month ({currency})</h3>
           {older.length > 0 && (
             <Button
               aria-expanded={all}
-              className="cursor-pointer rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              className="cursor-pointer rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/45"
               onClick={() => setAll(!all)}
             >
               {all ? "Show fewer" : `Show ${older.length} earlier`}
@@ -126,10 +120,7 @@ export function AdSpendSection({
                 <>
                   <span className="text-caption text-muted-foreground">{formatMonth(month)}</span>
                   <span
-                    className={cn(
-                      "truncate font-semibold tabular-nums",
-                      !entry && "inline-flex items-center gap-1 font-medium text-primary",
-                    )}
+                    className={cn("truncate font-medium tabular-nums", !entry && "inline-flex items-center gap-1 font-medium text-primary")}
                   >
                     {entry ? (
                       money(entry.amount)
@@ -150,14 +141,14 @@ export function AdSpendSection({
                       className={cn(
                         TILE,
                         "cursor-pointer transition-colors hover:bg-accent/60",
-                        entry ? "border-border" : "border-dashed border-primary/40",
+                        entry ? "border-transparent bg-secondary/60 hover:bg-secondary" : "border-dashed border-primary/40",
                       )}
                       onClick={() => setEditing(month)}
                     >
                       {body}
                     </Button>
                   ) : (
-                    <div className={cn(TILE, "border-border")}>{body}</div>
+                    <div className={cn(TILE, "border-transparent bg-secondary/60")}>{body}</div>
                   )}
                 </li>
               )

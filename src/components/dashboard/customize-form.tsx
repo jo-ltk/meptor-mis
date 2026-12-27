@@ -159,7 +159,7 @@ export function CustomizeForm({
                   aria-label={`Show ${w.name}`}
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-label font-medium">{w.name}</div>
+                  <div className="truncate text-label">{w.name}</div>
                   <div className="truncate text-xs text-muted-foreground">{w.description}</div>
                 </div>
                 <Button

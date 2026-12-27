@@ -19,7 +19,7 @@ export function MetricInfo({ label, children }: { label: string; children: React
       <TooltipTrigger
         aria-label={`About ${label}`}
         className={cn(
-          "relative -m-1 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground after:absolute after:-inset-x-1 after:-inset-y-2.5 transition-colors hover:bg-accent hover:text-foreground",
+          "relative -m-1 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground/70 after:absolute after:-inset-x-1 after:-inset-y-2.5 transition-colors hover:bg-accent hover:text-foreground",
           FOCUS,
         )}
       >
@@ -57,7 +57,7 @@ export function CurrencySelect({
       modal={false}
       aria-label={label}
       options={options.map((c) => ({ value: c, label: c }))}
-      className="h-8 w-24 rounded-full border-border bg-card px-3 text-label sm:h-8"
+      className="h-8 w-24 rounded-md border-border bg-card px-3 text-label sm:h-8"
     />
   )
 }

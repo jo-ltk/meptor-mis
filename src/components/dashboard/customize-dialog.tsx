@@ -16,7 +16,7 @@ export function CustomizeDashboard(props: Omit<ComponentProps<typeof CustomizeFo
   return (
     <>
       <Button
-        variant="outline"
+        variant="ghost"
         aria-haspopup="dialog"
         onPointerEnter={() => void load()}
         onFocus={() => void load()}

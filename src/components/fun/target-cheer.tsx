@@ -2,10 +2,10 @@
 
 import { useEffect } from "react"
 import { toast } from "sonner"
-import { celebrate } from "@/components/fun/fx"
+import { cheer } from "@/components/fun/cheer"
 
 /**
- * When income reaches its target, cheer once per period and browser: a big burst and a short toast.
+ * When income reaches its target, cheer once per period and browser: a short burst and a toast.
  * `periodKey` identifies the period (e.g. "2026-12-01_2026-12-31"), so the next period can cheer again.
  */
 export function TargetCheer({ periodKey, currency }: { periodKey: string; currency: string }) {
@@ -19,8 +19,7 @@ export function TargetCheer({ periodKey, currency }: { periodKey: string; curren
     const t = window.setTimeout(() => {
       window.localStorage.setItem(key, "1")
       toast.success("Target hit! 🎉", { description: "Great work, team." })
-      celebrate(window.innerWidth * 0.3, window.innerHeight * 0.35)
-      window.setTimeout(() => celebrate(window.innerWidth * 0.7, window.innerHeight * 0.3), 220)
+      cheer("balloons")
     }, 700)
     return () => window.clearTimeout(t)
   }, [periodKey, currency])

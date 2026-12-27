@@ -1,14 +1,4 @@
 import { HoverLink as Link } from "@/components/hover-link"
-import {
-  BriefcaseBusinessIcon,
-  CalendarClockIcon,
-  CircleCheckIcon,
-  HandshakeIcon,
-  MegaphoneIcon,
-  TargetIcon,
-  UsersIcon,
-  WalletIcon,
-} from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { NoDataEmpty } from "@/components/empty-state"
 import { DataFreshness } from "@/components/data-freshness"
@@ -129,7 +119,6 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
               <KpiCard
                 label="Candidate enquiries"
-                icon={UsersIcon}
                 href={`/dashboard/candidates?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
                 value={formatInt(k.cand)}
                 delta={pctChange(k.cand, k.previous.cand)}
@@ -137,7 +126,6 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
               />
               <KpiCard
                 label="Employer enquiries"
-                icon={BriefcaseBusinessIcon}
                 href={`/dashboard/employers?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
                 value={formatInt(k.emp)}
                 delta={pctChange(k.emp, k.previous.emp)}
@@ -145,7 +133,6 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
               />
               <KpiCard
                 label="HR service enquiries"
-                icon={HandshakeIcon}
                 href={`/dashboard/hr-services?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
                 value={formatInt(k.hr)}
                 delta={pctChange(k.hr, k.previous.hr)}
@@ -153,7 +140,6 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
               />
               <KpiCard
                 label="Total conversions"
-                icon={CircleCheckIcon}
                 value={formatInt(k.converted)}
                 delta={pctChange(k.converted, k.previous.converted)}
                 comparison={
@@ -164,7 +150,6 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
               />
               <KpiCard
                 label="Paid Ads enquiries"
-                icon={MegaphoneIcon}
                 value={formatInt(k.paid)}
                 delta={pctChange(k.paid, k.previous.paid)}
                 comparison={
@@ -177,7 +162,6 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
               <KpiCard
                 className="col-span-2 sm:col-span-1"
                 label="Income generated"
-                icon={WalletIcon}
                 href={`/dashboard/income?${periodQuery(ctx.preset, ctx.range)}`}
                 meta={base?.currency}
                 value={base ? formatMoney(base.collected, base.currency) : null}
@@ -187,12 +171,10 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                   .filter((m) => m !== base)
                   .slice(0, 3)
                   .map((m) => ({ label: `Collected (${m.currency})`, value: formatMoney(m.collected, m.currency) }))}
-                footerInset
               />
               <KpiCard
                 className="col-span-2 sm:col-span-1"
                 label="Target achievement"
-                icon={TargetIcon}
                 meta={withTarget?.currency}
                 value={withTarget ? formatPct(withTarget.achievement) : null}
                 emptyText="No target set for this period. Targets are added on Income Generation."
@@ -217,7 +199,6 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
               <KpiCard
                 className="col-span-2 sm:col-span-1"
                 label="Overdue follow-ups"
-                icon={CalendarClockIcon}
                 href="/dashboard/follow-ups?show=overdue"
                 value={formatInt(k.followUps.overdue)}
                 comparison={
@@ -251,11 +232,11 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div>
-                    <p className="mb-1 text-label font-medium">Recruitment status</p>
+                    <p className="mb-1 text-label">Recruitment status</p>
                     <Counts rows={d.employers.recruitmentStatus} empty="No employer enquiries in this period." />
                   </div>
                   <div>
-                    <p className="mb-1 text-label font-medium">Placement status</p>
+                    <p className="mb-1 text-label">Placement status</p>
                     <Counts rows={d.employers.placementStatus} empty="No employer enquiries in this period." />
                   </div>
                 </CardContent>
@@ -273,11 +254,11 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div>
-                    <p className="mb-1 text-label font-medium">Consultation</p>
+                    <p className="mb-1 text-label">Consultation</p>
                     <Counts rows={d.hr.consultation} empty="No HR service enquiries in this period." />
                   </div>
                   <div>
-                    <p className="mb-1 text-label font-medium">Proposal / agreement</p>
+                    <p className="mb-1 text-label">Proposal / agreement</p>
                     <Counts rows={d.hr.proposalAgreement} empty="No HR service enquiries in this period." />
                   </div>
                 </CardContent>
@@ -318,7 +299,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                     {d.paid.platforms.map((p) => (
                       <TableRow key={p.platform}>
                         <TableCell className="font-medium">{p.label}</TableCell>
-                        <TableCell className="text-right font-semibold">{formatInt(p.enquiries)}</TableCell>
+                        <TableCell className="text-right font-medium">{formatInt(p.enquiries)}</TableCell>
                         {p.types.map((t) => (
                           <TableCell key={t.type} className="text-right">
                             {formatInt(t.enquiries)}
@@ -326,7 +307,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                           </TableCell>
                         ))}
                         <TableCell className="text-right">{formatInt(p.converted)}</TableCell>
-                        <TableCell className="text-right font-semibold">{formatPct(p.conversionRate)}</TableCell>
+                        <TableCell className="text-right font-medium">{formatPct(p.conversionRate)}</TableCell>
                       </TableRow>
                     ))}
                     <TableRow>
@@ -375,7 +356,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                               {m.recruitment.employer.target ? formatMoney(m.recruitment.employer.target, m.currency) : "—"}
                             </TableCell>
                           </TableRow>
-                          <TableRow className="font-semibold">
+                          <TableRow className="font-medium">
                             <TableCell>Recruitment total</TableCell>
                             <TableCell className="text-right">{formatMoney(m.recruitment.collected, m.currency)}</TableCell>
                             <TableCell className="text-right">
@@ -392,7 +373,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                       <CardDescription>Income from HR service companies, kept separate from recruitment</CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-1 flex-col justify-center">
-                      <p className="text-kpi-sm font-semibold tabular-nums">{formatMoney(m.hr.collected, m.currency)}</p>
+                      <p className="text-kpi tabular-nums">{formatMoney(m.hr.collected, m.currency)}</p>
                       <p className="text-body-sm text-muted-foreground">
                         {m.hr.target ? (
                           <>

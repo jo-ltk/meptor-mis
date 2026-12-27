@@ -1,11 +1,20 @@
-"use client"
-
 /**
- * A pre-formatted KPI figure ("₹1,23,456", "45.2%"). Rendered exactly as given, always:
- * the old count-up animation showed a wrong (smaller) number for ~1s on every page load,
- * which staff and screenshots read as the real figure. Data accuracy beats the flourish.
- * `duration` is kept for call-site compatibility and ignored.
+ * A figure ("₹1,23,456", "45.2%"). The page always holds the final value. With `roll`, on a freshly loaded page only, each digit rolls up
+ * to it once (globals.css, .digit): the older version counted in the text itself, and staff read its half-way number as the real one.
  */
-export function CountUp({ text }: { text: string; duration?: number }) {
-  return <span>{text}</span>
+export function CountUp({ text, roll }: { text: string; roll?: boolean }) {
+  if (!roll) return <span>{text}</span>
+  return (
+    <span>
+      {[...text].map((c, i) =>
+        c >= "0" && c <= "9" ? (
+          <span key={i} className="digit" style={{ "--d": c } as React.CSSProperties}>
+            {c}
+          </span>
+        ) : (
+          c
+        ),
+      )}
+    </span>
+  )
 }

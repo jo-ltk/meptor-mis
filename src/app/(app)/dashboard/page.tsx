@@ -1,15 +1,7 @@
 import { Fragment, Suspense } from "react"
 import {
-  BriefcaseBusinessIcon,
-  ChartLineIcon,
-  CircleCheckIcon,
-  HandshakeIcon,
   InfoIcon,
-  TargetIcon,
-  UserCheckIcon,
-  UsersIcon,
-  WalletIcon,
-} from "lucide-react"
+  } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { MethodologyDialog, MetricInfo, QuickActionsMenu, type QuickActionGroup } from "@/components/dashboard/sdk"
@@ -253,7 +245,6 @@ async function Dashboard({ searchParams }: Props) {
           {recruitmentOn && (
             <KpiCard
               label="Candidate enquiries"
-              icon={UsersIcon}
               href={`/dashboard/candidates?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
               meta={<Info label="Candidate enquiries">Candidate leads whose enquiry date falls in the period.</Info>}
               value={formatInt(k.candidateEnquiries.value)}
@@ -264,7 +255,6 @@ async function Dashboard({ searchParams }: Props) {
           {recruitmentOn && (
             <KpiCard
               label="Employer enquiries"
-              icon={BriefcaseBusinessIcon}
               href={`/dashboard/employers?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
               meta={<Info label="Employer enquiries">Employer leads whose enquiry date falls in the period.</Info>}
               value={formatInt(k.employerEnquiries.value)}
@@ -275,7 +265,6 @@ async function Dashboard({ searchParams }: Props) {
           {hrOn && (
             <KpiCard
               label="HR service enquiries"
-              icon={HandshakeIcon}
               href={`/dashboard/hr-services?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
               meta={<Info label="HR service enquiries">Other HR service leads whose enquiry date falls in the period.</Info>}
               value={formatInt(k.hrEnquiries.value)}
@@ -285,7 +274,6 @@ async function Dashboard({ searchParams }: Props) {
           )}
           <KpiCard
             label="Overall conversion rate"
-            icon={ChartLineIcon}
             meta={
               <Info label="Overall conversion rate">
                 Leads of every type that first reached their won stage in the period ÷ all enquiries in the period.
@@ -321,7 +309,6 @@ async function Dashboard({ searchParams }: Props) {
           {recruitmentOn && (
             <KpiCard
               label="Candidates joined"
-              icon={UserCheckIcon}
               meta={<Info label="Candidates joined">Candidates that first reached the joined stage (or later) in the period.</Info>}
               value={formatInt(k.candidatesJoined.value)}
               delta={pctChange(k.candidatesJoined.value, k.candidatesJoined.previous)}
@@ -331,7 +318,6 @@ async function Dashboard({ searchParams }: Props) {
           {recruitmentOn && (
             <KpiCard
               label="Employer placements"
-              icon={CircleCheckIcon}
               meta={<Info label="Employer placements">Employers that first reached the placement stage (or later) in the period.</Info>}
               value={formatInt(k.employerPlacements.value)}
               delta={pctChange(k.employerPlacements.value, k.employerPlacements.previous)}
@@ -341,7 +327,6 @@ async function Dashboard({ searchParams }: Props) {
           <KpiCard
             className="col-span-2 sm:col-span-1"
             label="Recruitment and HR income"
-            icon={WalletIcon}
             href={`/dashboard/income?${periodQuery(ctx.preset, ctx.range)}`}
             meta={
               <Info label="Recruitment and HR income" prefix={base?.currency}>
@@ -357,12 +342,10 @@ async function Dashboard({ searchParams }: Props) {
                 ? others.slice(0, 3).map((m) => ({ label: `Collected (${m.currency})`, value: formatMoney(m.collected, m.currency) }))
                 : undefined
             }
-            footerInset
           />
           <KpiCard
             className="col-span-2 sm:col-span-1"
             label="Target achievement"
-            icon={TargetIcon}
             meta={
               <Info label="Target achievement" prefix={withTarget ? withTarget.currency : undefined}>
                 Recruitment and HR services income collected ÷ the income target for the period. Targets are added through Excel imports.
@@ -435,16 +418,14 @@ async function Dashboard({ searchParams }: Props) {
           phoneBar
           eyebrow={formatLongDate(ctx.today)}
           title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} now={new Date()} />}
-          subtitle={
-            welcome ? (
-              <>
-                {welcome} <span className="opacity-70">· {periodName}</span>
-              </>
-            ) : (
-              periodName
-            )
+          subtitle={welcome}
+          chips={
+            <>
+              <DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />
+              {/* On paper there is no picker to say it. */}
+              <span className="hidden print:inline">{periodName}</span>
+            </>
           }
-          chips={<DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />}
           filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
           tabs={overviewTabs("/dashboard")}
           tabsLabel="Dashboard"
@@ -455,13 +436,13 @@ async function Dashboard({ searchParams }: Props) {
             <AlertDescription>Your role does not have access to that page.</AlertDescription>
           </Alert>
         )}
-        {withTarget?.achievement != null && withTarget.achievement >= 100 && (
+        {withTarget?.achievement != null && withTarget.achievement >= 100 && ctx.range.to >= ctx.today && (
           <TargetCheer periodKey={`${ctx.range.from}_${ctx.range.to}`} currency={withTarget.currency} />
         )}
         {!d.hasData && <NoDataEmpty canImport={ctx.canImport} />}
         {d.hasData && top && sections.glance}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-          <h2 className="text-section-title">Show more</h2>
+          <h2 className="text-section-title">More</h2>
           <div className="flex flex-wrap items-center gap-2">
             {customizeLicensed && (
               <CustomizeDashboard
