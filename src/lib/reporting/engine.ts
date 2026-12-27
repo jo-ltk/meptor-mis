@@ -117,6 +117,8 @@ export type EngineInput = {
       (employer page = employer leads only) otherwise report an older "Data as of" than the
       dashboard, and archiving today's QA record moved the date backwards (2026-12-22). */
   globalLatestActivityDate?: ISODate | null
+  /** An engine over the same stages: the history of every lead that did not change is taken from it instead of being worked out again. */
+  reuse?: { engine: MisEngine; changed: (leadId: string) => boolean }
 }
 
 export type LeadFilter = { type?: LeadType; platform?: Platform | null; pred?: (l: RLead) => boolean }
@@ -173,8 +175,14 @@ export class MisEngine {
       list.push(p)
       this.payments.set(p.entryId, list)
     }
+    const { reuse } = input
+    if (reuse) {
+      for (const [id, reach] of reuse.engine.firstReach) if (!reuse.changed(id)) this.firstReach.set(id, reach)
+      for (const [id, dated] of reuse.engine.datedEvents) if (!reuse.changed(id)) this.datedEvents.set(id, dated)
+    }
     const byLead = new Map<string, REvent[]>()
     for (const e of input.events) {
+      if (reuse && !reuse.changed(e.leadId)) continue
       const list = byLead.get(e.leadId) ?? []
       list.push(e)
       byLead.set(e.leadId, list)

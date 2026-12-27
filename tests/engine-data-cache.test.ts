@@ -226,6 +226,58 @@ describe("reporting-history cache", () => {
       expect(statements[0].match(new RegExp(`FROM "?${t}"?(?![\\w])`, "g")), t).toHaveLength(1)
   })
 
+  it("after a change reads only the changed groups of leads, and gives the figures of a full read", async () => {
+    const stages = (await db.select().from(s.stageDefinitions)).filter((x) => x.rank !== null).sort((a, b) => a.rank! - b.rank!)
+    const stage = (type: string, n: number) => stages.filter((x) => x.leadType === type)[n].id
+    // One lead in each of many groups (the first byte of the id), of all three types, added in another order than their ids.
+    const id = (n: number) => `${((n * 37) % 256).toString(16).padStart(2, "0")}000000-0000-4000-9000-${String(n).padStart(12, "0")}`
+    const type = (n: number) => (["candidate", "employer", "hr_service"] as const)[n % 3]
+    const lead = (n: number, at = n) => ({
+      organisationId: TEST_ORG_ID, id: id(n), leadType: type(n), name: `Group ${n}`, enquiryDate: `2026-10-${String(1 + (n % 28)).padStart(2, "0")}`,
+      platform: n % 2 ? "google" : "meta", stageId: stage(type(n), 0), positionsRequired: type(n) === "employer" ? 3 : null, createdAt: new Date(Date.UTC(2026, 9, 1, 0, at)),
+    })
+    const event = (n: number, step: number, eventSource = "confirmed", eventDate = "2026-11-05") => ({ organisationId: TEST_ORG_ID, leadId: id(n), stageId: stage(type(n), step), eventSource, eventDate })
+    await db.insert(s.leads).values(Array.from({ length: 90 }, (_, n) => lead(n)))
+    await db.insert(s.leadStageEvents).values(Array.from({ length: 90 }, (_, n) => event(n, 1 + (n % 2), n % 5 ? "confirmed" : "baseline")))
+    await db.insert(s.hrServiceLeads).values([2, 5, 8].map((n) => ({ organisationId: TEST_ORG_ID, leadId: id(n), serviceType: "Payroll" })))
+
+    const everything = (m: MisEngine) => ({ ...view(m), order: m.leads, basis: m.dataBasis(RANGE), asOf: m.dataAsOf(), reach: Object.fromEntries([...m.firstReach].map(([k, v]) => [k, [...v]])) })
+    const saveWithEvent = (n: number, step: number, date: string) =>
+      db.transaction(async (tx) => {
+        await tx.insert(s.leadStageEvents).values(event(n, step, "confirmed", date))
+        await tx.update(s.leads).set({ stageId: stage(type(n), step), updatedAt: new Date() }).where(eq(s.leads.id, id(n)))
+      })
+    const changes: [string, () => Promise<unknown>][] = [
+      ["a renamed lead", () => db.update(s.leads).set({ name: "New name" }).where(eq(s.leads.id, id(7)))],
+      ["a stage move with its history", () => saveWithEvent(12, 2, "2026-11-19")],
+      ["a new lead between older ones", () => db.insert(s.leads).values(lead(200, 40))],
+      ["an archived lead", () => db.update(s.leads).set({ archivedAt: new Date() }).where(eq(s.leads.id, id(21)))],
+      ["a deleted lead", () => db.delete(s.leads).where(eq(s.leads.id, id(33)))],
+      ["an HR row", () => db.update(s.hrServiceLeads).set({ serviceType: "Hiring" }).where(eq(s.hrServiceLeads.leadId, id(5)))],
+      ["a first vacancy", () => db.insert(s.vacancies).values({ organisationId: TEST_ORG_ID, employerLeadId: id(1), title: "Nurse", positions: 9, openedDate: "2026-11-01" })],
+      ["a vacancy taken away", () => db.delete(s.vacancies)],
+      ["money", () => db.update(s.incomeEntries).set({ amount: 4100 }).where(eq(s.incomeEntries.externalId, "I1"))],
+      ["many leads at once", () => db.update(s.leads).set({ location: "Kochi" }).where(eq(s.leads.leadType, "candidate"))],
+    ]
+    await load(SCOPE)
+    for (const [what, change] of changes) {
+      await change()
+      const exec = vi.spyOn(db, "execute")
+      const m = await load(SCOPE)
+      expect(sent(exec).filter((q) => q.includes("r_changed")), what).toHaveLength(1)
+      expect(exec, what).toHaveBeenCalledTimes(2)
+      exec.mockRestore()
+      expect(plain(everything(m)), what).toEqual(plain(everything(await load())))
+    }
+    // Stages, sources and imports can touch any lead's history: everything is read again.
+    await db.insert(s.leadSources).values({ organisationId: TEST_ORG_ID, name: "Walk-in (groups)" })
+    const exec = vi.spyOn(db, "execute")
+    const m = await load(SCOPE)
+    expect(sent(exec).some((q) => q.includes("r_changed"))).toBe(false)
+    exec.mockRestore()
+    expect(plain(everything(m))).toEqual(plain(everything(await load())))
+  })
+
   it("is off without a scope and with MIS_ENGINE_CACHE=off", async () => {
     await load()
     let exec = vi.spyOn(db, "execute")
