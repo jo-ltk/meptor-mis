@@ -32,6 +32,7 @@ export function CandidateList(data: LeadListData<CandidateRow, CandidateSuggesti
       preload={loadProfile}
       label="Candidates"
       placeholder="Search by name, phone, position…"
+      short="Name, phone or job"
       views={VIEWS}
       heads={["Candidate", "Phone", "Stage", "Assigned to", "Next step"]}
       grid={GRID}

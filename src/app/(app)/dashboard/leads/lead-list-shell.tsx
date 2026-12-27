@@ -49,12 +49,16 @@ const THUMB = "after:absolute after:-inset-y-[5px] after:inset-x-0"
 export const LINK = "rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1)
 
+/** Phones: every record is a card of its own. */
+const CARDS = "max-sm:mt-3 max-sm:grid max-sm:gap-3 max-sm:divide-none"
+
 /** The one list Candidates, Employers, HR Services and the Ads pages show: search, filters, views, rows and the two quick dialogs. */
 export function LeadListShell<R extends LeadRow, S>({
   list,
   preload,
   label,
   placeholder,
+  short,
   views,
   heads,
   grid,
@@ -69,6 +73,8 @@ export function LeadListShell<R extends LeadRow, S>({
   preload: () => unknown
   label: string
   placeholder: string
+  /** The hint on a phone. */
+  short?: string
   views: { value: string; label: string }[]
   /** Column names; the last column (the menu) has none. */
   heads: string[]
@@ -101,14 +107,15 @@ export function LeadListShell<R extends LeadRow, S>({
     <>
       <section
         aria-label={label}
-        className="@container rounded-2xl border border-border bg-card shadow-card"
+        // Phones: no frame around the frames. The tools are one card and each record is one.
+        className="@container rounded-2xl border border-border bg-card shadow-card max-sm:border-0 max-sm:bg-transparent max-sm:shadow-none"
         onPointerEnter={preload}
         onFocus={preload}
       >
         {!empty && (
-          <div className="grid gap-3 border-b border-border p-4 sm:p-5">
+          <div className="grid gap-3 border-b border-border p-4 max-sm:rounded-xl max-sm:border max-sm:bg-card max-sm:p-3 max-sm:shadow-card sm:p-5">
             <div className="flex flex-wrap gap-2">
-              <ListSearch aria-label={`Search ${many}`} placeholder={placeholder} defaultValue={query.search} onTyping={list.onTyping} />
+              <ListSearch aria-label={`Search ${many}`} placeholder={placeholder} short={short} defaultValue={query.search} onTyping={list.onTyping} />
               <FilterButton
                 filters={[
                   {
@@ -185,13 +192,13 @@ export function LeadListShell<R extends LeadRow, S>({
             <>
               <div
                 aria-hidden
-                className={cn(grid, "hidden border-b border-border px-5 py-2.5 text-caption font-medium text-muted-foreground")}
+                className={cn(grid, "hidden border-b border-border bg-table-head px-5 py-3 text-caption font-medium text-table-head-foreground")}
               >
                 {heads.map((x) => (
                   <span key={x}>{x}</span>
                 ))}
               </div>
-              <ul aria-label={`${upper(one)} list`} className={cn("divide-y divide-border transition-opacity", waiting && "opacity-60")}>
+              <ul aria-label={`${upper(one)} list`} className={cn("divide-y divide-row-border transition-opacity", CARDS, waiting && "opacity-60")}>
                 {rows.map((r) => item(r, canEdit))}
               </ul>
             </>
@@ -234,10 +241,12 @@ export function LeadListShell<R extends LeadRow, S>({
           )}
         </div>
 
-        {list.total > 0 && <div className="border-t border-border px-4 pb-4 sm:px-5">{list.pager}</div>}
+        {list.total > 0 && <div className="border-t border-border px-4 pb-4 max-sm:mt-3 max-sm:rounded-xl max-sm:border max-sm:bg-card max-sm:px-3 max-sm:pb-0 max-sm:shadow-card sm:px-5">
+            {list.pager}
+          </div>}
 
         {list.archived.length > 0 && (
-          <section aria-label="Archived matches" className="border-t border-border">
+          <section aria-label="Archived matches" className="border-t border-border max-sm:mt-3 max-sm:border-0">
             <div className="px-4 pt-5 pb-3 sm:px-5">
               <h2 className="text-label">Archived matches</h2>
               <p className="text-caption text-muted-foreground">
@@ -246,7 +255,7 @@ export function LeadListShell<R extends LeadRow, S>({
                   : "Not in the list, counts or reports. An administrator can restore them from Archived records."}
               </p>
             </div>
-            <ul className="divide-y divide-border border-t border-border">{list.archived.map((r) => item(r, false))}</ul>
+            <ul className={cn("divide-y divide-row-border border-t border-border max-sm:border-0", CARDS)}>{list.archived.map((r) => item(r, false))}</ul>
           </section>
         )}
       </section>
@@ -309,7 +318,7 @@ function NextCell({ row, due, step, run }: { row: LeadRow; due: boolean; step: R
         waiting={step.waiting}
         late={due}
         onClick={run}
-        className="@max-4xl:min-h-11 @max-4xl:w-full"
+        className="@max-4xl:min-h-11 max-sm:mx-0 max-sm:w-full max-sm:justify-between max-sm:rounded-lg max-sm:bg-accent max-sm:px-3"
       />
       {step.note && <p className="mt-0.5 text-caption text-destructive">{step.note}</p>}
       {step.kind !== "follow-up" && row.nextFollowUp && (
@@ -415,14 +424,15 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
     <li
       className={cn(
         grid,
-        "group/row relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-4 py-4 text-sm transition-colors hover:bg-accent/40 sm:px-5 @4xl:py-3",
+        // Narrow: name and menu, then the stage with the number to call. The name has two of the three columns, so nothing beside it can squeeze it.
+        "group/row relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-4 text-sm transition-colors hover:bg-row-hover max-sm:rounded-xl max-sm:border max-sm:border-border max-sm:bg-card max-sm:p-3 max-sm:shadow-card sm:px-5 @4xl:py-3",
       )}
     >
-      <div className="flex min-w-0 items-center gap-3 @max-4xl:pe-1">
+      <div className="flex min-w-0 items-center gap-3 @max-4xl:col-span-2">
         <RecordAvatar name={row.name} />
         <div className="min-w-0">
           <Button
-            className="max-w-full cursor-pointer text-left font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+            className="line-clamp-2 max-w-full cursor-pointer text-left font-medium [overflow-wrap:anywhere] outline-none max-sm:text-base after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
             // Not for a finger: that may be the start of a scroll.
             onPointerDown={(e) => e.pointerType === "mouse" && list.prefetch(row.id)}
             onClick={() => list.open(row)}
@@ -434,10 +444,10 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
         </div>
       </div>
 
-      <div className="min-w-0 empty:hidden @max-4xl:order-6 @max-4xl:justify-self-end">{contact}</div>
-      {before && <div className="min-w-0 @max-4xl:order-4 @max-4xl:col-span-2">{before}</div>}
+      <div className="min-w-0 empty:hidden @max-4xl:order-6 @max-4xl:col-span-2 @max-4xl:justify-self-end">{contact}</div>
+      {before && <div className="min-w-0 @max-4xl:order-4 @max-4xl:col-span-full">{before}</div>}
 
-      <div className="min-w-0 @max-4xl:order-5">
+      <div className="min-w-0 @max-4xl:order-5 @max-4xl:max-w-44">
         {canEdit ? (
           <AppDropdown
             aria-label={`Change stage of ${row.name}. Now: ${row.stage}`}
@@ -456,10 +466,10 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
           <StageBadge label={row.stage} category={row.stageCategory} />
         )}
       </div>
-      {after && <div className="min-w-0 @max-4xl:order-7 @max-4xl:col-span-2">{after}</div>}
+      {after && <div className="min-w-0 @max-4xl:order-7 @max-4xl:col-span-full">{after}</div>}
 
       {/* On a phone the record itself says who looks after it. */}
-      <div className="flex min-w-0 items-center gap-1.5 @max-4xl:order-7 @max-4xl:col-span-2 @max-xl:hidden">
+      <div className="flex min-w-0 items-center gap-1.5 @max-4xl:order-7 @max-4xl:col-span-full @max-xl:hidden">
         <UserRoundIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground @4xl:hidden" />
         {canEdit ? (
           <AssigneeCell list={list} row={row} />
@@ -471,7 +481,7 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
         )}
       </div>
 
-      <div className="min-w-0 @max-4xl:order-8 @max-4xl:col-span-2">
+      <div className={cn("min-w-0 @max-4xl:order-8 @max-4xl:col-span-full", next && (next.step.kind === "none" || !canEdit) && "@max-4xl:hidden")}>
         {next ? (
           <NextCell row={row} due={due} step={next.step} run={canEdit ? (next.step.kind === "follow-up" ? plan : next.run) : undefined} />
         ) : canPlan ? (

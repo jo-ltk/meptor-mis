@@ -1,6 +1,6 @@
 "use client"
 
-import { useTransition } from "react"
+import { useSyncExternalStore, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { SearchIcon } from "lucide-react"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
@@ -10,12 +10,29 @@ import { controlClass } from "@/components/ui/control"
 import { formatInt } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-/** The search box at the top of a list. */
-export function ListSearch({ className, ...props }: React.ComponentProps<typeof LiveSearchInput>) {
+const PHONE = "(max-width: 639.98px)"
+const useIsPhone = () =>
+  useSyncExternalStore(
+    (changed) => {
+      const width = window.matchMedia(PHONE)
+      width.addEventListener("change", changed)
+      return () => width.removeEventListener("change", changed)
+    },
+    () => window.matchMedia(PHONE).matches,
+    () => false,
+  )
+
+/** The search box at the top of a list. `short`: the hint on a phone, where the full one would be cut in the middle of a word. */
+export function ListSearch({ className, short, placeholder, ...props }: React.ComponentProps<typeof LiveSearchInput> & { short?: string }) {
+  const phone = useIsPhone()
   return (
     <div className={cn("relative min-w-0 flex-1", className)}>
       <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-      <LiveSearchInput {...props} className={cn(controlClass, "ps-10")} />
+      <LiveSearchInput
+        {...props}
+        placeholder={(phone && short) || placeholder}
+        className={cn(controlClass, "ps-10 placeholder:text-ellipsis")}
+      />
     </div>
   )
 }

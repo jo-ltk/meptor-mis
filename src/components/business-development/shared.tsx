@@ -3,13 +3,14 @@ import { pagerLabel } from "@/lib/format"
 import { HoverLink as Link } from "@/components/hover-link"
 import { HoverLink } from "@/components/hover-link"
 import { Button } from "@/components/ui/button"
-import { PlusIcon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { SavedBanner } from "@/components/business-development/saved-banner"
 import { SAVED } from "@/lib/saved-message"
+import { cn } from "@/lib/utils"
 
 /** The one "add something" button in a page header. */
 export function BdAddAction({ href, children }: { href: string; children: React.ReactNode }) {
@@ -179,29 +180,34 @@ export function BdCursorPager({
   if (shown === 0 && !prevCursor && !nextCursor) return null
   // The first of several pages starts at the first record: "1–50 of 163", the same form as the pages after it and as the tables.
   const start = known === undefined && !prevCursor && nextCursor ? 0 : (known ?? undefined)
-  const off = `${secondaryButtonClass} pointer-events-none opacity-50`
+  const step = cn(secondaryButtonClass, "gap-1.5 max-sm:size-11 max-sm:px-0 [&_svg]:size-4")
+  const off = `${step} pointer-events-none opacity-50`
   return (
-    <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-      <span className="tabular-nums">
+    <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground max-sm:my-2 max-sm:flex-nowrap">
+      <span className="min-w-0 tabular-nums">
         {pagerLabel({ shown, total, start, laterPage: !!prevCursor })}
       </span>
-      <span className="flex gap-2">
+      <span className="flex shrink-0 gap-2">
         {prevCursor ? (
-          <Link className={secondaryButtonClass} href={href(prevCursor)}>
-            Previous
+          <Link className={step} href={href(prevCursor)}>
+            <ChevronLeftIcon aria-hidden />
+            <span className="max-sm:sr-only">Previous</span>
           </Link>
         ) : (
           <span role="link" aria-disabled="true" className={off}>
-            Previous
+            <ChevronLeftIcon aria-hidden />
+            <span className="max-sm:sr-only">Previous</span>
           </span>
         )}
         {nextCursor ? (
-          <Link className={secondaryButtonClass} href={href(nextCursor)}>
-            Next
+          <Link className={step} href={href(nextCursor)}>
+            <span className="max-sm:sr-only">Next</span>
+            <ChevronRightIcon aria-hidden />
           </Link>
         ) : (
           <span role="link" aria-disabled="true" className={off}>
-            Next
+            <span className="max-sm:sr-only">Next</span>
+            <ChevronRightIcon aria-hidden />
           </span>
         )}
       </span>

@@ -11,12 +11,17 @@ const initials = (name: string) => {
   return (firstLetter(p[0]) + (p.length > 1 ? firstLetter(p.at(-1)) : "")).toUpperCase() || "?"
 }
 
+/** Away from red, amber and green, which mean a status. */
+const HUES = [195, 225, 255, 285, 315, 345]
+const hueOf = (name: string) => HUES[[...name].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length]
+
 export function RecordAvatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
   return (
     <span
       aria-hidden
+      style={{ "--h": hueOf(name) } as React.CSSProperties}
       className={cn(
-        "grid shrink-0 place-items-center rounded-full bg-accent font-medium text-primary select-none",
+        "tint-tile grid shrink-0 place-items-center rounded-full font-medium select-none",
         size === "lg" ? "size-12 text-base" : size === "sm" ? "size-8 text-xs" : "size-10 text-sm",
       )}
     >
