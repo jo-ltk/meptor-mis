@@ -198,7 +198,7 @@ async function _workHistory(workOrderId: string, cursor?: string | null) {
   return historyPage(s.bdWorkHistory, s.bdWorkHistory.workOrderId, workOrderId, cursor)
 }
 
-async function _workPage(opts: { search?: string; status?: string; page?: number; cursor?: string | null } = {}) {
+async function _workPage(opts: { search?: string; status?: string; companyId?: string; page?: number; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
   const { dir, cursor: cur } = parseDirCursor(opts.cursor)
   const pattern = opts.search?.trim() ? likePat(opts.search) : null
@@ -207,6 +207,7 @@ async function _workPage(opts: { search?: string; status?: string; page?: number
     notArchived(s.bdWorkOrders.archivedAt),
     notArchived(s.bdCompanies.archivedAt),
     opts.status ? eq(s.bdWorkOrders.status, opts.status) : undefined,
+    opts.companyId ? eq(s.bdWorkOrders.companyId, z.uuid().parse(opts.companyId)) : undefined,
     pattern ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdWorkOrders.orderNumber, pattern)) : undefined,
     me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
   )

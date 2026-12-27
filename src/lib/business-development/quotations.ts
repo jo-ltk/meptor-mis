@@ -438,7 +438,7 @@ async function _quotationDocument(quotationId: string) {
   })
 }
 
-async function _quotePage(opts: { search?: string; status?: string; page?: number; cursor?: string | null } = {}) {
+async function _quotePage(opts: { search?: string; status?: string; companyId?: string; page?: number; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
   const { dir, cursor: cur } = parseDirCursor(opts.cursor)
   const pattern = opts.search?.trim() ? likePat(opts.search) : null
@@ -448,6 +448,7 @@ async function _quotePage(opts: { search?: string; status?: string; page?: numbe
     notArchived(s.bdEnquiries.archivedAt),
     notArchived(s.bdCompanies.archivedAt),
     opts.status ? eq(s.bdQuotations.status, opts.status) : undefined,
+    opts.companyId ? eq(s.bdQuotations.companyId, z.uuid().parse(opts.companyId)) : undefined,
     pattern ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdQuotations.quoteNumber, pattern)) : undefined,
     me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
   )
