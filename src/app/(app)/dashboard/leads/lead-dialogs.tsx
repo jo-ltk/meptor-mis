@@ -112,7 +112,7 @@ function FollowUpDays({
             aria-pressed={date === x.date}
             onClick={() => onDate(x.date)}
             className={cn(
-              "h-11 cursor-pointer rounded-lg border px-2 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/45 sm:h-10",
+              "h-11 cursor-pointer rounded-full border px-2 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/45 sm:h-10",
               date === x.date ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-accent",
             )}
           >

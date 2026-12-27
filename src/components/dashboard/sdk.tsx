@@ -57,7 +57,7 @@ export function CurrencySelect({
       modal={false}
       aria-label={label}
       options={options.map((c) => ({ value: c, label: c }))}
-      className="h-8 w-24 rounded-md border-border bg-card px-3 text-label sm:h-8"
+      className="h-8 w-24 rounded-full border-border bg-card px-3 text-label sm:h-8"
     />
   )
 }

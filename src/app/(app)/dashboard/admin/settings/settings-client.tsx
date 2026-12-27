@@ -143,7 +143,7 @@ function InlineAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (v: str
     >
       <TextField key={key} name="value" label={placeholder} placeholder={placeholder} defaultValue="" className="min-w-0 flex-1" />
       {/* Lines up with the input under the label row (min-h-5 + gap-1.5); a spinner alone while saving, so it keeps its size. */}
-      <SubmitButton pendingText="" className="mt-[1.625rem] size-11 shrink-0 rounded-lg px-0 sm:size-10">
+      <SubmitButton pendingText="" className="mt-[1.625rem] size-11 shrink-0 px-0 sm:size-10">
         <PlusIcon />
         <span className="sr-only">Add</span>
       </SubmitButton>

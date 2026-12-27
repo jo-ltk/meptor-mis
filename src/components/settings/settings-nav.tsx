@@ -19,7 +19,7 @@ export const SETTINGS_SECTIONS: Entry[] = [
 export function SettingsNav({ current }: { current: string }) {
   return (
     <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
-      <ul className="flex w-max gap-1 rounded-lg bg-secondary p-1">
+      <ul className="flex w-max gap-1 rounded-full bg-secondary p-1">
         {SETTINGS_SECTIONS.filter((s) => s.key !== "data" || localBackupsOffered(serverEnv)).map(({ key, title, href }) => {
           const base = TAB
           const active = key === current

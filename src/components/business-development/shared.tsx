@@ -136,7 +136,7 @@ export function BdArchiveSection({
 }
 
 const secondaryButtonClass =
-  "inline-flex min-h-10 items-center justify-center rounded-md border border-input bg-input-background px-4 py-2 text-sm font-medium hover:bg-muted"
+  "inline-flex min-h-10 items-center justify-center rounded-full border border-input bg-input-background px-4 py-2 text-sm font-medium hover:bg-muted"
 const tableClass =
   "w-full text-left text-sm [&_td]:border-t [&_td]:border-row-border [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-table-head-foreground"
 

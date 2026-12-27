@@ -53,7 +53,7 @@ export function PeriodFilter({ preset, range, weekStartsOn = 1 }: { preset: Pres
         value={preset}
         options={PRESETS}
         onChange={(v) => (v === "custom" ? show(true) : go({ period: v, from: null, to: null }))}
-        className="h-9 w-[210px] rounded-md bg-card text-sm sm:h-9"
+        className="h-9 w-[210px] rounded-full bg-card text-sm sm:h-9"
       />
       <Popover open={calendar.open} onOpenChange={show}>
         <PopoverTrigger

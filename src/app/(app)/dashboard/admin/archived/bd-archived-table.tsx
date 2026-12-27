@@ -45,7 +45,7 @@ const detailHref = (r: ArchivedBdRow) =>
   })[r.kind]
 
 const BUTTON =
-  "inline-flex min-h-9 items-center justify-center rounded-md border border-input bg-card px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/45 disabled:pointer-events-none disabled:opacity-50"
+  "inline-flex min-h-9 items-center justify-center rounded-full border border-input bg-card px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/45 disabled:pointer-events-none disabled:opacity-50"
 
 function RestoreButton({ row, onRemoved }: { row: ArchivedBdRow; onRemoved: (ids: string[]) => void }) {
   const redraw = useRedrawAfterSave()

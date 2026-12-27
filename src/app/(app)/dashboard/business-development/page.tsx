@@ -65,7 +65,7 @@ async function Content() {
               key={x.queue}
               href={`/dashboard/enquiries?queue=${x.queue}`}
               className={cn(
-                "inline-flex min-h-10 items-center gap-2 rounded-md border border-border bg-card px-4 text-label transition-colors outline-none hover:border-input-hover focus-visible:ring-3 focus-visible:ring-ring/45 max-sm:min-h-11 max-sm:flex-1 max-sm:justify-center max-sm:px-2",
+                "inline-flex min-h-10 items-center gap-2 rounded-full border border-border bg-card px-4 text-label transition-colors outline-none hover:border-input-hover focus-visible:ring-3 focus-visible:ring-ring/45 max-sm:min-h-11 max-sm:flex-1 max-sm:justify-center max-sm:px-2",
               )}
             >
               <span className={cn("tabular-nums", x.tone)}>{formatInt(x.n)}</span>

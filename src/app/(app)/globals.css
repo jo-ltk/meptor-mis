@@ -76,14 +76,15 @@
   --color-row-hover: var(--row-hover);
   --color-input-hover: var(--input-hover);
   --color-input-background: var(--input-background);
-  /* Radius: small parts 6 · buttons 10 · fields 12 · cards 16 · popups 20 · chips full. An inner corner is always smaller than the one around it. */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-2xl: 20px;
-  --radius-3xl: 20px;
-  --radius-4xl: 20px;
+  /* Radius: small parts 8 · notes 12 · fields 14 · cards 20 · popups 24 · buttons, tabs, chips and icon circles full. An inner corner is
+     always smaller than the one around it. */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+  --radius-3xl: 24px;
+  --radius-4xl: 24px;
 }
 
 /* Type scale. These sizes and the weights 400 (read), 500 (act or name) and 600 (page title, main figure) are all there is.
@@ -913,10 +914,10 @@ a[data-navigating] {
 [data-slot="select-content"],
 [data-slot="popover-content"],
 [data-slot="combobox-content"] {
-  border-radius: 0.75rem;
+  border-radius: 1rem;
 }
 [data-slot="tooltip-content"] {
-  border-radius: 0.625rem;
+  border-radius: 0.75rem;
 }
 /* The one place the theme colour becomes the colour of actions. A theme only sets the --brand tokens.
    Popups are listed because ui-sdk draws them inside the element they were opened from, which may have its own --primary. */
@@ -976,7 +977,7 @@ a[data-navigating] {
 }
 [data-slot="select-item"],
 [data-slot="combobox-item"] {
-  border-radius: 0.5rem !important;
+  border-radius: 0.625rem !important;
   padding-block: 0.45rem !important;
 }
 [data-slot="select-item"]:focus,
@@ -1078,7 +1079,7 @@ html [data-sonner-toaster][data-sonner-theme] {
   --error-text: var(--destructive);
 }
 .cn-toast {
-  border-radius: 12px !important;
+  border-radius: 18px !important;
   box-shadow: var(--shadow-pop) !important;
   gap: 12px !important;
   /* Standard size: same width (set on the toaster), padding and minimum height for every toast. */
@@ -1102,7 +1103,7 @@ html [data-sonner-toaster][data-sonner-theme] {
   place-items: center;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: 9999px;
   background: color-mix(in oklab, currentColor 10%, transparent);
 }
 /* Stacked toasts are expanded (sonner.tsx): each close button stays inside its own toast, never under the next. */
@@ -1186,7 +1187,7 @@ html [data-sonner-toast][data-styled] {
   position: absolute;
   top: 0;
   left: 0;
-  border-radius: 8px;
+  border-radius: 9999px;
   background: var(--primary);
   box-shadow: 0 4px 10px -4px color-mix(in oklab, var(--primary) 55%, transparent);
   pointer-events: none;
@@ -1243,7 +1244,7 @@ html [data-sonner-toast][data-styled] {
 /* The page tabs on the band's bottom edge. */
 .hero-tabs > .glide-pill,
 .hero-tabs:not([data-glide]) > [aria-current="page"] {
-  border-radius: 12px 12px 0 0;
+  border-radius: 16px 16px 0 0;
   background: linear-gradient(var(--hero-foreground) 0 0) bottom / calc(100% - 1.5rem) 2px no-repeat var(--hero-chip);
   box-shadow: none;
 }
@@ -1283,6 +1284,19 @@ html [data-sonner-toast][data-styled] {
 .dark .tint-tile {
   background: oklch(0.33 0.05 var(--h));
   color: oklch(0.86 0.085 var(--h));
+}
+/* The icon of a card says hello when the card is pointed at, and the arrow of a button leans the way it goes. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .card-press .tint-tile,
+  [class*="group/button"] > .lucide-arrow-right {
+    transition: transform var(--popup) var(--ease-out);
+  }
+  .card-press:hover .tint-tile {
+    transform: scale(1.08) rotate(-8deg);
+  }
+  [class*="group/button"]:hover > .lucide-arrow-right {
+    transform: translateX(3px);
+  }
 }
 .tint-wash {
   background-image: radial-gradient(90% 110% at 100% 0, oklch(0.945 0.036 var(--h) / 0.85), transparent 62%);

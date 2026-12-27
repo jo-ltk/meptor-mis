@@ -18,9 +18,9 @@ export const DIALOG = cn(
 
 /** Tabs and saved views: a soft track with a marker in the theme colour that glides to the selected one (<GlidePill/> first in the track). */
 export const TAB_LIST =
-  "tab-list relative inline-flex max-w-full gap-1 overflow-x-auto overscroll-x-contain rounded-lg bg-secondary p-1 [scrollbar-width:none]"
+  "tab-list relative inline-flex max-w-full gap-1 overflow-x-auto overscroll-x-contain rounded-full bg-secondary p-1 [scrollbar-width:none] max-sm:rounded-2xl"
 export const TAB =
-  "relative inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-sm px-3 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:ring-inset sm:h-8 max-sm:h-11 aria-selected:text-foreground aria-[current=page]:text-foreground"
+  "relative inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full px-3.5 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:ring-inset sm:h-8 max-sm:h-11 aria-selected:text-foreground aria-[current=page]:text-foreground"
 
 /** Phones: the name of a row is itself 44px high, not only its press area, and takes no extra room. */
 export const NAME_TAP = "max-sm:-my-3 max-sm:py-3"

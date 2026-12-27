@@ -100,7 +100,7 @@ export function ToolbarSearch({
   className?: string
 }) {
   return (
-    <InputGroup className={cn("w-full sm:w-72", className)}>
+    <InputGroup className={cn("w-full rounded-full sm:w-72", className)}>
       <InputGroupAddon className="pl-3">
         <SearchIcon />
       </InputGroupAddon>

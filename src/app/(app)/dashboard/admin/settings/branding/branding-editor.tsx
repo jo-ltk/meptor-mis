@@ -344,7 +344,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
       <aside className="space-y-3 xl:sticky xl:top-20" aria-label="Live preview">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-card-title">Live preview</h2>
-          <div role="group" aria-label="Preview mode" className="inline-flex rounded-lg bg-secondary p-1">
+          <div role="group" aria-label="Preview mode" className="inline-flex rounded-full bg-secondary p-1">
             {(["light", "dark"] as const).map((s) => (
               <button
                 key={s}
@@ -352,7 +352,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
                 aria-pressed={scheme === s}
                 onClick={() => setScheme(s)}
                 className={cn(
-                  "rounded-sm px-3 py-1 text-caption capitalize outline-none focus-visible:ring-3 focus-visible:ring-ring/45",
+                  "rounded-full px-3 py-1 text-caption capitalize outline-none focus-visible:ring-3 focus-visible:ring-ring/45",
                   scheme === s ? "bg-card text-foreground" : "text-muted-foreground",
                 )}
               >

@@ -193,14 +193,14 @@ function ViewSwitch<T extends string>({
   label: string
 }) {
   return (
-    <div role="group" aria-label={label} className="flex w-full rounded-lg bg-secondary p-1 sm:inline-flex sm:w-auto">
+    <div role="group" aria-label={label} className="flex w-full rounded-full bg-secondary p-1 sm:inline-flex sm:w-auto">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
-          className="h-9 min-w-0 flex-1 rounded-sm px-2 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 aria-pressed:bg-card aria-pressed:text-foreground sm:h-7 sm:flex-none sm:px-2.5"
+          className="h-9 min-w-0 flex-1 rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 aria-pressed:bg-card aria-pressed:text-foreground sm:h-7 sm:flex-none sm:px-3"
         >
           {o.label}
         </button>

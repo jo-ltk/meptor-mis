@@ -55,7 +55,7 @@ export function SearchBox({
         type="search"
         aria-label={label}
         autoComplete="off"
-        className={cn(controlClass, "ps-9")}
+        className={cn(controlClass, "rounded-full ps-9")}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}

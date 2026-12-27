@@ -86,8 +86,8 @@ export function Pulse({
   const was = (n: string) => `${n} the ${noun} before`
   const change = pctChange(goal.got, before)
   return (
-    <section aria-label="This period at a glance" data-rise className="grid min-w-0 gap-4">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+    <section aria-label="This period at a glance" data-rise className="grid min-w-0 gap-4 lg:gap-5">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:gap-5 xl:grid-cols-4">
         <h2 className="sr-only">Figures</h2>
         <KpiCard
           roll
@@ -131,9 +131,9 @@ export function Pulse({
       <Suspense fallback={<NextUpWaiting />}>
         <NextUp actions={actions} />
       </Suspense>
-      <div className="grid min-w-0 gap-4 lg:grid-cols-5">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-5 lg:gap-5">
         <GoalCard period={period} goal={goal} money={money} change={change} trend={trend} noun={noun} bd={bd} href={goalHref} dates={dates} />
-        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2 lg:gap-5">
           <Suspense fallback={<Skeleton className="h-60 flex-1 rounded-xl" />}>
             <AfterThat actions={actions} />
           </Suspense>
@@ -150,7 +150,7 @@ export function Pulse({
 function CardHead({ icon: Icon, hue, children, side }: { icon: LucideIcon; hue: number; children: React.ReactNode; side?: React.ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-3" style={{ "--h": hue } as React.CSSProperties}>
-      <span aria-hidden className="tint-tile grid size-9 shrink-0 place-items-center rounded-lg">
+      <span aria-hidden className="tint-tile grid size-10 shrink-0 place-items-center rounded-full">
         <Icon className="size-4.5" />
       </span>
       <h2 className="flex min-w-0 flex-1 items-center gap-2 text-card-title">{children}</h2>
@@ -346,7 +346,7 @@ async function NextUp({ actions }: { actions: Actions }) {
         <>
           <CrownGround />
           <div className="flex min-w-0 flex-1 items-center gap-4">
-            <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-xl bg-secondary max-sm:hidden">
+            <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full bg-secondary max-sm:hidden">
               <ZapIcon className="size-6" />
             </span>
             <div className="min-w-0 flex-1">
@@ -366,7 +366,7 @@ async function NextUp({ actions }: { actions: Actions }) {
         </>
       ) : (
         <div className="flex items-center gap-4">
-          <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-xl bg-success-soft text-success">
+          <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full bg-success-soft text-success">
             <CircleCheckIcon className="size-6" />
           </span>
           <div>

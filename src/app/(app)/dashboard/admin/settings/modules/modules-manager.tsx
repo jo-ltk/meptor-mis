@@ -77,7 +77,7 @@ export function ModulesManager({ saved }: { saved: ModulesConfig }) {
             <li key={id} className="flex items-start gap-3 p-4 sm:gap-4 md:p-5">
               <span
                 className={cn(
-                  "grid size-10 shrink-0 place-items-center rounded-lg",
+                  "grid size-10 shrink-0 place-items-center rounded-full",
                   on ? "bg-secondary text-primary" : "bg-muted text-muted-foreground",
                 )}
               >

@@ -167,7 +167,7 @@ export function LeadListShell<R extends LeadRow, S>({
                 <Link
                   href={links.anyDate}
                   scroll={false}
-                  className={cn(LINK, "inline-flex h-9 items-center gap-1.5 rounded-md border border-primary px-3 text-sm font-medium")}
+                  className={cn(LINK, "inline-flex h-9 items-center gap-1.5 rounded-full border border-primary px-3 text-sm font-medium")}
                 >
                   Enquired {period}
                   <XIcon aria-hidden className="size-3.5" />

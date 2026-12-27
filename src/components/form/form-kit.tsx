@@ -1057,7 +1057,7 @@ export function ChoiceField({
           <label
             key={o.value}
             className={cn(
-              "flex min-h-11 cursor-pointer items-center rounded-md border px-4 text-sm transition-colors select-none has-focus-visible:ring-3 has-focus-visible:ring-ring/45 sm:min-h-9",
+              "flex min-h-11 cursor-pointer items-center rounded-full border px-4 text-sm transition-colors select-none has-focus-visible:ring-3 has-focus-visible:ring-ring/45 sm:min-h-9",
               o.value === f.value ? "border-primary bg-primary/8 text-primary-ink" : "border-input bg-card hover:bg-accent",
             )}
           >
@@ -1071,7 +1071,7 @@ export function ChoiceField({
 }
 
 const NAV_BUTTON =
-  "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-30 outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
+  "inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-30 outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
 
 /** Why the picker refused the typed text: outside min/max, or not a date it can read. */
 export function dateProblem(text: string, label: string, min?: string, max?: string): string {
@@ -1175,7 +1175,7 @@ export function DateField({
               {(cell) => (
                 <CalendarDay
                   value={cell.date}
-                  className="size-9 cursor-pointer rounded-md p-0 text-center align-middle text-sm tabular-nums transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/45 data-today:font-medium data-today:text-primary data-outside:text-muted-foreground/50 data-selected:bg-primary data-selected:text-primary-foreground data-disabled:pointer-events-none data-disabled:opacity-30"
+                  className="size-9 cursor-pointer rounded-full p-0 text-center align-middle text-sm tabular-nums transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/45 data-today:font-medium data-today:text-primary data-outside:text-muted-foreground/50 data-selected:bg-primary data-selected:text-primary-foreground data-disabled:pointer-events-none data-disabled:opacity-30"
                 />
               )}
             </CalendarWeeks>

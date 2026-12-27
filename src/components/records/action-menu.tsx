@@ -19,7 +19,7 @@ export function OtherTabs({ tabs, className }: { tabs: { label: React.ReactNode;
       trigger={{
         "aria-label": "Other tabs",
         className: cn(
-          "inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 max-sm:size-11 [&_svg]:size-4",
+          "inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 max-sm:size-11 [&_svg]:size-4",
           className,
         ),
         children: <MoreHorizontalIcon />,

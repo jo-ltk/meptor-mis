@@ -61,7 +61,7 @@ export function BdArchiveAction({
           type="button"
           disabled={pending}
           aria-busy={pending}
-          className="inline-flex min-h-10 items-center justify-center rounded-md border border-destructive/50 px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/5 disabled:opacity-50"
+          className="inline-flex min-h-10 items-center justify-center rounded-full border border-destructive/50 px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/5 disabled:opacity-50"
           onClick={async () => {
             const reason = await confirmWithReason({
               title,

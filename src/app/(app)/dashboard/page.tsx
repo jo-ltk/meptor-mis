@@ -427,7 +427,7 @@ async function Dashboard({ searchParams }: Props) {
           "flex min-w-0 flex-1 flex-col " +
           (resolved.density === "compact"
             ? "gap-4 [&_[data-slot=card]:not([data-size=sm])]:[--card-spacing:.75rem] [&_[data-slot=card]:not([data-size=sm])]:gap-2"
-            : "gap-4")
+            : "gap-4 lg:gap-5")
         }
       >
         <PageHero

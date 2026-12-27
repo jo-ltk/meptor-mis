@@ -150,7 +150,7 @@ export function IncomeKpi({
         footer={[{ label: `Still to get (${scope} only)`, value: formatMoney(c.outstanding, currency) }]}
       />
       <Collapsible className="group/unbilled">
-        <CollapsibleTrigger className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-body-sm max-sm:min-h-11 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45">
+        <CollapsibleTrigger className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-2 text-body-sm max-sm:min-h-11 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45">
           Not billed yet
           <ChevronDownIcon
             aria-hidden

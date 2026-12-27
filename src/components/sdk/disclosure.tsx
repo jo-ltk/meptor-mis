@@ -58,7 +58,7 @@ export function Disclosure({
         )}
       >
         {icon && (
-          <span aria-hidden className="tint-tile grid size-10 shrink-0 place-items-center rounded-lg [&_svg]:size-5">
+          <span aria-hidden className="tint-tile grid size-10 shrink-0 place-items-center rounded-full [&_svg]:size-5">
             {icon}
           </span>
         )}

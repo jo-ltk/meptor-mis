@@ -75,13 +75,13 @@ export function KpiCard({
         className,
       )}
     >
-      <div className="relative flex flex-1 flex-col px-4 sm:px-5">
+      <div className="relative flex flex-1 flex-col px-4 sm:px-5 md:px-6">
         {/* The label keeps a readable width: a long `meta` moves to its own line instead of squeezing the label letter by letter. */}
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
           <div className={cn("min-w-[min(100%,9rem)] flex-1", Icon && "flex items-center gap-3")}>
             {Icon && (
-              <span aria-hidden className="tint-tile grid size-9 shrink-0 place-items-center rounded-lg max-sm:size-8">
-                <Icon className="size-4.5" />
+              <span aria-hidden className="tint-tile grid size-11 shrink-0 place-items-center rounded-full max-sm:size-8">
+                <Icon className="size-5 max-sm:size-4" />
               </span>
             )}
             <h3 className={cn("min-w-0 text-caption font-medium wrap-break-word text-muted-foreground", meta && "pr-6 sm:pr-0")}>
@@ -103,7 +103,7 @@ export function KpiCard({
             </div>
           )}
         </div>
-        <p className="mt-2 text-kpi text-foreground tabular-nums">
+        <p className="mt-2 sm:mt-3 text-kpi text-foreground tabular-nums">
           {empty ? "—" : typeof value === "string" ? <CountUp text={value} roll={roll} /> : value}
         </p>
         <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">

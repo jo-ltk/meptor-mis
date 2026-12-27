@@ -41,7 +41,7 @@ export function UrlSelect({
         const qs = q.toString()
         start(() => router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false }))
       }}
-      className={cn(value && "border-primary font-medium", className)}
+      className={cn("rounded-full", value && "border-primary font-medium", className)}
     />
   )
 }

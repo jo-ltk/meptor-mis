@@ -31,7 +31,7 @@ export function ListSearch({ className, short, placeholder, ...props }: React.Co
       <LiveSearchInput
         {...props}
         placeholder={(phone && short) || placeholder}
-        className={cn(controlClass, "ps-10 placeholder:text-ellipsis")}
+        className={cn(controlClass, "rounded-full ps-10 placeholder:text-ellipsis")}
       />
     </div>
   )

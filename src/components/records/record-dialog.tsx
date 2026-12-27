@@ -142,7 +142,7 @@ export function RecordDialog({
               <DialogClose
                 aria-label="Close"
                 className={cn(
-                  "-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-9",
+                  "-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-9",
                   FOCUS,
                 )}
               >
