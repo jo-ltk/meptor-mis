@@ -157,6 +157,7 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
   const view = input.view ?? "all"
   const categories = spec.categories[view as V]
   const search = searchCondition(input.search ?? "", spec)
+  const inPeriod = input.period ? sql`${s.leads.enquiryDate} BETWEEN ${input.period.from}::date AND ${input.period.to}::date` : undefined
   const where = and(
     live,
     search,
@@ -167,7 +168,7 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
       : input.owner
         ? eq(s.leads.assignedTo, input.owner)
         : undefined,
-    input.period ? sql`${s.leads.enquiryDate} BETWEEN ${input.period.from}::date AND ${input.period.to}::date` : undefined,
+    inPeriod,
   )
   /** Before or after a cursor. "Newest" compares the columns of leads_org_newest_idx, in the order of its key above. */
   const newest = (input.sort ?? "newest") === "newest"
@@ -233,13 +234,14 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
   const filtered = view !== "all" || search || input.stageId || input.owner || input.period
 
   // Per stage and person: the counts of every view, and the names on the records for the filter (older imports can hold people who are not
-  // in the team). One read of all records instead of one for each.
+  // in the team). One read of all records instead of one for each. The counts are of the dates the list shows; the names are everyone's.
+  const counting = (c?: SQL) => and(inPeriod, c)
   const perStageRows = db
     .select({
       id: s.leads.stageId,
       owner: s.leads.assignedTo,
-      all: sql<number>`count(*)`,
-      ...(Object.fromEntries(Object.entries(conditions).map(([k, c]) => [k, sql<number>`count(*) FILTER (WHERE ${c})`])) as Record<
+      all: inPeriod ? sql<number>`count(*) FILTER (WHERE ${inPeriod})` : sql<number>`count(*)`,
+      ...(Object.fromEntries(Object.entries(conditions).map(([k, c]) => [k, sql<number>`count(*) FILTER (WHERE ${counting(c)})`])) as Record<
         string,
         SQL<number>
       >),

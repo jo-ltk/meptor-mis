@@ -181,6 +181,19 @@ describe("candidateList", () => {
     expect((await list()).owners).toEqual(["Meera"])
   })
 
+  it("counts the tabs and stages in the dates the list shows", async () => {
+    await add("New", { assignedTo: "Meera", nextFollowUpDate: today })
+    await add("Old", { enquiryDate: addDays(today, -40), nextFollowUpDate: addDays(today, -1) })
+    await add("Old out", { enquiryDate: addDays(today, -35), stageId: byCategory("lost")[0].id })
+    const old = await list({ period: { from: addDays(today, -50), to: addDays(today, -30) } })
+    expect(old.counts).toEqual({ all: 2, due: 1, active: 1, joined: 0, closed: 1 })
+    expect(old.total).toBe(old.counts.all)
+    expect(old.stages.reduce((sum, x) => sum + x.count, 0)).toBe(2)
+    // The person filter still offers everyone.
+    expect(old.owners).toEqual(["Meera"])
+    expect((await list()).counts.all).toBe(3)
+  })
+
   it("pages forward and back without repeating or losing anyone", async () => {
     const n = CANDIDATE_PAGE_SIZE + 7
     for (let i = 0; i < n; i++) await add(`P${String(i).padStart(3, "0")}`)
