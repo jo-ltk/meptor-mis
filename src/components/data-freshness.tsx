@@ -47,6 +47,8 @@ function FreshnessChip({
   if (!latest) return <HeroChip label="Data" value="No imports yet" tone="warning" />
   return (
     <Hint
+      // A finger gets the full 44px on phones; the chip itself stays small.
+      className="relative max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2 max-sm:after:content-['']"
       content={
         <div className="grid gap-1 text-xs">
           <span className="font-medium">Data as of {formatDate(latest)}</span>
