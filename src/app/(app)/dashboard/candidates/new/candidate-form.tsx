@@ -1,7 +1,7 @@
 "use client"
 
 import { toast } from "sonner"
-import { CancelButton, DuplicateConfirmField, SubmitButton, ValidatedForm, type Option } from "@/components/form/form-kit"
+import { CancelButton, DuplicateConfirmField, FormActions, SubmitButton, ValidatedForm, type Option } from "@/components/form/form-kit"
 import { useSubmissionKey } from "@/components/form/submission-key"
 import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
 import { teamOptions } from "@/components/records/assignee-field"
@@ -63,13 +63,10 @@ export function CandidateForm({
         defaultSource={defaultSource}
       />
       <DuplicateConfirmField>This is a different candidate — save anyway</DuplicateConfirmField>
-      <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:items-center">
-        <p className="text-caption text-muted-foreground max-sm:text-center sm:me-auto">
-          Only fields marked <span className="text-destructive">*</span> are needed. You can add the rest later.
-        </p>
+      <FormActions>
         <CancelButton href="/dashboard/candidates" />
         <SubmitButton>Save candidate</SubmitButton>
-      </div>
+      </FormActions>
     </ValidatedForm>
   )
 }

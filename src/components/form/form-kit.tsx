@@ -1350,6 +1350,24 @@ export function CancelButton({
   )
 }
 
+/** The end of a page's own form card (p-4, sm:p-6): Cancel and Save stay in sight while a long form scrolls. */
+export function FormActions({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <p className="text-caption text-muted-foreground">
+        Only fields marked <span className="text-destructive">*</span> are needed. You can add the rest later.
+      </p>
+      <div
+        data-slot="form-actions"
+        // Between a phone and a wide screen the round assistant button is in this corner.
+        className="sticky bottom-0 z-10 -mx-4 -mb-4 flex justify-end gap-2 rounded-b-2xl border-t border-border bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:-mb-6 sm:px-6 sm:max-xl:pe-16 max-sm:*:flex-1"
+      >
+        {children}
+      </div>
+    </>
+  )
+}
+
 export { MONEY_TYPING, moneyNumber } from "@/lib/money-input"
 
 export const validators = {
