@@ -251,10 +251,10 @@ export function actionsSuite() {
           /more than the invoice still needs/i,
         )
         await expect(pay({ companyId: b.company.id, allocations: [{ invoiceId: invA.id, amount: "10.00" }] })).rejects.toThrow(
-          /company and currency/i,
+          /in the same currency/i,
         )
         await expect(pay({ currency: "USD", allocations: [{ invoiceId: invA.id, amount: "10.00" }] })).rejects.toThrow(
-          /company and currency/i,
+          /in the same currency/i,
         )
         expect(await netAllocated(invA.id)).toBe(0)
         const [{ n }] = await owner`select count(*)::int as n from bd_payments where company_id = ${a.company.id}`
@@ -592,7 +592,7 @@ export function actionsSuite() {
           unallocatedMinor: 35000,
         })
         await expect(svc.allocatePayment({ paymentId: pay.id, allocations: [{ invoiceId: inv.id, amount: "350.01" }] })).rejects.toThrow(
-          /exceeds/i,
+          /more than the money left|more than the invoice still needs/i,
         )
         await svc.allocatePayment({ paymentId: pay.id, allocations: [{ invoiceId: inv.id, amount: "350.00" }] })
         const detail = await svc.invoiceDetail(inv.id)
