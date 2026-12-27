@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { unconfirmedHides } from "@/lib/use-refresh-until-confirmed"
+import { DIALOG } from "@/components/sdk/styles"
 
 const read = (p: string) => readFileSync(p, "utf8")
 
@@ -27,7 +28,8 @@ describe("daily test 2026-12-20 fixes", () => {
   })
   it("add user dialog uses theme tokens, not forced white", () => {
     const users = read("src/app/(app)/dashboard/admin/users/users-client.tsx")
-    expect(users).toContain("bg-popover p-4 text-sm text-popover-foreground")
+    expect(users).toContain("cn(DIALOG,")
+    expect(DIALOG).toContain("bg-popover text-popover-foreground")
     expect(users).not.toContain("bg-white p-4 text-sm text-neutral-900")
   })
   it("slow AI planner does not block the answer step", () => {

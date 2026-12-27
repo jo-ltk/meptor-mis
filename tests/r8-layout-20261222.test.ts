@@ -14,7 +14,11 @@ describe("layers and clipping", () => {
   })
 
   it("page text is not readable through the top bar", () => {
-    expect(read("src/components/app-navbar.tsx")).toMatch(/<FrostedCard blur=\{0\}[^>]*className="bg-card [^>]*dark:bg-card /)
+    const bar = read("src/components/app-navbar.tsx").match(/<header[\s\S]*?>/)![0]
+    // Solid at the top of the page; once it scrolls nearly solid, with the page blurred behind it.
+    expect(bar).toMatch(/ bg-background /)
+    expect(bar).toContain("data-scrolled:bg-background/92")
+    expect(bar).toContain("data-scrolled:backdrop-blur-sm")
     expect(read("src/app/(app)/dashboard/layout.tsx")).not.toContain("bg-background/85")
   })
 

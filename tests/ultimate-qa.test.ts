@@ -44,9 +44,9 @@ describe("ultimate QA fixes", () => {
     // The capture phase re-rendered the field before it read the keystroke: the first typed character was lost.
     expect(kit).not.toMatch(/on(Input|Change)Capture=/)
   })
-  it("mobile header logo never shrinks; the name beside it wraps or drops out", () => {
+  it("the logo never shrinks; on a phone it is in the menu and the top bar says the page", () => {
     const nav = read("src/components/app-navbar.tsx")
-    expect(nav).toContain("flex min-w-0 items-center sm:shrink-0 lg:hidden")
+    expect(nav).not.toContain("SidebarBrand")
     expect(read("src/app/(app)/globals.css")).not.toContain("a:has(img) [data-brand-name]")
     expect(read("src/components/branding/sidebar-brand.tsx")).toContain("max-w-[5.5rem] shrink-0 object-contain")
     expect(nav).not.toContain("overflow-hidden sm:max-w-[55vw]")

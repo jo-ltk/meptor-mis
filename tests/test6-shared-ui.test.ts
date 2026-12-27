@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { SAVE_TIMEOUT_MESSAGE, SAVE_TIMEOUT_MS, SaveTimeoutError, withSaveTimeout } from "@/lib/save-timeout"
+import { TAB_LIST } from "@/components/sdk/styles"
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8")
 
@@ -101,8 +102,9 @@ describe("TEST6 #12 mobile overflow and sticky offsets", () => {
   it("tab strips scroll sideways on phones instead of wrapping", () => {
     expect(css).toMatch(/\[role="tablist"\]:not\(\[aria-orientation="vertical"\]\) \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/)
     const tabs = read("src/components/sdk/link-tabs.tsx")
-    expect(tabs).toContain("overflow-x-auto")
-    expect(tabs).not.toContain("flex-wrap")
+    expect(tabs).toContain("cn(TAB_LIST")
+    expect(TAB_LIST).toContain("overflow-x-auto")
+    expect(tabs + TAB_LIST).not.toContain("flex-wrap")
   })
 
   it("toolbars wrap, the filter sheet is sized to its content and the hero title keeps its width", () => {

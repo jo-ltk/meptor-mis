@@ -219,8 +219,7 @@ describe("toast / notification theme", () => {
     }
     // Text mixes in the card foreground so a pale brand colour stays readable on the tint, light and dark.
     expect(decl("info-text")).toContain("var(--card-foreground)")
-    // Icon chip and leading stripe ride on currentColor (= the toast text colour), and the action is a brand button.
-    expect(css).toMatch(/\.cn-toast \{[^}]*inset 3px 0 0 color-mix\(in oklab, currentColor/)
+    // The icon chip rides on currentColor (= the toast text colour), and the action is a brand button.
     expect(css).toMatch(/\.toast-icon-chip \{[^}]*background: color-mix\(in oklab, currentColor/)
     expect(css).toMatch(/\.cn-toast\[data-type="success"\] \[data-button\][^{]*\{[^}]*background: var\(--primary\);/)
   })

@@ -4,11 +4,11 @@ import {
   ACCOUNT_NAV,
   actionsForRole,
   NAV,
+  openInDrawer,
   NAV_ACTIONS,
   PAGE_KEYWORDS,
   pagesForRole,
   paletteScore,
-  phoneTabs,
   sidebarRows,
   type NavRow,
 } from "@/lib/nav"
@@ -16,6 +16,16 @@ import { can, ROLES } from "@/lib/permissions"
 
 // Line-ending agnostic (Windows checkouts are CRLF).
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n")
+/** The addresses of the bottom bar phones had until 2026-12-27: five daily pages, topped up from the rest. */
+function oldBottomBar(rows: NavRow[]) {
+  const daily = ["candidates", "employers", "follow-ups", "business-development", "income"].map((x) => `/dashboard/${x}`)
+  const main = rows.flatMap((r) => (r.href ? [r.href] : []))
+  return [
+    ...daily.filter((x) => main.includes(x)),
+    ...main.filter((x) => !daily.includes(x)),
+    ...rows.flatMap((r) => r.items.map((i) => i.href)),
+  ].slice(0, 5)
+}
 const hrefs = (groups: ReturnType<typeof pagesForRole>) => groups.flatMap((g) => g.items.map((i) => i.href))
 
 describe("TEST6 #1 mobile navigation and page search", () => {
@@ -158,7 +168,10 @@ describe("short sidebar and phone tabs", () => {
             .flatMap((g) => g.items.filter((i) => !i.tabOf).map((i) => i.href))
             .sort()
           expect(everyPage(sidebarRows(groups, role)).sort(), `${role} ${profile} ${enabled}`).toEqual(wanted)
-          for (const t of phoneTabs(groups, role)) expect(hrefs(groups)).toContain(t.href)
+          // The five pages the phone's bottom bar had, by its own rule: each is in sight as soon as the drawer is open.
+          const rows = sidebarRows(groups, role)
+          const inDrawer = rows.flatMap((r) => [r.href, ...(openInDrawer(rows, r) ? r.items.map((i) => i.href) : [])])
+          for (const href of oldBottomBar(rows)) expect(inDrawer, `${role} ${profile} ${enabled}`).toContain(href)
         }
   })
 
@@ -180,16 +193,17 @@ describe("short sidebar and phone tabs", () => {
     ])
   })
 
-  it("puts the five daily words on a phone, topped up for a role or organisation that has fewer", () => {
-    expect(titles(phoneTabs(pagesForRole("admin"), "admin"))).toEqual(["Candidates", "Employers", "Follow-ups", "BD", "Finance"])
-    expect(titles(phoneTabs(pagesForRole("employee"), "employee"))).toEqual(["Follow-ups", "BD", "Companies", "Enquiries", "Quotations"])
-    expect(titles(phoneTabs(pagesForRole("admin", { enabled: ["recruitment"] }), "admin"))).toEqual([
-      "Candidates",
-      "Employers",
-      "Finance",
-      "Dashboard",
-      "Vacancies",
+  it("has no bottom bar on phones: the drawer has its pages", () => {
+    const admin = sidebarRows(pagesForRole("admin"), "admin")
+    expect(oldBottomBar(admin)).toEqual([
+      "/dashboard/candidates",
+      "/dashboard/employers",
+      "/dashboard/follow-ups",
+      "/dashboard/business-development",
+      "/dashboard/income",
     ])
+    expect(read("src/app/(app)/dashboard/layout.tsx")).not.toContain("PhoneTabs")
+    expect(read("src/app/(app)/globals.css")).not.toContain("--app-tabs-h")
   })
 })
 

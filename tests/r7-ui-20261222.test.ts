@@ -49,8 +49,8 @@ describe("F1 KPI labels on phones", () => {
     // The row may wrap, the label has a minimum width, and the note may shrink.
     expect(header).toMatch(/class="flex flex-wrap items-start justify-between/)
     expect(header).toMatch(/min-w-\[min\(100%,9rem\)\] flex-1/)
-    expect(header).toMatch(/absolute top-0 right-3\.5 flex max-w-full/)
-    expect(header).not.toMatch(/right-3\.5 flex shrink-0/)
+    expect(header).toMatch(/absolute top-0 right-4 z-10 flex max-w-full/)
+    expect(header).not.toMatch(/right-4 z-10 flex shrink-0/)
   })
   it("every KPI card shares that header, with an icon, a link or neither", () => {
     for (const props of [{}, { href: "/dashboard" }, { icon: InfoIcon }, { meta: "This week" }, { meta: "This week", href: "/dashboard" }])

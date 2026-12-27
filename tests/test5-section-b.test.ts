@@ -85,9 +85,9 @@ describe("TEST5 section B", () => {
 
   it("sidebar clock stays out of the nav's way and the role chip is not duplicated", () => {
     const clock = read("src/components/sidebar-scene.tsx")
-    // It takes the room the pages leave, and keeps its place at the bottom when they are many.
-    expect(clock).toContain("min-h-38 flex-1 [container-type:size]")
-    expect(clock).toContain("[@container(min-height:9rem)]:block")
+    // One slim strip at the bottom: it never takes room from the pages, and goes when the window is very low.
+    expect(clock).toContain("mt-auto h-18 shrink-0")
+    expect(clock).toContain("[@media(max-height:30rem)]:hidden")
     const switcher = read("src/components/organisation-switcher.tsx")
     expect(switcher).not.toContain("<Badge")
     // The role is still available: in the dropdown list (and under the user's name below).

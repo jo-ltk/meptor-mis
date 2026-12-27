@@ -8,6 +8,7 @@ import { greeting } from "@/components/fun/greeting"
 import { bdHeuristicPlan, heuristicPlan, isDeterministicMoneyQuestion } from "@/lib/assistant/planner"
 import { formatDate, formatDateTime, hourInTimeZone } from "@/lib/dates"
 import { hasIdempotentSaveKey, SaveTimeoutError, withVerifiedSaveTimeout } from "@/lib/save-timeout"
+import { TAB } from "@/components/sdk/styles"
 
 const read = (p: string) => readFileSync(p, "utf8")
 const never = () => new Promise<never>(() => {})
@@ -92,7 +93,8 @@ describe("archived BD tab click works", () => {
     const tabs = read("src/components/sdk/link-tabs.tsx")
     expect(tabs).toContain("onValueChange")
     expect(tabs).toContain("router.push(item.href")
-    expect(tabs).toContain("cursor-pointer")
+    expect(tabs).toContain("className={TAB}")
+    expect(TAB).toContain("cursor-pointer")
     expect(read("src/app/(app)/dashboard/admin/archived/page.tsx")).toContain('href: "/dashboard/admin/archived?tab=business"')
   })
 })
