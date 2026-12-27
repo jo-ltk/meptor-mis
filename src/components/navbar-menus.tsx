@@ -13,6 +13,7 @@ import {
   MoonIcon,
   ShieldCheckIcon,
   ShieldIcon,
+  SparklesIcon,
   SunIcon,
   UserSearchIcon,
   type LucideIcon,
@@ -41,6 +42,7 @@ import { MODULE_IDS } from "@/lib/modules/registry"
 import { ACTION_LABEL, type NavAction } from "@/lib/nav"
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
 import { answerOf } from "@/lib/use-action"
+import { startTour } from "@/lib/tour"
 import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
 
@@ -166,7 +168,7 @@ export function ProfileMenu({ user, demoRole, trigger, startOpen }: Reached & { 
     router.replace("/")
   }
   return (
-    <Menu {...useOpen(undefined, startOpen)} onAction={(value) => value === "sign-out" && void signOut()}>
+    <Menu {...useOpen(undefined, startOpen)} onAction={(value) => (value === "tour" ? startTour() : value === "sign-out" && void signOut())}>
       <MenuTrigger {...trigger} />
       <MenuContent align="end" sideOffset={8} collisionPadding={12} className={cn(POPUP, "w-72 max-w-[calc(100vw-1.5rem)]")}>
         <div className="flex items-center gap-3 px-2.5 py-2">
@@ -183,6 +185,10 @@ export function ProfileMenu({ user, demoRole, trigger, startOpen }: Reached & { 
         <MenuItem className={MENU_ITEM} render={<Link href="/dashboard/account/security" />}>
           <ShieldCheckIcon aria-hidden />
           Account settings
+        </MenuItem>
+        <MenuItem value="tour" className={MENU_ITEM}>
+          <SparklesIcon aria-hidden />
+          Show me around
         </MenuItem>
         <MenuSeparator className={SEPARATOR} />
         {demoRole && (

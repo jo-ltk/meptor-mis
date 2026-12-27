@@ -1326,6 +1326,31 @@ html [data-sonner-toast][data-styled] {
     transform: rotate(-9deg);
   }
 }
+/* The guided tour (components/tour): a ring that breathes around the part it shows, and its blinking "Click here". */
+.tour-ring {
+  box-shadow: 0 0 0 3px var(--primary);
+  animation: tour-ring 1.4s ease-out infinite;
+}
+@keyframes tour-ring {
+  from {
+    box-shadow:
+      0 0 0 3px var(--primary),
+      0 0 0 3px color-mix(in oklab, var(--aqua) 70%, transparent);
+  }
+  to {
+    box-shadow:
+      0 0 0 3px var(--primary),
+      0 0 0 16px transparent;
+  }
+}
+.tour-blink {
+  animation: tour-blink 1.1s ease-in-out infinite;
+}
+@keyframes tour-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
 .badge-pop {
   animation: badge-pop 0.4s var(--ease-out);
 }

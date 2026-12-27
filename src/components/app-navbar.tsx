@@ -27,6 +27,7 @@ import { useNavigationPending } from "@/components/navigation-progress"
 import { buttonVariants } from "@/components/ui/button"
 import { onReach } from "@/components/ui/on-reach"
 import type { ClientProfile } from "@/lib/client-profile"
+import { Tour } from "@/components/tour/tour"
 import {
   actionsForRole,
   locationForPath,
@@ -258,6 +259,7 @@ export function AppNavbar({
   // Every page of the sidebar, same filters: phones have no sidebar on screen, so search is the other way to reach them.
   const pages = pagesForRole(user.role, { profile, enabled: enabledModules, disabledParts, unavailable, canViewOrganisation })
   return (
+    <>
     <header
       data-slot="app-navbar"
       data-hydrated={hydrated ? "" : undefined}
@@ -326,6 +328,8 @@ export function AppNavbar({
         </div>
       </div>
     </header>
+    <Tour email={user.email} />
+    </>
   )
 }
 

@@ -337,6 +337,7 @@ export async function NextUp({ actions }: { actions: Actions }) {
   const [first] = list
   return (
     <Card
+      data-tour="next"
       className={cn(
         "min-h-[10.125rem] gap-4 px-(--card-spacing) sm:min-h-[7.125rem] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between",
         first && "hero-scope relative isolate border-transparent bg-[color-mix(in_oklab,var(--hero)_84%,var(--aqua))] text-hero-foreground",

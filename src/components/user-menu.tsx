@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { LogOutIcon, MoonIcon, SunIcon } from "lucide-react"
+import { LogOutIcon, MoonIcon, SparklesIcon, SunIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import type { SidebarUser } from "@/components/app-sidebar"
 import { OrganisationMenuItems, type SwitcherOrg } from "@/components/organisation-switcher"
@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { Reached } from "@/components/ui/on-reach"
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar"
+import { startTour } from "@/lib/tour"
 import { useOpen } from "@/lib/use-open"
 
 export type UserMenuProps = { user: SidebarUser; organisations: SwitcherOrg[]; activeOrganisationId: string | null }
@@ -51,6 +52,10 @@ export default function UserMenu({
         <DropdownMenuSeparator />
         <OrganisationMenuItems organisations={organisations} activeOrganisationId={activeOrganisationId} />
         <DropdownMenuItem render={<Link href="/dashboard/account/security" prefetch={false} />}>Account security</DropdownMenuItem>
+        <DropdownMenuItem onSelect={startTour}>
+          <SparklesIcon />
+          Show me around
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
           {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
           {resolvedTheme === "dark" ? "Light mode" : "Dark mode"}
