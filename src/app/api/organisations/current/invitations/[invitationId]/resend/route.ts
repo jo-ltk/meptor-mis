@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
+import { appUrl } from "@/config/server"
 import { audit } from "@/lib/audit"
 import { sendEmail } from "@/lib/email"
 import { routeError } from "@/lib/api"
@@ -27,8 +28,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ invita
     )
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
 
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin
-    const acceptUrl = `${baseUrl}/dashboard/invitations/accept?token=${rawToken}`
+    const acceptUrl = `${appUrl()}/dashboard/invitations/accept?token=${rawToken}`
     let emailSent = false
     try {
       await sendEmail({

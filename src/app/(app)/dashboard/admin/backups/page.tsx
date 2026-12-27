@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import type { Metadata } from "next"
 import { headers } from "next/headers"
 import { notFound } from "next/navigation"
+import { serverEnv } from "@/config/server"
 import { localBackupsOffered } from "@/lib/feature-availability"
 import { formatDateTime } from "@/lib/dates"
 import { PageContainer } from "@/components/page-header"
@@ -27,8 +28,8 @@ const when = (iso: string) => formatDateTime(iso)
 
 async function Content() {
   await requirePage("settings:manage")
-  if (!localBackupsOffered()) notFound()
-  const status = localBackupStatus(process.env, (await headers()).get("host"))
+  if (!localBackupsOffered(serverEnv)) notFound()
+  const status = localBackupStatus(serverEnv, (await headers()).get("host"))
   const files = status.enabled ? await listLocalBackups(status.dir) : []
   const latest = files.find((f) => f.kind === "database")
 

@@ -41,7 +41,7 @@ beforeAll(async () => {
   db = drizzle(client, { schema: s }) as unknown as Db
   // Before the migrations, like production: their grants and policies name this role.
   await client.exec("CREATE ROLE meptor_app NOLOGIN")
-  await runMigrations(db)
+  await runMigrations(db, "pglite")
   await ensureDefaults(db)
   setDbForTests(db)
   await ensureTestUserWithOrg(db, { id: user.id, name: user.name, email: user.email, role: "admin" })

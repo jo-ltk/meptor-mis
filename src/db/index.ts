@@ -13,6 +13,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { AsyncLocalStorage } from "node:async_hooks"
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
+import { serverEnv } from "@/config/server"
 import { onVercel } from "@/lib/hosting"
 import * as schema from "./schema"
 
@@ -69,7 +70,7 @@ export function withScopedTransaction<T>(tx: Tx, fn: () => Promise<T>): Promise<
   return scopedTransaction.run(tx, fn)
 }
 
-export function runtimeDatabaseUrl(url: string | undefined, env: Record<string, string | undefined> = process.env): string | undefined {
+export function runtimeDatabaseUrl(url: string | undefined, env: Record<string, string | undefined> = serverEnv): string | undefined {
   if (!url || !onVercel(env) || env.DATABASE_POOLER_PORT_TRANSFORM === "off") return url
   try {
     const u = new URL(url)
@@ -82,7 +83,7 @@ export function runtimeDatabaseUrl(url: string | undefined, env: Record<string, 
 }
 
 export function databaseUrl(): string {
-  return runtimeDatabaseUrl(process.env.DATABASE_URL) || "pglite:./.data/pglite"
+  return runtimeDatabaseUrl(serverEnv.DATABASE_URL) || "pglite:./.data/pglite"
 }
 
 /**
@@ -135,7 +136,7 @@ export function poolerMode(url: string | undefined): PoolerMode {
 }
 
 /** The connection URL a pool kind will actually open, so its pooler mode can be detected before connecting. */
-export function databaseUrlFor(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
+export function databaseUrlFor(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = serverEnv) {
   return runtimeDatabaseUrl(kind === "auth" ? env.AUTH_DATABASE_URL : kind === "webhook" ? env.WEBHOOK_DATABASE_URL : env.DATABASE_URL, env)
 }
 
@@ -152,7 +153,7 @@ export function databaseUrlFor(kind: "app" | "auth" | "webhook", env: Record<str
  *   ceilings but still sum toward Postgres max_connections), at most 2 elsewhere.
  * - direct/local: at most 3 (local PG test suites raise DATABASE_POOL_MAX and rely on a few sockets).
  */
-export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
+export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = serverEnv) {
   const raw = kind === "auth" ? env.AUTH_DATABASE_POOL_MAX : kind === "webhook" ? env.WEBHOOK_DATABASE_POOL_MAX : env.DATABASE_POOL_MAX
   const mode = poolerMode(databaseUrlFor(kind, env))
   const fallback = 1
@@ -164,7 +165,7 @@ export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, st
 }
 
 /** Statement timeout (ms): DATABASE_STATEMENT_TIMEOUT_MS overrides within 1s–60s; default 25s as before. */
-export function statementTimeoutMs(env: Record<string, string | undefined> = process.env) {
+export function statementTimeoutMs(env: Record<string, string | undefined> = serverEnv) {
   const n = Math.floor(Number(env.DATABASE_STATEMENT_TIMEOUT_MS))
   return Number.isFinite(n) && n >= 1_000 && n <= 60_000 ? n : 25_000
 }
@@ -182,7 +183,7 @@ export function statementTimeoutMs(env: Record<string, string | undefined> = pro
  *   server-side where forwarded. 25s statement timeout matches the role-level setting already in production;
  *   it only kills statements that are already far beyond any interactive page budget.
  */
-export function postgresPoolOptions(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
+export function postgresPoolOptions(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = serverEnv) {
   const vercel = onVercel(env)
   const mode = poolerMode(databaseUrlFor(kind, env))
   return {
@@ -211,7 +212,7 @@ export function postgresPoolOptions(kind: "app" | "auth" | "webhook", env: Recor
  * counted. Off by default; statement text only, never parameter values.
  */
 const traceQuery =
-  process.env.MIS_QUERY_LOG === "1" ? (query: string) => console.log(`[sql] ${query.replace(/\s+/g, " ").slice(0, 160)}`) : undefined
+  serverEnv.MIS_QUERY_LOG === "1" ? (query: string) => console.log(`[sql] ${query.replace(/\s+/g, " ").slice(0, 160)}`) : undefined
 const queryLogger = traceQuery ? { logQuery: traceQuery } : undefined
 
 function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"): Holder {
@@ -240,7 +241,7 @@ function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"):
   const { drizzle } = require("drizzle-orm/postgres-js") as typeof import("drizzle-orm/postgres-js")
   // Detect the pooler mode from the URL actually being opened, not from whichever env var happens to be set.
   const urlKey = kind === "auth" ? "AUTH_DATABASE_URL" : kind === "webhook" ? "WEBHOOK_DATABASE_URL" : "DATABASE_URL"
-  const options = postgresPoolOptions(kind, { ...process.env, [urlKey]: url })
+  const options = postgresPoolOptions(kind, { ...serverEnv, [urlKey]: url })
   const sql = postgres(url, options)
   let openTransactions = 0
   let progressAt = 0
@@ -381,7 +382,7 @@ export async function firstAnswer<T>(kind: "app" | "auth", start: () => Promise<
  * restricted auth role (meptor_auth); it falls back to DATABASE_URL only in local dev / PGlite; production on PostgreSQL fails closed (assertAuthDatabaseUrl).
  */
 /** Pure check, unit-tested: in production on real PostgreSQL, Better Auth must use its own restricted role. */
-export function assertAuthDatabaseUrl(env: Record<string, string | undefined> = process.env): void {
+export function assertAuthDatabaseUrl(env: Record<string, string | undefined> = serverEnv): void {
   if (env.NODE_ENV !== "production" || env.NEXT_PHASE === "phase-production-build") return
   const dbUrl = env.DATABASE_URL ?? ""
   if (!dbUrl.startsWith("postgres://") && !dbUrl.startsWith("postgresql://")) return // local PGlite: no role separation
@@ -395,7 +396,7 @@ export function assertAuthDatabaseUrl(env: Record<string, string | undefined> = 
 
 export function getAuthDb(): Db {
   assertAuthDatabaseUrl()
-  const url = runtimeDatabaseUrl(process.env.AUTH_DATABASE_URL)
+  const url = runtimeDatabaseUrl(serverEnv.AUTH_DATABASE_URL)
   if (!url || url === databaseUrl()) return getDb()
   if (url.startsWith("pglite:")) throw new Error("AUTH_DATABASE_URL must be a postgres:// URL.")
   return live("__misAuthDb", () => createHolder(url, "auth")).db
@@ -418,10 +419,10 @@ export function currentAuthDb(): Db {
  * dedicated URL is configured, so local behavior is unchanged; production must provide WEBHOOK_DATABASE_URL.
  */
 export function getWebhookDb(): Db {
-  const url = runtimeDatabaseUrl(process.env.WEBHOOK_DATABASE_URL)
+  const url = runtimeDatabaseUrl(serverEnv.WEBHOOK_DATABASE_URL)
   if (!url || url === databaseUrl()) {
     // Local dev / PGlite has no role separation; production requires a dedicated webhook role.
-    if (process.env.NODE_ENV === "production") {
+    if (serverEnv.NODE_ENV === "production") {
       throw new Error("WEBHOOK_DATABASE_URL must be configured for the dedicated webhook role in production.")
     }
     return getDb()

@@ -15,7 +15,7 @@ describe("the visitor's address", () => {
   afterEach(() => void vi.unstubAllEnvs())
   it("is read only from the header the server's own proxy sets, once that is named", () => {
     vi.stubEnv("TRUSTED_IP_HEADER", "X-Real-IP")
-    expect(visitorIpHeaders()).toEqual(["x-real-ip"])
+    expect(visitorIpHeaders(process.env)).toEqual(["x-real-ip"])
     const sent = { "x-vercel-forwarded-for": "1.1.1.1", "x-forwarded-for": "2.2.2.2" }
     expect(clientIp(new Headers({ ...sent, "x-real-ip": "203.0.113.7" }))).toBe("203.0.113.7")
     expect(clientIp(new Headers(sent))).toBe("unknown")

@@ -1,5 +1,6 @@
 import "server-only"
 import { Resend } from "resend"
+import { serverEnv } from "@/config/server"
 import { isEmail } from "@/lib/validation"
 
 /**
@@ -94,13 +95,13 @@ function apiKeyProblems(env: Env): EmailConfigProblem[] {
 }
 
 /** Problems blocking password-reset / invitation mail (empty = configured). Names only, no values. */
-export function transactionalEmailProblems(env: Env = process.env): EmailConfigProblem[] {
+export function transactionalEmailProblems(env: Env = serverEnv): EmailConfigProblem[] {
   const { variable, sender } = resolveSender("MAIL_FROM", env)
   return [...apiKeyProblems(env), ...senderProblems(variable, sender, env)]
 }
 
 /** Problems blocking demo/contact notification mail (empty = configured). Names only, no values. */
-export function demoEmailProblems(env: Env = process.env): EmailConfigProblem[] {
+export function demoEmailProblems(env: Env = serverEnv): EmailConfigProblem[] {
   const problems = apiKeyProblems(env)
   const to = clean(env.DEMO_REQUEST_TO_EMAIL)
   if (!to) problems.push({ variable: "DEMO_REQUEST_TO_EMAIL", problem: "missing" })
@@ -110,7 +111,7 @@ export function demoEmailProblems(env: Env = process.env): EmailConfigProblem[] 
 }
 
 /** Validated demo-notification settings, or throws EmailNotConfiguredError naming every problem. */
-export function demoEmailSettings(env: Env = process.env): { to: string; from: string } {
+export function demoEmailSettings(env: Env = serverEnv): { to: string; from: string } {
   const problems = demoEmailProblems(env)
   if (problems.length) throw new EmailNotConfiguredError(problems)
   return { to: clean(env.DEMO_REQUEST_TO_EMAIL)!, from: resolveSender("DEMO_REQUEST_FROM_EMAIL", env).sender! }
@@ -134,7 +135,7 @@ export type EmailHealth = "unconfigured" | "misconfigured" | "configured_unverif
  * outcome. `problems` names the variables to fix in Vercel (never values), so a broken setup is
  * visible on /api/health/ready and in admin instead of only as mail that never arrives.
  */
-export function emailHealth(env: Env = process.env): { status: EmailHealth; problems: EmailConfigProblem[] } {
+export function emailHealth(env: Env = serverEnv): { status: EmailHealth; problems: EmailConfigProblem[] } {
   const seen = new Set<string>()
   const problems = [...transactionalEmailProblems(env), ...demoEmailProblems(env)].filter((p) => {
     const key = `${p.variable}:${p.problem}`
@@ -190,9 +191,9 @@ export async function sendEmail({
   /** Test seam: backoff between transient retries. Production uses the default. */
   retryDelaysMs?: number[]
 }): Promise<string> {
-  const apiKey = clean(process.env.RESEND_API_KEY)
-  const sender = clean(from) ?? resolveSender("MAIL_FROM", process.env).sender
-  const problems = [...apiKeyProblems(process.env), ...senderProblems(from ? "DEMO_REQUEST_FROM_EMAIL" : "MAIL_FROM", sender, process.env)]
+  const apiKey = clean(serverEnv.RESEND_API_KEY)
+  const sender = clean(from) ?? resolveSender("MAIL_FROM", serverEnv).sender
+  const problems = [...apiKeyProblems(serverEnv), ...senderProblems(from ? "DEMO_REQUEST_FROM_EMAIL" : "MAIL_FROM", sender, serverEnv)]
   if (!apiKey || !sender || problems.length) {
     recordOutcome(false, "config")
     console.error(`[email] NOT SENT — configuration problem: ${problems.map((p) => `${p.variable} (${p.problem})`).join(", ")}`)

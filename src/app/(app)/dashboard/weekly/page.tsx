@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import { unstable_rethrow } from "next/navigation"
+import { serverEnv } from "@/config/server"
 import { HoverLink as Link } from "@/components/hover-link"
 import { UsersIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
@@ -82,7 +83,7 @@ function bdNotRead(e: unknown): null {
 
 async function Content({ searchParams }: Props) {
   const bdModulePromise =
-    clientProfile() === "recruitment"
+    clientProfile(serverEnv) === "recruitment"
       ? Promise.resolve(false)
       : getCurrentUser().then((u) => (u ? isModuleEnabledFor(u, "business-development") : false))
   const ctx = await reportContext(searchParams)
@@ -90,7 +91,7 @@ async function Content({ searchParams }: Props) {
   const summary = platformSummary(ctx.engine, w.range, previousRange(w.range), "same-week")
   const hasRecruitment = ctx.engine.leads.length > 0 || ctx.engine.income.length > 0
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads and income: no Business Development.
-  const client = clientProfile() === "recruitment"
+  const client = clientProfile(serverEnv) === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
   const bdOn = !client && (await bdModulePromise)
   const bd = bdOn ? await bdReport(w.range.from, w.range.to).catch(bdNotRead) : null

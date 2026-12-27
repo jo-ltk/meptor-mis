@@ -10,6 +10,7 @@
  * Emergency escape hatch: MIS_ALLOW_UNSAFE_DB_ROLE=1 downgrades the refusal to a loud warning —
  * for a deliberate, temporary recovery only; remove it as soon as the role is fixed.
  */
+import { serverEnv } from "@/config/server"
 import { sql } from "drizzle-orm"
 import type { Db } from "./index"
 
@@ -21,7 +22,7 @@ export type RuntimeRoleFacts = {
 }
 
 /** Pure decision, unit-tested: returns the refusal message, or null when the role is safe to serve with. */
-export function runtimeRoleProblem(facts: RuntimeRoleFacts, env: Record<string, string | undefined> = process.env): string | null {
+export function runtimeRoleProblem(facts: RuntimeRoleFacts, env: Record<string, string | undefined> = serverEnv): string | null {
   const reasons: string[] = []
   if (facts.superuser) reasons.push("it is a superuser")
   if (facts.bypassRls) reasons.push("it has BYPASSRLS")
@@ -120,14 +121,14 @@ export async function withTransientRetry<T>(run: () => Promise<T>, delaysMs: num
 }
 
 /** True when the boot check applies: production runtime on real PostgreSQL (never PGlite, dev, tests or build). */
-export function runtimeRoleCheckApplies(env: Record<string, string | undefined> = process.env): boolean {
+export function runtimeRoleCheckApplies(env: Record<string, string | undefined> = serverEnv): boolean {
   if (env.NODE_ENV !== "production") return false
   if (env.NEXT_PHASE === "phase-production-build") return false
   const url = env.DATABASE_URL ?? ""
   return url.startsWith("postgres://") || url.startsWith("postgresql://")
 }
 
-export async function assertRuntimeDbRole(db: Db, env: Record<string, string | undefined> = process.env): Promise<void> {
+export async function assertRuntimeDbRole(db: Db, env: Record<string, string | undefined> = serverEnv): Promise<void> {
   if (!runtimeRoleCheckApplies(env)) return
   const res = await withTransientRetry(() =>
     db.execute(sql`

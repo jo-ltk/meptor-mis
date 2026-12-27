@@ -11,7 +11,8 @@ describe("P9-SEC-GCM hardening", () => {
   })
   afterEach(() => {
     vi.unstubAllEnvs()
-    process.env = { ...origEnv }
+    for (const k of Object.keys(process.env)) if (!(k in origEnv)) delete process.env[k]
+    Object.assign(process.env, origEnv)
   })
 
   it("round-trips a secret with AES-256-GCM, 12-byte IV, 16-byte tag, 3-part format", () => {

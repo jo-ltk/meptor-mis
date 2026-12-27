@@ -18,6 +18,10 @@ if (profile === "demo" && fs.existsSync(".env.local")) {
 if (profile === "demo") {
   env.MIS_ENVIRONMENT = "demo"
   env.DATABASE_URL = env.DEMO_DATABASE_URL || "pglite:./.data/pglite-demo"
+  // .env.local may name the real database for these. Empty = the demo database above; sign-in must not write anywhere else.
+  env.AUTH_DATABASE_URL = env.DEMO_AUTH_DATABASE_URL || ""
+  env.WEBHOOK_DATABASE_URL = ""
+  env.DATABASE_MIGRATION_URL = ""
   env.STORAGE_DRIVER = "local"
   env.STORAGE_LOCAL_DIR = ".data/uploads-demo"
   env.NEXT_DIST_DIR = ".next-demo"

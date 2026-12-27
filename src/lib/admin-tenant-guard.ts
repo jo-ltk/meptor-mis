@@ -1,5 +1,6 @@
 import "server-only"
 import { and, eq, sql } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { getDb } from "@/db"
 import { organisationMembers, user } from "@/db/schema"
 import { executeRows } from "@/db/schema-requirements"
@@ -46,7 +47,7 @@ export type AdminGuardInput = {
 
 /** Test-only escape hatch: needs the flag AND an isolated profile (MIS_ENVIRONMENT is set only by scripts/with-env.mjs; env:check rejects both in production). */
 function httpCreateUserAllowedForTests(): boolean {
-  return process.env.E2E_ALLOW_HTTP_CREATE_USER === "1" && (process.env.MIS_ENVIRONMENT === "e2e" || process.env.MIS_ENVIRONMENT === "pg")
+  return serverEnv.E2E_ALLOW_HTTP_CREATE_USER === "1" && (serverEnv.MIS_ENVIRONMENT === "e2e" || serverEnv.MIS_ENVIRONMENT === "pg")
 }
 
 export class AdminGuardError extends Error {

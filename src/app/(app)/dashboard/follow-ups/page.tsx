@@ -1,3 +1,4 @@
+import { serverEnv } from "@/config/server"
 import { getCurrentUser, requireAreaPage } from "@/lib/session"
 import { Suspense } from "react"
 import type { Metadata } from "next"
@@ -92,7 +93,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const show: Show | null = raw === "overdue" || raw === "today" || raw === "week" || raw === "money" ? raw : null
   const showOverdue = show === null || show === "overdue"
   const showDue = show !== "overdue" && show !== "money"
-  const withBd = can(user.role, "bd:view") && clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
+  const withBd = can(user.role, "bd:view") && clientProfile(serverEnv) !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
   const bd = withBd
     ? await followUpsOverview({
         today,

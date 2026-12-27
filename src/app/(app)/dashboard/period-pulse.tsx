@@ -1,3 +1,4 @@
+import { serverEnv } from "@/config/server"
 import { dataAge } from "@/components/data-freshness"
 import { Pulse } from "@/components/dashboard/pulse"
 import { LEAD_PATH } from "@/lib/assistant/links"
@@ -25,7 +26,7 @@ type Ctx = Awaited<ReturnType<typeof reportContext>>
 type Overview = Promise<BdOverview | null | undefined>
 
 async function ownOverview({ user }: Ctx) {
-  const on = clientProfile() !== "recruitment" && can(user.role, "bd:view") && (await isModuleEnabledFor(user, "business-development"))
+  const on = clientProfile(serverEnv) !== "recruitment" && can(user.role, "bd:view") && (await isModuleEnabledFor(user, "business-development"))
   return on ? bdOverview([], [null]) : undefined
 }
 

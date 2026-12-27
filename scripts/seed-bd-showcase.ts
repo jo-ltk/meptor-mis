@@ -4,8 +4,8 @@
  * spread over the last six months, so the BD dashboard, registers and charts have something to show.
  *
  * Every row id is derived from the run id, so the whole set can be removed exactly:
- *   tsx scripts/seed-bd-showcase.ts --run-id SHOWCASE-2026-11            (seed)
- *   tsx scripts/seed-bd-showcase.ts --run-id SHOWCASE-2026-11 --cleanup  (remove)
+ *   tsx --conditions=react-server scripts/seed-bd-showcase.ts --run-id SHOWCASE-2026-11            (seed)
+ *   tsx --conditions=react-server scripts/seed-bd-showcase.ts --run-id SHOWCASE-2026-11 --cleanup  (remove)
  *
  * Connection: DATABASE_MIGRATION_URL (owner/migrator role; bypasses RLS). The URL is never printed.
  * A non-localhost database additionally requires --confirm-remote. Take a backup first.
@@ -21,7 +21,7 @@ const runIdIndex = args.indexOf("--run-id")
 const rawRunId = runIdIndex >= 0 ? args[runIdIndex + 1] : undefined
 const allowed = new Set(["--cleanup", "--confirm-remote", "--run-id", rawRunId])
 if (!rawRunId || args.some((a) => !allowed.has(a))) {
-  console.error("Usage: tsx scripts/seed-bd-showcase.ts --run-id <ID> [--cleanup] [--confirm-remote]")
+  console.error("Usage: tsx --conditions=react-server scripts/seed-bd-showcase.ts --run-id <ID> [--cleanup] [--confirm-remote]")
   process.exit(1)
 }
 const runId = rawRunId.trim().toUpperCase()

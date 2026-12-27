@@ -4,7 +4,7 @@
  * Links are ALWAYS built here on the server from validated record ids and known routes – never taken
  * from model output. The client re-checks every href with `isApprovedHref` before rendering it.
  */
-import { clientProfile, pathHiddenForProfile } from "@/lib/client-profile"
+import { pathHiddenForProfile, type ClientProfile } from "@/lib/client-profile"
 import type { Range } from "@/lib/dates"
 import type { LeadType } from "@/lib/domain"
 import type { Preset } from "@/lib/period"
@@ -52,7 +52,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SAFE_VALUE = /^[A-Za-z0-9_-]{1,32}$/
 
 /** True only for a relative link to an approved page with approved, well-formed query parameters. */
-export function isApprovedHref(href: unknown): href is string {
+export function isApprovedHref(href: unknown, profile: ClientProfile = "full"): href is string {
   if (typeof href !== "string" || href.length > 200 || !href.startsWith("/") || href.startsWith("//")) return false
   let url: URL
   try {
@@ -63,9 +63,9 @@ export function isApprovedHref(href: unknown): href is string {
   if (url.origin !== "http://mis.local" || url.hash) return false
   // BD record detail pages: /dashboard/<area>/<uuid>, no query parameters.
   const detail = /^\/dashboard\/(companies|enquiries|quotations|work|invoices)\/([0-9a-f-]{36})$/i.exec(url.pathname)
-  if (detail) return UUID.test(detail[2]) && [...url.searchParams].length === 0 && !pathHiddenForProfile(clientProfile(), url.pathname)
+  if (detail) return UUID.test(detail[2]) && [...url.searchParams].length === 0 && !pathHiddenForProfile(profile, url.pathname)
   const allowed = ROUTES[url.pathname]
-  if (!allowed || pathHiddenForProfile(clientProfile(), url.pathname)) return false
+  if (!allowed || pathHiddenForProfile(profile, url.pathname)) return false
   for (const [k, v] of url.searchParams) {
     if (!allowed.includes(k)) return false
     if (k === "lead" ? !UUID.test(v) : !SAFE_VALUE.test(v)) return false

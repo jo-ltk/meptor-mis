@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { sql } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { getDb } from "@/db"
 import { ensureIdentityKeyProvisioned, probeIdentityVerification } from "@/db/rls"
 import { featureSchemaStatus, type FeatureSchema } from "@/db/schema-requirements"
@@ -29,7 +30,7 @@ let cached: { at: number; result: ProbeResult } | null = null
 let inFlight: Promise<ProbeResult> | null = null
 
 function timeoutMs(): number {
-  const n = Number(process.env.HEALTH_DB_TIMEOUT_MS)
+  const n = Number(serverEnv.HEALTH_DB_TIMEOUT_MS)
   return Number.isFinite(n) && n >= 50 && n <= 30_000 ? n : 4_000
 }
 

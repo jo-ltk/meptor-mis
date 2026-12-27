@@ -15,6 +15,7 @@ import "server-only"
 import crypto from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
+import { serverEnv } from "@/config/server"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { onVercel } from "@/lib/hosting"
 
@@ -41,7 +42,7 @@ export class StorageUnavailableError extends BusinessRuleError {
 }
 
 function secret() {
-  const s = process.env.BETTER_AUTH_SECRET
+  const s = serverEnv.BETTER_AUTH_SECRET
   if (!s) throw new Error("BETTER_AUTH_SECRET is not set")
   return s
 }
@@ -195,18 +196,18 @@ const g = globalThis as unknown as { __misStorage?: Storage }
 
 export function getStorage(): Storage {
   if (g.__misStorage) return g.__misStorage
-  const driver = process.env.STORAGE_DRIVER || "local"
+  const driver = serverEnv.STORAGE_DRIVER || "local"
   // Vercel functions have a read-only, per-instance disk: local storage would lose or hide uploaded files.
-  if (driver === "local" && onVercel() && process.env.NODE_ENV === "production")
+  if (driver === "local" && onVercel(serverEnv) && serverEnv.NODE_ENV === "production")
     throw new Error("STORAGE_DRIVER=local cannot be used on Vercel. Set STORAGE_DRIVER=supabase (private bucket).")
   if (driver === "supabase") {
-    const url = process.env.SUPABASE_URL
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+    const url = serverEnv.SUPABASE_URL
+    const key = serverEnv.SUPABASE_SERVICE_ROLE_KEY
     if (!url || !key) throw new Error("STORAGE_DRIVER=supabase needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY")
-    g.__misStorage = new SupabaseStorage(url.replace(/\/$/, ""), key, process.env.SUPABASE_STORAGE_BUCKET || "mis-imports")
+    g.__misStorage = new SupabaseStorage(url.replace(/\/$/, ""), key, serverEnv.SUPABASE_STORAGE_BUCKET || "mis-imports")
   } else {
     g.__misStorage = new LocalStorage(
-      path.resolve(/*turbopackIgnore: true*/ process.cwd(), process.env.STORAGE_LOCAL_DIR || ".data/uploads"),
+      path.resolve(/*turbopackIgnore: true*/ process.cwd(), serverEnv.STORAGE_LOCAL_DIR || ".data/uploads"),
     )
   }
   return g.__misStorage

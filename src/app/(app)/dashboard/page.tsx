@@ -1,5 +1,6 @@
 import { Fragment, Suspense } from "react"
 import { ChartNoAxesCombinedIcon, FileSpreadsheetIcon, InfoIcon, TrophyIcon, UserRoundPlusIcon } from "lucide-react"
+import { serverEnv } from "@/config/server"
 import { DataFreshness } from "@/components/data-freshness"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { MethodologyDialog, MetricInfo, QuickActionsMenu, type QuickActionGroup } from "@/components/dashboard/sdk"
@@ -81,7 +82,7 @@ function diffSentence(cur: number | null, prev: number | null, fmt: (n: number) 
  * (The old curated subset left out Vacancies, Users, Settings, Archived records and Audit logs: docs/archive/dead-code.)
  */
 function quickActions(role: Role, enabled: readonly ModuleId[], canViewOrganisation: boolean): QuickActionGroup[] {
-  return pagesForRole(role, { profile: clientProfile(), enabled, unavailable: unavailableNavHrefs(), canViewOrganisation })
+  return pagesForRole(role, { profile: clientProfile(serverEnv), enabled, unavailable: unavailableNavHrefs(serverEnv), canViewOrganisation })
     .map((g) => ({
       label: g.label,
       items: g.items.filter((i) => i.href !== "/dashboard").map((i) => ({ href: i.href, title: i.title, icon: i.icon })),
@@ -133,7 +134,7 @@ async function Dashboard({ searchParams }: Props) {
   // the in-memory engine below (AnalysisSection), never a separate endpoint.
   const membershipPromise = resolveActiveOrganisationForRender(ctx.user.id, ctx.user.activeOrganisationId ?? null)
   const prefsPromise = membershipPromise.then(async (orgMembership) =>
-    orgMembership && clientProfile() !== "recruitment"
+    orgMembership && clientProfile(serverEnv) !== "recruitment"
       ? (await orgRenderContext(ctx.user.id, orgMembership.organisationId)).dashboardPrefs
       : null,
   )
@@ -146,7 +147,7 @@ async function Dashboard({ searchParams }: Props) {
   ])
   // A new organisation's administrator finishes the guided setup first (everyone else, and every existing organisation, goes straight in).
   if (onboarding?.status === "in_progress") redirect("/dashboard/onboarding")
-  if (clientProfile() === "recruitment") return <ClientDashboardView ctx={ctx} denied={ctx.sp.denied === "1"} />
+  if (clientProfile(serverEnv) === "recruitment") return <ClientDashboardView ctx={ctx} denied={ctx.sp.denied === "1"} />
   // Headline figures only; the charts are computed below, and only when the "Charts and analysis" widget is shown.
   const d = dashboardSummary(ctx.engine, ctx.range)
   const k = d.kpis

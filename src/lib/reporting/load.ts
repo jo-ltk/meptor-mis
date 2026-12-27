@@ -1,5 +1,6 @@
 /** Loads committed business data into the reporting engine. One query set per request. */
 import { eq, sql, type SQL } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { getDb, type DbOrTx } from "@/db"
 import { getCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
@@ -133,7 +134,7 @@ async function cachedEngine(
   full: string | null,
   read: () => Promise<{ fp: string; engine: MisEngine }>,
 ): Promise<MisEngine> {
-  if (!variant || process.env.MIS_ENGINE_CACHE === "off") return (await read()).engine
+  if (!variant || serverEnv.MIS_ENGINE_CACHE === "off") return (await read()).engine
   const now = Date.now()
   const stored = full && engineData.has(full) ? full : variant
   const hit = engineData.get(stored)
@@ -142,11 +143,11 @@ async function cachedEngine(
     engineData.delete(stored)
     if (hit.expires > now && hit.fingerprint === (await reportDataFingerprint(db))) {
       engineData.set(stored, hit) // most recently used last
-      if (process.env.MIS_QUERY_LOG === "1") console.log("[engine-cache] hit")
+      if (serverEnv.MIS_QUERY_LOG === "1") console.log("[engine-cache] hit")
       return hit.engine
     }
   }
-  if (process.env.MIS_QUERY_LOG === "1") console.log("[engine-cache] miss")
+  if (serverEnv.MIS_QUERY_LOG === "1") console.log("[engine-cache] miss")
   const { fp, engine } = await read()
   engineData.set(variant, { fingerprint: fp, engine, expires: now + ENGINE_DATA_TTL_MS })
   while (engineData.size > ENGINE_DATA_MAX) engineData.delete(engineData.keys().next().value!)

@@ -6,6 +6,7 @@
  */
 import "server-only"
 import { cache } from "react"
+import { serverEnv } from "@/config/server"
 import { getCurrentOrgId } from "@/db/rls"
 import { clientProfile } from "@/lib/client-profile"
 import { licenceAccessFor, licensedModules } from "@/lib/licence/enforcement"
@@ -41,7 +42,7 @@ export async function enabledModulesFor(user: UserRef): Promise<ModuleId[]> {
   // With enforcement off (the default) every module is licensed, so nothing changes.
   const licensed = new Set(licensedModules(licence))
   // A recruitment-only company has no Business Development. The proxy hides its pages, but an action can be sent from any page.
-  const offered = (m: ModuleId) => m !== "business-development" || clientProfile() !== "recruitment"
+  const offered = (m: ModuleId) => m !== "business-development" || clientProfile(serverEnv) !== "recruitment"
   return switchedOn.filter((m) => licensed.has(m) && offered(m))
 }
 

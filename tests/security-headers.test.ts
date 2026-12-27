@@ -1,14 +1,21 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 vi.mock("server-only", () => ({}))
 import { buildCsp } from "@/lib/release/csp"
 import { sanitizeAuthLog } from "@/lib/auth"
-import { sentryDsn, DEFAULT_SENTRY_DSN } from "@/lib/sentry-dsn"
+import { DEFAULT_SENTRY_DSN } from "@/config/public"
 
 describe("Sentry DSN profile handling", () => {
-  it("uses the configured default unless a profile explicitly disables telemetry", () => {
-    expect(sentryDsn({})).toBe(DEFAULT_SENTRY_DSN)
-    expect(sentryDsn({ NEXT_PUBLIC_SENTRY_DSN: "" })).toBe("")
-    expect(sentryDsn({ NEXT_PUBLIC_SENTRY_DSN: "https://key@example.ingest.sentry.io/1" })).toBe("https://key@example.ingest.sentry.io/1")
+  afterEach(() => void vi.unstubAllEnvs())
+  // The value is read once, when the page's code loads.
+  const dsnWith = async (value: string | undefined) => {
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", value)
+    vi.resetModules()
+    return (await import("@/config/public")).publicEnv.sentryDsn
+  }
+  it("uses the configured default unless a profile explicitly disables telemetry", async () => {
+    expect(await dsnWith(undefined)).toBe(DEFAULT_SENTRY_DSN)
+    expect(await dsnWith("")).toBe("")
+    expect(await dsnWith("https://key@example.ingest.sentry.io/1")).toBe("https://key@example.ingest.sentry.io/1")
   })
 })
 

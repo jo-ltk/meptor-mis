@@ -1,5 +1,6 @@
 /** What the signed-in user may do in Business Development, and the page tabs every one of its pages shows. */
 import "server-only"
+import { serverEnv } from "@/config/server"
 import { clientProfile } from "@/lib/client-profile"
 import { disabledPartsFor, enabledModulesFor } from "@/lib/modules/access"
 import { moduleAvailable, NAV, navItemVisible } from "@/lib/nav"
@@ -14,7 +15,7 @@ const SHORT: Record<string, string> = { "BD dashboard": "Board", "Work orders": 
 export async function bdAccess(user: CurrentUser): Promise<BdAccess> {
   const [enabled, off] = await Promise.all([enabledModulesFor(user), disabledPartsFor(user)])
   const items = NAV.filter((g) => g.label === "Business Development" || g.label === "Finance").flatMap((g) => g.items)
-  const bd = clientProfile() !== "recruitment" && enabled.includes("business-development")
+  const bd = clientProfile(serverEnv) !== "recruitment" && enabled.includes("business-development")
   return {
     // A step whose page is switched off is not offered: it would end on "not found".
     can: {

@@ -84,7 +84,8 @@ describe("navigation hides unavailable features and nothing else", () => {
 describe("settings section chips", () => {
   const env = { ...process.env }
   afterEach(() => {
-    process.env = { ...env }
+    for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k]
+    Object.assign(process.env, env)
   })
 
   it("has no disabled 'Planned' sections", () => {
@@ -94,11 +95,11 @@ describe("settings section chips", () => {
   })
 
   it("shows 'Data management' (backups) only where backups can run", () => {
-    process.env = { ...env, VERCEL: "1", LOCAL_BACKUP_ENABLED: "1" }
+    Object.assign(process.env, { VERCEL: "1", LOCAL_BACKUP_ENABLED: "1" })
     const hosted = renderToStaticMarkup(createElement(SettingsNav, { current: "general" }))
     expect(hosted).not.toContain("Data management")
     expect(hosted).not.toContain("Planned")
-    process.env = { ...env, VERCEL: "", LOCAL_BACKUP_ENABLED: "1" }
+    process.env.VERCEL = ""
     expect(renderToStaticMarkup(createElement(SettingsNav, { current: "general" }))).toContain("Data management")
   })
 })
@@ -113,7 +114,8 @@ describe("integrations API is closed while integrations are not offered", () => 
     remove.mockResolvedValue(true)
   })
   afterEach(() => {
-    process.env = { ...env }
+    for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k]
+    Object.assign(process.env, env)
   })
   const put = () =>
     PUT(

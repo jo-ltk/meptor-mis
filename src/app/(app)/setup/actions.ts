@@ -3,6 +3,7 @@
 import crypto from "node:crypto"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
+import { serverEnv } from "@/config/server"
 import { getAuthDb } from "@/db"
 import { user } from "@/db/schema"
 import { audit } from "@/lib/audit"
@@ -23,7 +24,7 @@ export type SetupResult = { ok: true } | { ok: false; error: string }
 export async function createInitialAdmin(input: z.infer<typeof schema>): Promise<SetupResult> {
   const parsed = schema.safeParse(input)
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the form." }
-  const expected = process.env.SETUP_TOKEN
+  const expected = serverEnv.SETUP_TOKEN
   if (!expected)
     return { ok: false, error: "Setup is disabled. Set SETUP_TOKEN in the environment or use the command line (pnpm admin:create)." }
   const a = Buffer.from(parsed.data.token)

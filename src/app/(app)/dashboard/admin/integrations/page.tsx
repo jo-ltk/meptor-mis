@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { connection } from "next/server"
 import { notFound } from "next/navigation"
+import { serverEnv } from "@/config/server"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { integrationsOffered } from "@/lib/feature-availability"
 import { OrganisationIntegrationsClient } from "./integrations-client"
@@ -16,6 +17,6 @@ export default function OrganisationIntegrationsPage() {
 
 async function Gate() {
   await connection()
-  if (!integrationsOffered()) notFound()
+  if (!integrationsOffered(serverEnv)) notFound()
   return <OrganisationIntegrationsClient />
 }

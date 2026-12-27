@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { serverEnv } from "@/config/server"
 import { PublicPage } from "@/components/landing/PublicPage"
 import { ContactForm } from "@/components/landing/ContactForm"
 import { AccountCta, SignedOutOnly } from "@/components/landing/AccountCtas"
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 
 /** The address shown on the page: the configured licence-support mailbox, if there is one. The form works either way. */
 function contactEmail() {
-  const email = process.env.LICENCE_SUPPORT_EMAIL?.trim()
+  const email = serverEnv.LICENCE_SUPPORT_EMAIL?.trim()
   return email && isEmail(email) ? email : null
 }
 

@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
+import { serverEnv } from "@/config/server"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
@@ -116,7 +117,7 @@ async function Content() {
         members={members}
         enforced={access.enforced}
         trial={trial && trialMessage({ writable: access.writable, ends: trial.ends })}
-        supportEmail={process.env.LICENCE_SUPPORT_EMAIL?.trim() || null}
+        supportEmail={serverEnv.LICENCE_SUPPORT_EMAIL?.trim() || null}
         events={events.map((e) => ({
           id: e.id,
           action: e.action,

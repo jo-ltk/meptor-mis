@@ -40,7 +40,7 @@ describe("bug 8: the same company cannot be saved twice unnoticed", () => {
   beforeAll(async () => {
     client = new PGlite()
     db = drizzle(client, { schema: s }) as unknown as Db
-    await runMigrations(db)
+    await runMigrations(db, "pglite")
     await ensureDefaults(db)
     setDbForTests(db)
     await ensureTestUserWithOrg(db, { id: user.id, name: user.name, email: user.email, role: "admin" })

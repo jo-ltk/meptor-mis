@@ -1,6 +1,7 @@
 /** Business Development: dashboard, MIS report and notification feed. Public entry point remains ./service (barrel). */
 import "server-only"
 import { and, count, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql, type AnyColumn, type SQL } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import * as s from "@/db/schema"
 import { can } from "@/lib/permissions"
@@ -57,7 +58,7 @@ async function _dashboardData() {
   const me = await requirePermission("bd:view")
   const db = getUserDb()
   // For an employee the check costs as much as the figures: row security looks at every record on its own.
-  if (process.env.MIS_ENGINE_CACHE === "off" || me.role === "employee") return computeDashboardData(me, db)
+  if (serverEnv.MIS_ENGINE_CACHE === "off" || me.role === "employee") return computeDashboardData(me, db)
   // Scope: employee dashboards are filtered to their own rows, and "due today / collected today" depend on the date.
   const scope = [me.id, me.role, me.orgRole ?? "", getCurrentOrgId() ?? me.activeOrganisationId ?? "", isoToday()].join("|")
   const fingerprint = await bdDashboardFingerprint(db)
@@ -67,11 +68,11 @@ async function _dashboardData() {
     bdDashboardCache.delete(scope)
     if (hit.fingerprint === fingerprint && hit.expires > now) {
       bdDashboardCache.set(scope, hit) // most recently used last
-      if (process.env.MIS_QUERY_LOG === "1") console.log("[bd-dashboard-cache] hit")
+      if (serverEnv.MIS_QUERY_LOG === "1") console.log("[bd-dashboard-cache] hit")
       return structuredClone(hit.data)
     }
   }
-  if (process.env.MIS_QUERY_LOG === "1") console.log("[bd-dashboard-cache] miss")
+  if (serverEnv.MIS_QUERY_LOG === "1") console.log("[bd-dashboard-cache] miss")
   const data = await computeDashboardData(me, db)
   bdDashboardCache.set(scope, { fingerprint, data: structuredClone(data), expires: now + BD_DASHBOARD_TTL_MS })
   while (bdDashboardCache.size > BD_DASHBOARD_MAX) bdDashboardCache.delete(bdDashboardCache.keys().next().value!)

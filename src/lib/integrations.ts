@@ -6,6 +6,7 @@
 import "server-only"
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto"
 import { and, eq } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { getDb } from "@/db"
 import { organisationIntegrations } from "@/db/schema"
 import { audit } from "@/lib/audit"
@@ -32,12 +33,12 @@ function keyMaterial(secret: string): Buffer {
  *  - Non-production: may fall back to `BETTER_AUTH_SECRET`, then the documented local-dev-only key.
  */
 function primaryEncryptionKey(): Buffer {
-  const dedicated = process.env.INTEGRATIONS_ENCRYPTION_KEY?.trim()
+  const dedicated = serverEnv.INTEGRATIONS_ENCRYPTION_KEY?.trim()
   if (dedicated) return keyMaterial(dedicated)
-  if (process.env.NODE_ENV === "production") {
+  if (serverEnv.NODE_ENV === "production") {
     throw new Error("INTEGRATIONS_ENCRYPTION_KEY is required in production for integration secret encryption.")
   }
-  return keyMaterial(process.env.BETTER_AUTH_SECRET?.trim() || DEV_ONLY_FALLBACK_KEY)
+  return keyMaterial(serverEnv.BETTER_AUTH_SECRET?.trim() || DEV_ONLY_FALLBACK_KEY)
 }
 
 /**
@@ -47,12 +48,12 @@ function primaryEncryptionKey(): Buffer {
  */
 function decryptionKeys(): Buffer[] {
   const keys: Buffer[] = []
-  const dedicated = process.env.INTEGRATIONS_ENCRYPTION_KEY?.trim()
+  const dedicated = serverEnv.INTEGRATIONS_ENCRYPTION_KEY?.trim()
   if (dedicated) keys.push(keyMaterial(dedicated))
-  const legacy = process.env.BETTER_AUTH_SECRET?.trim()
+  const legacy = serverEnv.BETTER_AUTH_SECRET?.trim()
   if (legacy) keys.push(keyMaterial(legacy))
   if (keys.length === 0) {
-    if (process.env.NODE_ENV === "production") {
+    if (serverEnv.NODE_ENV === "production") {
       throw new Error("INTEGRATIONS_ENCRYPTION_KEY is required in production for integration secret decryption.")
     }
     keys.push(keyMaterial(DEV_ONLY_FALLBACK_KEY))

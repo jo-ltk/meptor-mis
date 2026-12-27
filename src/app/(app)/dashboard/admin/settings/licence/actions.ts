@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
+import { serverEnv } from "@/config/server"
 import { runAction, runLongAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { readPlanPayment, setPlanStopped, startPlanPayment } from "@/lib/billing/plan-payments"
@@ -33,7 +34,7 @@ export async function activateLicenceAction(input: { token: string }) {
       organisationId: membership.organisationId,
       userId: me.id,
       token,
-      publicKey: process.env.LICENCE_PUBLIC_KEY,
+      publicKey: serverEnv.LICENCE_PUBLIC_KEY,
     })
     if (!result.ok) throw new LicenceError(result.message)
     await audit(

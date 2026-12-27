@@ -1,3 +1,4 @@
+import { serverEnv } from "@/config/server"
 import { HoverLink as Link } from "@/components/hover-link"
 import { PlusIcon } from "lucide-react"
 import { BdCursorPager } from "@/components/business-development/shared"
@@ -172,7 +173,7 @@ export async function LeadDesk({
           withVacancies={loaded.list.withVacancies}
           // The two workflows keep separate records; this only offers to look the company up there.
           showBusinessDevelopment={
-            can(user.role, "bd:view") && clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
+            can(user.role, "bd:view") && clientProfile(serverEnv) !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
           }
         />
       )

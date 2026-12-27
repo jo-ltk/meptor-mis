@@ -4,6 +4,7 @@
  * The file is written while it is being sent, after the transaction has closed. Leads are also read meanwhile, page by page.
  */
 import { and, asc, count, eq, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import type { Tx } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
@@ -73,7 +74,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
         let sheets: OpenSheet[]
         let name: string
         // Recruitment-client profile: no Business Development content in any export.
-        const client = clientProfile() === "recruitment"
+        const client = clientProfile(serverEnv) === "recruitment"
         // Organisation modules: a switched-off Business Development module has no balances report and no section in the MIS workbooks.
         const bdOff = !(await isModuleEnabledFor(user, "business-development"))
         if ((client || bdOff) && report === "bd-balances") return Response.json({ error: "Unknown report." }, { status: 404 })

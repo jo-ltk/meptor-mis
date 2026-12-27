@@ -20,6 +20,7 @@
  * server from validated ids and approved routes – never from model output. Chat text is not logged.
  */
 import { eq } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { getDb } from "@/db"
 import { organisationSettings } from "@/db/schema"
 import { getCurrentOrgId } from "@/db/rls"
@@ -73,6 +74,7 @@ import {
   type Plan,
   type StreamEvent,
 } from "@/lib/assistant/schema"
+import { isApprovedHref } from "@/lib/assistant/links"
 import { clientProfile } from "@/lib/client-profile"
 import { enabledModulesFor, isModuleEnabledFor } from "@/lib/modules/access"
 import { today } from "@/lib/dates"
@@ -166,7 +168,7 @@ export async function POST(req: Request) {
       try {
         // Staging-only AI mock: requires server-side STAGING_AI_MOCK=true AND MEPTOR_ENV=staging AND VERCEL_ENV!==production.
         // Impossible to activate from any client request or in production.
-        if (process.env.STAGING_AI_MOCK === "true" && process.env.MEPTOR_ENV === "staging" && process.env.VERCEL_ENV !== "production") {
+        if (serverEnv.STAGING_AI_MOCK === "true" && serverEnv.MEPTOR_ENV === "staging" && serverEnv.VERCEL_ENV !== "production") {
           send({ t: "delta", text: "[STAGING_MOCK] Deterministic capacity-test response (no external AI provider called)." })
           send({ t: "done" })
           return
@@ -177,7 +179,7 @@ export async function POST(req: Request) {
         // not block an opted-in organisation when OpenRouter is configured, while AI_ASSISTANT_ENABLED=off
         // is a deployment-wide kill switch. See src/lib/assistant/gate.ts. The built-in help guide and
         // keyword search keep working with AI off.
-        const envValue = process.env.AI_ASSISTANT_ENABLED
+        const envValue = serverEnv.AI_ASSISTANT_ENABLED
         const openRouterConfigured = !!openRouterConfig()
         // Deployment/config blocks are known without touching the database; the organisation switch is not.
         let gateBlock: AiGateBlock | null = evaluateAiGate({ envValue, openRouterConfigured, orgAiEnabled: true }).block
@@ -237,7 +239,8 @@ export async function POST(req: Request) {
         const history = messages.slice(0, -1)
         // Scope the model is told about: this organisation only, this role, and whether Business
         // Development exists here at all (recruitment profile / module off must not be suggested).
-        const bdInScope = clientProfile() !== "recruitment" && can(user.role, "bd:view")
+        const profile = clientProfile(serverEnv)
+        const bdInScope = profile !== "recruitment" && can(user.role, "bd:view")
         const scope =
           `Scope: answer only for the signed-in user's active organisation in Meptor MIS. Their role is ${user.role}. ` +
           (bdInScope
@@ -245,10 +248,11 @@ export async function POST(req: Request) {
             : "Business Development, quotations, work orders, invoices and BD payments are not available to this user: never mention or suggest them.")
         const previousQuestion = history.findLast((m) => m.role === "user")?.content
 
+        const allowed = (l: { label: string; href: string }) => LinkSchema.safeParse(l).success && isApprovedHref(l.href, profile)
         /** Links from the help guide that this user's role may open. */
         const guideLinks = (entry: KnowledgeEntry) =>
-          linksForRole(entry.links, user.role)
-            .filter((l) => LinkSchema.safeParse(l).success)
+          linksForRole(entry.links, user.role, profile)
+            .filter(allowed)
             .slice(0, 6)
 
         /** Answer straight from the help guide: no AI model, no database. */
@@ -293,14 +297,14 @@ export async function POST(req: Request) {
               (run) => withActiveOrganisationContext(user.id, user.activeOrganisationId, () => run(getDb())),
             ),
           )
-          send({ t: "meta", records: [], links: result.links.filter((l) => LinkSchema.safeParse(l).success) })
+          send({ t: "meta", records: [], links: result.links.filter(allowed) })
           send({ t: "delta", text: result.summary })
           send({ t: "done" })
           return
         }
 
         // ── 1. help guide first: "how do I add a user?" is answered offline, instantly
-        const guide = document ? null : answerFromKnowledge(question, previousQuestion)
+        const guide = document ? null : answerFromKnowledge(question, previousQuestion, profile)
         if (guide) {
           fromGuide(guide)
           send({ t: "done" })
@@ -309,13 +313,13 @@ export async function POST(req: Request) {
 
         /** How-to / general questions the guide could not answer alone: the model answers, using the closest guides. */
         const converse = async () => {
-          const context = knowledgeContext(question, previousQuestion)
+          const context = knowledgeContext(question, previousQuestion, profile)
           if (context.length) send({ t: "meta", records: [], links: guideLinks(context[0]) })
           if (!stopAi() && (await answer(chatMessages(history, question, context, scope), 700, CHAT_TIMEOUT_MS))) return
           if (context.length) {
             fromGuide({ entry: context[0], score: 0, related: context.slice(1) }, "This is the closest guide I have:\n\n")
           } else {
-            const topics = knowledgeTopics(6)
+            const topics = knowledgeTopics(6, profile)
               .map((t) => `- ${t}`)
               .join("\n")
             send({
@@ -388,7 +392,7 @@ export async function POST(req: Request) {
         send({
           t: "meta",
           records: result.records.filter((r) => RecordCardSchema.safeParse(r).success).slice(0, 20),
-          links: result.links.filter((l) => LinkSchema.safeParse(l).success).slice(0, 6),
+          links: result.links.filter(allowed).slice(0, 6),
           total: result.total,
         })
 

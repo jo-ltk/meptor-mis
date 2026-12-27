@@ -10,6 +10,7 @@
  * table that only the server writes. A client-side flag is never consulted.
  */
 import { z } from "zod"
+import { serverEnv } from "@/config/server"
 import { isPreviewEmail } from "@/lib/demo-roles"
 import type { Feature, LicenceTerms } from "@/lib/licence/model"
 
@@ -26,7 +27,7 @@ import type { Feature, LicenceTerms } from "@/lib/licence/model"
  * explicitly there. Turning sign-up off never lifts demo-licence limits on workspaces
  * already created (src/lib/licence/enforcement.ts).
  */
-export function demoSignupEnabled(env: Record<string, string | undefined> = process.env): boolean {
+export function demoSignupEnabled(env: Record<string, string | undefined> = serverEnv): boolean {
   const v = env.DEMO_SIGNUP?.trim().toLowerCase()
   if (v) return v === "on" || v === "true" || v === "yes" || v === "1"
   return env.MEPTOR_CLIENT_PROFILE?.trim().toLowerCase() !== "recruitment"

@@ -12,6 +12,7 @@
  * The API key is read from the environment on the server only and never logged or returned.
  */
 import "server-only"
+import { appUrl, serverEnv } from "@/config/server"
 
 export type LlmMessage = { role: "system" | "user" | "assistant"; content: string }
 
@@ -114,7 +115,7 @@ export function isFreeModelId(id: string) {
 }
 
 /** Parse OPENROUTER_MODEL + OPENROUTER_FALLBACK_MODELS into the ordered list that may be used. */
-export function resolveModels(env: Record<string, string | undefined> = process.env) {
+export function resolveModels(env: Record<string, string | undefined> = serverEnv) {
   const allowPaid = env.OPENROUTER_ALLOW_PAID_MODELS === "true"
   // Same working configuration as CV auto-fill: if no chat model is set, reuse the CV model list,
   // so a deployment where CV extraction works does not leave the chat assistant unconfigured.
@@ -135,8 +136,8 @@ export function resolveModels(env: Record<string, string | undefined> = process.
 let warned = false
 
 export function openRouterConfig() {
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim()
-  const baseUrl = (process.env.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api/v1").replace(/\/+$/, "")
+  const apiKey = serverEnv.OPENROUTER_API_KEY?.trim()
+  const baseUrl = (serverEnv.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api/v1").replace(/\/+$/, "")
   const { models, rejected, allowPaid } = resolveModels()
   if (rejected.length && !warned) {
     warned = true
@@ -232,7 +233,7 @@ export const DEFAULT_VISION_MODELS = ["google/gemma-4-31b-it:free", "nvidia/nemo
  * Models for requests that carry an image: OPENROUTER_VISION_MODEL (+ OPENROUTER_VISION_FALLBACK_MODELS) when set, else
  * DEFAULT_VISION_MODELS. The same free-only and format rules as the chat models apply.
  */
-export function visionModels(env: Record<string, string | undefined> = process.env) {
+export function visionModels(env: Record<string, string | undefined> = serverEnv) {
   const primary = env.OPENROUTER_VISION_MODEL?.trim()
   const fallbacks = primary ? (env.OPENROUTER_VISION_FALLBACK_MODELS ?? "") : DEFAULT_VISION_MODELS.slice(1).join(",")
   return resolveModels({ ...env, OPENROUTER_MODEL: primary || DEFAULT_VISION_MODELS[0], OPENROUTER_FALLBACK_MODELS: fallbacks }).models
@@ -249,7 +250,7 @@ export const FREE_IMPORT_MODELS = ["particle-ai/particle-1:free", FREE_ROUTER]
 export const IMPORT_MAX_PRICE = { prompt: 0.5, completion: 2, request: 0 }
 
 /** Models for Excel imports: OPENROUTER_IMPORT_MODEL when set (a ":free" one keeps imports free), else DEFAULT_IMPORT_MODEL. */
-export function importModels(env: Record<string, string | undefined> = process.env) {
+export function importModels(env: Record<string, string | undefined> = serverEnv) {
   return resolveModels({
     OPENROUTER_MODEL: env.OPENROUTER_IMPORT_MODEL?.trim() || DEFAULT_IMPORT_MODEL,
     OPENROUTER_FALLBACK_MODELS: FREE_IMPORT_MODELS.join(","),
@@ -285,7 +286,7 @@ async function post(body: Record<string, unknown>, opts: CallOptions, defaultTim
       recordAiOutcome(false, e.kind)
       throw e
     }
-    const delay = e.retryAfter ? e.retryAfter * 1000 : Number(process.env.OPENROUTER_RETRY_DELAY_MS ?? 2000)
+    const delay = e.retryAfter ? e.retryAfter * 1000 : Number(serverEnv.OPENROUTER_RETRY_DELAY_MS ?? 2000)
     const wait = delay + Math.random() * delay * 0.5
     if (endsAt !== null && endsAt - Date.now() - wait < MIN_ATTEMPT_MS) {
       recordAiOutcome(false, e.kind)
@@ -337,7 +338,7 @@ async function postOnce(body: Record<string, unknown>, opts: CallOptions, defaul
       headers: {
         Authorization: `Bearer ${cfg.apiKey}`,
         "Content-Type": "application/json",
-        "HTTP-Referer": process.env.BETTER_AUTH_URL || "http://localhost:3000",
+        "HTTP-Referer": appUrl(),
         "X-Title": "Meptor MIS",
       },
       body: JSON.stringify({

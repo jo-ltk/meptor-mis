@@ -1,6 +1,7 @@
 /** Reads application settings (merged with defaults) and configuration lists. Server only. */
 import { and, asc, eq } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
+import { serverEnv } from "@/config/server"
 import { getDb, type DbOrTx } from "@/db"
 import { getCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
@@ -23,7 +24,7 @@ export function settingsFromRows(rows: readonly { key: string; value: unknown }[
   const out: Record<string, unknown> = { ...DEFAULT_SETTINGS }
   for (const r of rows) if (r.key in DEFAULT_SETTINGS) out[r.key] = r.value
   // The recruitment client works in Indian rupees only: other currencies are not offered (stored data is untouched).
-  if (clientProfile() === "recruitment") {
+  if (clientProfile(serverEnv) === "recruitment") {
     out.baseCurrency = "INR"
     out.currencies = ["INR"]
   }

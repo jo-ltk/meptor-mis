@@ -7,6 +7,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server"
 import { getSessionCookie } from "better-auth/cookies"
+import { serverEnv } from "@/config/server"
 import { allowedHostsFor, isCrossSiteMutation } from "@/lib/csrf"
 import { clientProfile, pathHiddenForProfile } from "@/lib/client-profile"
 import { PATHNAME_HEADER, REQUEST_ID_HEADER } from "@/lib/request-id"
@@ -41,7 +42,7 @@ function pass(request: NextRequest, withRequestId = false) {
   headers.delete(REQUEST_ID_HEADER)
   headers.set(PATHNAME_HEADER, request.nextUrl.pathname)
   // MIS_REQUEST_MEMO=off turns the shared lookups off without a code change: every lookup then reads afresh, as before.
-  if (withRequestId && process.env.MIS_REQUEST_MEMO !== "off" && request.method === "GET" && !headers.has("next-action"))
+  if (withRequestId && serverEnv.MIS_REQUEST_MEMO !== "off" && request.method === "GET" && !headers.has("next-action"))
     headers.set(REQUEST_ID_HEADER, crypto.randomUUID())
   return NextResponse.next({ request: { headers } })
 }
@@ -58,7 +59,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.json({ error: "Cross-site request blocked." }, { status: 403 })
   }
   if (publicChecked) return pass(request)
-  if (!getSessionCookie(request, { cookiePrefix: process.env.AUTH_COOKIE_PREFIX || "mis" })) {
+  if (!getSessionCookie(request, { cookiePrefix: serverEnv.AUTH_COOKIE_PREFIX || "mis" })) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Please sign in." }, { status: 401 })
     // Only known protected pages bounce to login; unknown URLs fall through to the real 404 page (QA B7).
     if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) {
@@ -69,7 +70,7 @@ export function proxy(request: NextRequest) {
     return pass(request)
   }
   // Recruitment-client profile: the modules this client does not use are not offered at all (data and roles are untouched).
-  if (pathHiddenForProfile(clientProfile(), pathname)) {
+  if (pathHiddenForProfile(clientProfile(serverEnv), pathname)) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Not found." }, { status: 404 })
     return NextResponse.redirect(new URL("/dashboard?denied=1", request.url))
   }

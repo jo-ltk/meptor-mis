@@ -39,6 +39,7 @@
  * TWO_FACTOR_LOGIN_CHALLENGE=on and redeploy; to also restore the mandatory gate, set
  * ORG_ADMIN_2FA_ENFORCEMENT=on (alias: REQUIRE_ADMIN_2FA=on).
  */
+import { serverEnv } from "@/config/server"
 import type { OrgRole } from "@/lib/organisation-roles"
 
 /** The enrolment page: the existing Account -> Security screen, which already runs the full TOTP setup. */
@@ -54,11 +55,11 @@ export const TWO_FACTOR_REQUIRED_MESSAGE =
  * code prompt and the /two-factor/* endpoints do not exist. Re-enable with
  * TWO_FACTOR_LOGIN_CHALLENGE=on and a redeploy; existing enrolments work again as-is.
  */
-export function twoFactorLoginChallengeEnabled(env: Record<string, string | undefined> = process.env): boolean {
+export function twoFactorLoginChallengeEnabled(env: Record<string, string | undefined> = serverEnv): boolean {
   return env.TWO_FACTOR_LOGIN_CHALLENGE?.trim().toLowerCase() === "on"
 }
 
-export function twoFactorEnforcementEnabled(env: Record<string, string | undefined> = process.env): boolean {
+export function twoFactorEnforcementEnabled(env: Record<string, string | undefined> = serverEnv): boolean {
   // Temporarily opt-in only (see TODO above): default off in every environment,
   // including production. The gate can never apply while the login challenge is off,
   // because the enrolment endpoints it sends people to would not exist.

@@ -30,7 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useIsMobile } from "@/hooks/use-mobile"
 import type { ClientProfile } from "@/lib/client-profile"
-import { answerFromKnowledge, formatKnowledgeAnswer, knowledgeVisible, linksForRole } from "@/lib/assistant/knowledge"
+import { answerFromKnowledge, formatKnowledgeAnswer, linksForRole } from "@/lib/assistant/knowledge"
 import { isApprovedHref } from "@/lib/assistant/links"
 import type { Role } from "@/lib/permissions"
 import {
@@ -199,8 +199,8 @@ export function AssistantChat({
   /** The server can't be reached: answer from the built-in help guide in the browser, if it covers the question. */
   function answerOffline(replyId: string, question: string, history: { role: string; content: string }[]) {
     const previous = history.slice(0, -1).findLast((m) => m.role === "user")?.content
-    const hit = answerFromKnowledge(question, previous)
-    if (!hit || !knowledgeVisible(hit.entry, profile)) return false
+    const hit = answerFromKnowledge(question, previous, profile)
+    if (!hit) return false
     patch(replyId, (m) => ({
       ...m,
       status: "done",
@@ -395,7 +395,7 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
                   <Avatar className="mt-0.5 size-6 text-xs">{p.userName.trim() ? initials(p.userName) : "U"}</Avatar>
                 </div>
               ) : (
-                <AssistantMessage key={m.id} m={m} onRetry={p.onRetry} onNavigate={p.onNavigate} />
+                <AssistantMessage key={m.id} m={m} profile={p.profile} onRetry={p.onRetry} onNavigate={p.onNavigate} />
               ),
             )
           )}
@@ -437,9 +437,19 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
   )
 }
 
-function AssistantMessage({ m, onRetry, onNavigate }: { m: UiMessage; onRetry: (id: string) => void; onNavigate: () => void }) {
-  const records = (m.records ?? []).filter((r) => isApprovedHref(r.link.href))
-  const links = (m.links ?? []).filter((l) => isApprovedHref(l.href))
+function AssistantMessage({
+  m,
+  profile,
+  onRetry,
+  onNavigate,
+}: {
+  m: UiMessage
+  profile: ClientProfile
+  onRetry: (id: string) => void
+  onNavigate: () => void
+}) {
+  const records = (m.records ?? []).filter((r) => isApprovedHref(r.link.href, profile))
+  const links = (m.links ?? []).filter((l) => isApprovedHref(l.href, profile))
   const waiting = m.status === "streaming" && !m.content
   return (
     <div className="flex gap-2" data-testid="assistant-message">

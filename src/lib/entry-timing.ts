@@ -7,7 +7,8 @@
  * That is enough to see whether a slow save is the session/permission guards, the transaction, or the
  * redirect target, without guessing.
  */
-const enabled = () => process.env.MEPTOR_ENTRY_TIMING === "1" || process.env.NODE_ENV === "development"
+import { serverEnv } from "@/config/server"
+const enabled = () => serverEnv.MEPTOR_ENTRY_TIMING === "1" || serverEnv.NODE_ENV === "development"
 
 export type EntryTimer = {
   /** Record the end of a named stage (duration since the previous mark). */

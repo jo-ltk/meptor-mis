@@ -1,3 +1,5 @@
+import { publicEnv } from "./public"
+
 /**
  * Site-wide settings. The public site and the dashboard share these route paths:
  * route paths, the logo, the licence price and whether Google sign-in is shown.
@@ -36,7 +38,7 @@ export const siteConfig = {
   licencePrice: 59000,
 
   /** Show "Continue with Google" on the login screen. Set NEXT_PUBLIC_GOOGLE_SIGNIN=true once Google sign-in is configured. */
-  googleSignIn: process.env.NEXT_PUBLIC_GOOGLE_SIGNIN === "true",
+  googleSignIn: publicEnv.googleSignIn,
 
   copyrightYear: 2026,
 } as const

@@ -9,6 +9,7 @@
  */
 import "server-only"
 import { createHash } from "node:crypto"
+import { serverEnv } from "@/config/server"
 import { complete, openRouterConfig, OpenRouterError } from "@/lib/assistant/openrouter"
 import { isSkillOrHeading, stripRoleSectionPrefix } from "@/lib/cv-autofill/fields"
 import { aiSlice } from "@/lib/cv-autofill/heuristic"
@@ -113,13 +114,13 @@ const schemaOf = (missing: string[]) => ({
 
 /** Until when an attempt is left alone after its free limit was hit. */
 const resting = new Map<Attempt, number>()
-const isSetUp = (a: Attempt) => (a.provider === "groq" ? !!process.env.GROQ_API_KEY?.trim() : !!openRouterConfig())
+const isSetUp = (a: Attempt) => (a.provider === "groq" ? !!serverEnv.GROQ_API_KEY?.trim() : !!openRouterConfig())
 
 async function askGroq(messages: Message[], models: string[], format: object, signal?: AbortSignal): Promise<string> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS)
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
-    headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY!.trim()}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${serverEnv.GROQ_API_KEY!.trim()}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: models[0],
       messages,

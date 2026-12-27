@@ -13,6 +13,7 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import { SignJWT } from "jose"
 import { sql } from "drizzle-orm"
 import { ConnectionStalledError, firstAnswer, getDb, withScopedTransaction, type Tx } from "./index"
+import { serverEnv } from "@/config/server"
 import { onVercel } from "@/lib/hosting"
 import { answerLimit, assertSaveInTime, saveTimeLeft } from "@/lib/save-deadline"
 
@@ -32,7 +33,7 @@ const TX_IDLE_TIMEOUT = "30s"
  * it; during a deploy rollover old and new instances then fill the pool (EMAXCONNSESSION). PostgreSQL ends such a session
  * after this long idle, freeing the slot. "0" (off) elsewhere; longer than the client idle_timeout in src/db/index.ts.
  */
-export function sessionIdleTimeout(env: Record<string, string | undefined> = process.env) {
+export function sessionIdleTimeout(env: Record<string, string | undefined> = serverEnv) {
   return onVercel(env) ? "45s" : "0"
 }
 /** Shared by every bundle, for the same reason as the open transaction in ./index.ts. */
@@ -46,7 +47,7 @@ const LOCAL_PGLITE_IDENTITY_KEY = "79c6625a68e0230944f4e2d95eed936a7579091d66ee6
  * return NULL there; PGlite runs as superuser), so plain `pnpm dev` on PGlite outside production may fall back to the
  * throw-away key. Real PostgreSQL, and anything in production mode, still requires a configured key and fails closed.
  */
-export function resolveIdentityKey(env: Record<string, string | undefined> = process.env): string {
+export function resolveIdentityKey(env: Record<string, string | undefined> = serverEnv): string {
   const hex = env.DATABASE_IDENTITY_HMAC_KEY
   if (hex && /^[a-fA-F0-9]{64,}$/.test(hex) && hex.length % 2 === 0) return hex
   const localPglite = (env.DATABASE_URL ?? "pglite:").startsWith("pglite:") && env.NODE_ENV !== "production"
@@ -58,7 +59,7 @@ async function createIdentityToken(userId: string, orgId?: string | null) {
   const hex = resolveIdentityKey()
   const now = Math.floor(Date.now() / 1000)
   return new SignJWT(orgId ? { org_id: orgId } : {})
-    .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: process.env.DATABASE_IDENTITY_KEY_ID || "v1" })
+    .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: serverEnv.DATABASE_IDENTITY_KEY_ID || "v1" })
     .setIssuer("meptor-mis")
     .setAudience("meptor-mis-db")
     .setSubject(userId)
@@ -92,7 +93,7 @@ export function ensureIdentityKeyProvisioned(): Promise<boolean> {
   identityInFlight ??= (async () => {
     try {
       const hex = resolveIdentityKey()
-      const kid = process.env.DATABASE_IDENTITY_KEY_ID || "v1"
+      const kid = serverEnv.DATABASE_IDENTITY_KEY_ID || "v1"
       const probe = () => getDb().transaction((tx) => probeIdentityVerification(tx))
       if (await probe()) { identityOkUntil = Date.now() + 600_000; return true }
       const attempts = [

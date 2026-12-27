@@ -9,6 +9,7 @@
  */
 import "server-only"
 import { sql, desc, eq, type SQL } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { getDb, databaseKind } from "@/db"
 import { getUserDb, hasVerifiedContext, withUserContext } from "@/db/rls"
 import { organisationMembers, organisations } from "@/db/schema"
@@ -38,12 +39,12 @@ export function isPlatformAdmin(user: Pick<CurrentUser, "role" | "email" | "plat
   if (!user) return false
   // The platform account role, NOT the role held in an organisation: owning or administering a company is not platform authority.
   if ((user.platformRole ?? user.role) !== "admin") return false
-  const allowlist = process.env.PLATFORM_ADMIN_EMAILS?.split(",")
+  const allowlist = serverEnv.PLATFORM_ADMIN_EMAILS?.split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean)
   if (allowlist && allowlist.length > 0) return allowlist.includes(user.email.toLowerCase())
   // P9.2 / A-05: production requires a non-empty allowlist; do not fall back to any role=admin.
-  if (process.env.NODE_ENV === "production") return false
+  if (serverEnv.NODE_ENV === "production") return false
   return true
 }
 
@@ -60,7 +61,7 @@ export async function requirePlatformAdmin(): Promise<CurrentUser> {
   // owner/admin membership reaches the same enrolment page voluntarily from Account -> Security.
   // Only while the login challenge is on (off by default, owner 2026-12-19): otherwise
   // enrolment is impossible and this would lock the platform panel for everyone.
-  if (process.env.NODE_ENV === "production" && twoFactorLoginChallengeEnabled() && !user.twoFactorEnabled) {
+  if (serverEnv.NODE_ENV === "production" && twoFactorLoginChallengeEnabled() && !user.twoFactorEnabled) {
     throw new PermissionError("Platform administrator access requires two-step verification. Enable it under Account -> Security first.")
   }
   // Server-side gate passed (role + PLATFORM_ADMIN_EMAILS). Record verified identity in DB for

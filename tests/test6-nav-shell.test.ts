@@ -105,7 +105,7 @@ describe("TEST6 #1 mobile navigation and page search", () => {
     // The mobile brand is not capped at 26vw (it cut the logo/wordmark at 375px).
     expect(navbar).not.toContain("max-w-[26vw]")
     const layout = read("src/app/(app)/dashboard/layout.tsx")
-    expect(layout).toContain("unavailable: unavailableNavHrefs()")
+    expect(layout).toContain("unavailable: unavailableNavHrefs(serverEnv)")
     expect(layout).toContain('canViewOrganisation: canOrg(active?.role, "org:view")')
   })
 
@@ -120,7 +120,7 @@ describe("TEST6 #1 mobile navigation and page search", () => {
     const page = read("src/app/(app)/dashboard/page.tsx")
     expect(page).not.toContain("QUICK_LINKS")
     expect(page).toContain(
-      "pagesForRole(role, { profile: clientProfile(), enabled, unavailable: unavailableNavHrefs(), canViewOrganisation })",
+      "pagesForRole(role, { profile: clientProfile(serverEnv), enabled, unavailable: unavailableNavHrefs(serverEnv), canViewOrganisation })",
     )
     expect(read("src/components/dashboard/quick-actions-menu.tsx")).toContain("ICONS[item.icon] ?? NAV_ICONS[item.icon]")
   })

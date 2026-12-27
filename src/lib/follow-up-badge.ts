@@ -1,5 +1,6 @@
 import "server-only"
 import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
 import { executeRows } from "@/db/schema-requirements"
@@ -63,7 +64,7 @@ async function readNavFigures(user: CurrentUser): Promise<{ badges: NavBadges; o
           )}`
       }
       const withBd =
-        can(user.role, "bd:view") && clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
+        can(user.role, "bd:view") && clientProfile(serverEnv) !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
       const {
         waiting: bd,
         rest,

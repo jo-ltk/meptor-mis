@@ -1,4 +1,5 @@
 import { connection, NextRequest, NextResponse } from "next/server"
+import { serverEnv } from "@/config/server"
 import { integrationsOffered } from "@/lib/feature-availability"
 import { isIntegrationProvider, listOrganisationIntegrations, upsertOrganisationIntegration } from "@/lib/integrations"
 import { withOrganisationContext } from "@/lib/organisation-context"
@@ -13,7 +14,7 @@ function notOffered() {
 
 export async function GET() {
   await connection()
-  if (!integrationsOffered()) return notOffered()
+  if (!integrationsOffered(serverEnv)) return notOffered()
   try {
     const { user, membership } = await requireOrganisationPermission("org:settings:manage")
     // organisation_integrations is tenant-owned and RLS-protected: read it inside the verified org context.
@@ -27,7 +28,7 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
-  if (!integrationsOffered()) return notOffered()
+  if (!integrationsOffered(serverEnv)) return notOffered()
   try {
     const { user, membership } = await requireOrganisationPermission("org:settings:manage")
     const body = await readJsonBody<{

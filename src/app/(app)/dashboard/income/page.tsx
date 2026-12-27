@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
+import { serverEnv } from "@/config/server"
 import { HoverLink as Link } from "@/components/hover-link"
 import { inArray, sql } from "drizzle-orm"
 import { DownloadIcon, InfoIcon } from "lucide-react"
@@ -46,7 +47,7 @@ import { inTurn } from "@/lib/in-turn"
 
 export const metadata: Metadata = { title: "Income and targets" }
 
-const TITLE = () => (clientProfile() === "recruitment" ? "Income Generation" : "Income and targets")
+const TITLE = () => (clientProfile(serverEnv) === "recruitment" ? "Income Generation" : "Income and targets")
 
 type Props = { searchParams: Promise<SearchParams> }
 

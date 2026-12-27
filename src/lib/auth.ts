@@ -13,6 +13,7 @@
  */
 import { betterAuth } from "better-auth"
 
+import { serverEnv } from "@/config/server"
 import { demoAccountIdentifier, demoSignupEnabled } from "@/lib/demo/model"
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
@@ -44,7 +45,7 @@ const isLocalHost = (host: string) => host === "localhost" || host === "127.0.0.
 
 /** Sign-in attempts per minute per address; isolated e2e profiles raise it so suites are not throttled. */
 function signInRateLimitMax(): number {
-  const n = Number(process.env.AUTH_SIGNIN_RATE_LIMIT_MAX)
+  const n = Number(serverEnv.AUTH_SIGNIN_RATE_LIMIT_MAX)
   return Number.isInteger(n) && n > 0 ? n : 5
 }
 
@@ -52,7 +53,7 @@ function signInRateLimitMax(): number {
  * Production must be served over HTTPS so the session cookie can be Secure (cookie name gets the "__Secure-" prefix).
  * Refuse to start with an http:// BETTER_AUTH_URL anywhere except localhost (e.g. `next start` on a laptop).
  */
-export function assertSecureBaseUrl(env: Record<string, string | undefined> = process.env) {
+export function assertSecureBaseUrl(env: Record<string, string | undefined> = serverEnv) {
   if (env.NODE_ENV !== "production" || env.NEXT_PHASE === "phase-production-build") return
   const raw = env.BETTER_AUTH_URL
   if (!raw) throw new Error("BETTER_AUTH_URL is required in production (the public https:// address of the site).")
@@ -91,7 +92,7 @@ export function sanitizeAuthLog(message: unknown, args: unknown[] = []): string 
 }
 
 /** Google provider settings, or undefined when Google sign-in is not configured. Server-only secrets; never NEXT_PUBLIC_. */
-export function googleProviderConfig(env: Record<string, string | undefined> = process.env) {
+export function googleProviderConfig(env: Record<string, string | undefined> = serverEnv) {
   const clientId = env.GOOGLE_CLIENT_ID?.trim()
   const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim()
   if (!clientId || !clientSecret) return undefined
@@ -108,7 +109,7 @@ export function googleProviderConfig(env: Record<string, string | undefined> = p
   }
 }
 
-export const isGoogleSignInConfigured = (env: Record<string, string | undefined> = process.env) => !!googleProviderConfig(env)
+export const isGoogleSignInConfigured = (env: Record<string, string | undefined> = serverEnv) => !!googleProviderConfig(env)
 
 /** Error code put on /login?error=… when an MFA account tries an OAuth sign-in. */
 export const OAUTH_TWO_FACTOR_REQUIRED = "two_factor_required"
@@ -152,7 +153,7 @@ type SessionHookContext = { path?: string; context: { internalAdapter: { findUse
 export async function refuseOAuthSessionForTwoFactorUser(
   session: { userId: string },
   ctx: SessionHookContext,
-  env: Record<string, string | undefined> = process.env,
+  env: Record<string, string | undefined> = serverEnv,
 ): Promise<void> {
   // Login challenge off (owner, 2026-12-19): no account is asked for a code, Google included.
   if (!twoFactorLoginChallengeEnabled(env)) return
@@ -168,11 +169,11 @@ export async function refuseOAuthSessionForTwoFactorUser(
 
 function createAuth() {
   assertSecureBaseUrl()
-  const secureCookies = (process.env.BETTER_AUTH_URL ?? "").startsWith("https://")
+  const secureCookies = (serverEnv.BETTER_AUTH_URL ?? "").startsWith("https://")
   return betterAuth({
     appName: "Meptor MIS",
     logger: {
-      level: process.env.NODE_ENV === "production" ? "warn" : "info",
+      level: serverEnv.NODE_ENV === "production" ? "warn" : "info",
       log: (level, message, ...args) => {
         const line = `[auth] ${sanitizeAuthLog(message, args)}`
         if (level === "error") console.error(line)
@@ -180,8 +181,8 @@ function createAuth() {
         else console.info(line)
       },
     },
-    secret: process.env.BETTER_AUTH_SECRET,
-    baseURL: process.env.BETTER_AUTH_URL,
+    secret: serverEnv.BETTER_AUTH_SECRET,
+    baseURL: serverEnv.BETTER_AUTH_URL,
     database: drizzleAdapter(currentAuthDb(), {
       provider: "pg",
       schema: {
@@ -208,13 +209,13 @@ function createAuth() {
       },
     },
     advanced: {
-      cookiePrefix: process.env.AUTH_COOKIE_PREFIX || "mis",
+      cookiePrefix: serverEnv.AUTH_COOKIE_PREFIX || "mis",
       // A session comes with its user in one query (every page and API call), see the relations in db/schema.ts.
       database: { joins: true },
       // Explicit, not guessed: https => Secure + "__Secure-" cookie name. HttpOnly and SameSite=Lax are Better Auth defaults.
       useSecureCookies: secureCookies,
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax", secure: secureCookies },
-      ipAddress: { ipAddressHeaders: visitorIpHeaders() },
+      ipAddress: { ipAddressHeaders: visitorIpHeaders(serverEnv) },
     },
     socialProviders: googleProviderConfig(),
     account: {
@@ -242,7 +243,7 @@ function createAuth() {
     },
     // Counters live in the database (rate_limit table, auth role only): serverless instances do not share memory.
     rateLimit: {
-      enabled: process.env.NODE_ENV === "production",
+      enabled: serverEnv.NODE_ENV === "production",
       storage: "database",
       window: 60,
       max: 100,
@@ -338,14 +339,14 @@ const g = globalThis as unknown as { __misAuth?: Auth; __misAuthKey?: string }
 /** The settings createAuth() reads that can change while a dev server runs (an edited .env.local). Kept in memory only. */
 const authSettingsKey = () =>
   [
-    process.env.BETTER_AUTH_URL,
-    process.env.BETTER_AUTH_SECRET,
-    process.env.GOOGLE_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_SECRET,
-    process.env.AUTH_COOKIE_PREFIX,
-    process.env.TWO_FACTOR_LOGIN_CHALLENGE,
-    process.env.DEMO_SIGNUP,
-    process.env.MEPTOR_CLIENT_PROFILE,
+    serverEnv.BETTER_AUTH_URL,
+    serverEnv.BETTER_AUTH_SECRET,
+    serverEnv.GOOGLE_CLIENT_ID,
+    serverEnv.GOOGLE_CLIENT_SECRET,
+    serverEnv.AUTH_COOKIE_PREFIX,
+    serverEnv.TWO_FACTOR_LOGIN_CHALLENGE,
+    serverEnv.DEMO_SIGNUP,
+    serverEnv.MEPTOR_CLIENT_PROFILE,
   ].join("\u0000")
 
 /** Lazily created so that importing this module never opens the database at build time; rebuilt if its settings change. */

@@ -8,9 +8,9 @@
  * Supabase Storage signed URL, so that single origin is allowed for fetch(). 'wasm-unsafe-eval' lets the browser read text from pictures
  * (drop-to-fill/read-picture.ts, WebAssembly from this origin); it does not allow eval().
  */
-import { SENTRY_DSN } from "../sentry-dsn"
+import { DEFAULT_SENTRY_DSN } from "../../config/public"
 
-export function buildCsp(env: { NODE_ENV?: string; SUPABASE_URL?: string; NEXT_PUBLIC_SENTRY_DSN?: string } = process.env): string {
+export function buildCsp(env: { NODE_ENV?: string; SUPABASE_URL?: string; NEXT_PUBLIC_SENTRY_DSN?: string }): string {
   const dev = env.NODE_ENV !== "production"
   let storageOrigin = ""
   try {
@@ -20,7 +20,7 @@ export function buildCsp(env: { NODE_ENV?: string; SUPABASE_URL?: string; NEXT_P
   }
   let sentryOrigin = ""
   try {
-    const dsn = env.NEXT_PUBLIC_SENTRY_DSN === undefined ? SENTRY_DSN : env.NEXT_PUBLIC_SENTRY_DSN
+    const dsn = env.NEXT_PUBLIC_SENTRY_DSN ?? DEFAULT_SENTRY_DSN
     if (dsn) sentryOrigin = new URL(dsn).origin
   } catch {
     sentryOrigin = ""

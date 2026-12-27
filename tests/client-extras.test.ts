@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { KNOWLEDGE, knowledgeVisible, linksForRole } from "@/lib/assistant/knowledge"
+import { answerFromKnowledge, KNOWLEDGE, knowledgeTopics, knowledgeVisible, linksForRole } from "@/lib/assistant/knowledge"
+import { isApprovedHref } from "@/lib/assistant/links"
 import { parseAdsFilter } from "@/lib/reporting/client"
 
 describe("Paid Ads filter value", () => {
@@ -23,6 +24,16 @@ describe("assistant in the recruitment profile", () => {
     ]
     expect(linksForRole(links, "admin", "recruitment").map((l) => l.href)).toEqual(["/dashboard/income"])
     expect(linksForRole(links, "admin", "full").map((l) => l.href)).toEqual(["/dashboard/quotations", "/dashboard/income"])
+  })
+  it("answers, topics and link checks follow the profile, also in the browser", () => {
+    const entry = KNOWLEDGE.find((e) => e.category === "Business Development")!
+    const question = entry.questions[0]
+    expect(answerFromKnowledge(question)?.entry.id).toBe(entry.id)
+    expect(answerFromKnowledge(question, undefined, "recruitment")?.entry.category).not.toBe("Business Development")
+    const hidden = new Set(KNOWLEDGE.filter((e) => !knowledgeVisible(e, "recruitment")).map((e) => e.title))
+    expect(knowledgeTopics(500, "recruitment").filter((t) => hidden.has(t))).toEqual([])
+    expect(isApprovedHref("/dashboard/quotations")).toBe(true)
+    expect(isApprovedHref("/dashboard/quotations", "recruitment")).toBe(false)
   })
   it("leaves the full guide untouched when the profile is not set", () => {
     expect(KNOWLEDGE.some((e) => e.category === "Business Development")).toBe(true)

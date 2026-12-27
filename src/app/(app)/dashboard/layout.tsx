@@ -1,4 +1,5 @@
 import { cache, Suspense } from "react"
+import { serverEnv } from "@/config/server"
 import { formatDate } from "@/lib/dates"
 import { unavailableNavHrefs } from "@/lib/feature-availability"
 import { cookies, headers } from "next/headers"
@@ -66,11 +67,11 @@ const navAccess = cache(async (user: CurrentUser) => {
     resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
   ])
   return {
-    profile: clientProfile(),
+    profile: clientProfile(serverEnv),
     canViewOrganisation: canOrg(active?.role, "org:view"),
     enabledModules,
     disabledParts,
-    unavailable: unavailableNavHrefs(),
+    unavailable: unavailableNavHrefs(serverEnv),
   }
 })
 
@@ -136,7 +137,7 @@ function NavbarFallback() {
 async function Assistant() {
   const user = await getCurrentUser()
   if (!user || !can(user.role, "reports:view")) return null
-  return <AssistantWidget userName={user.name} profile={clientProfile()} />
+  return <AssistantWidget userName={user.name} profile={clientProfile(serverEnv)} />
 }
 
 function NavFallback() {

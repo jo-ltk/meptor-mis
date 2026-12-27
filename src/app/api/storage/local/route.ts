@@ -3,6 +3,7 @@
  * GET: download with a signed, expiring URL after server-side permission and record checks.
  */
 import { NextResponse } from "next/server"
+import { serverEnv } from "@/config/server"
 import { ensureDatabase } from "@/db/bootstrap"
 import { getDb } from "@/db"
 import * as s from "@/db/schema"
@@ -22,7 +23,7 @@ function check(url: URL) {
 }
 
 export async function GET(req: Request) {
-  if ((process.env.STORAGE_DRIVER || "local") !== "local") return NextResponse.json({ error: "Not available" }, { status: 404 })
+  if ((serverEnv.STORAGE_DRIVER || "local") !== "local") return NextResponse.json({ error: "Not available" }, { status: 404 })
   const ok = check(new URL(req.url))
   if (!ok) return NextResponse.json({ error: "This download link has expired." }, { status: 403 })
   let user: Awaited<ReturnType<typeof requirePermission>>

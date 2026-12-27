@@ -1,3 +1,4 @@
+import { serverEnv } from "@/config/server"
 import { HoverLink as Link } from "@/components/hover-link"
 import { BlocksIcon, DatabaseIcon, KeyRoundIcon, PaletteIcon, SlidersHorizontalIcon, UsersIcon, type LucideIcon } from "lucide-react"
 import { localBackupsOffered } from "@/lib/feature-availability"
@@ -19,7 +20,7 @@ export function SettingsNav({ current }: { current: string }) {
   return (
     <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
       <ul className="flex w-max gap-1 rounded-lg bg-secondary p-1">
-        {SETTINGS_SECTIONS.filter((s) => s.key !== "data" || localBackupsOffered()).map(({ key, title, href }) => {
+        {SETTINGS_SECTIONS.filter((s) => s.key !== "data" || localBackupsOffered(serverEnv)).map(({ key, title, href }) => {
           const base = TAB
           const active = key === current
           return (

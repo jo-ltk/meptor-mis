@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
+import { serverEnv } from "@/config/server"
 import { HoverLink as Link } from "@/components/hover-link"
 import { DownloadIcon } from "lucide-react"
 import { PageContainer } from "@/components/page-header"
@@ -43,7 +44,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const user = await requirePage("reports:export")
   const sp = await searchParams
   const bdModulePromise =
-    clientProfile() === "recruitment" || !can(user.role, "bd:view")
+    clientProfile(serverEnv) === "recruitment" || !can(user.role, "bd:view")
       ? Promise.resolve(false)
       : isModuleEnabledFor(user, "business-development")
   const fromParam = first(sp.from),
@@ -151,7 +152,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     },
   ]
   // The recruitment-client profile has no Business Development module, so its balances report is not offered either.
-  const shown = clientProfile() === "recruitment" ? reports.filter((r) => !r.bd) : reports
+  const shown = clientProfile(serverEnv) === "recruitment" ? reports.filter((r) => !r.bd) : reports
   // A filtered address is someone looking at the figures.
   const figuresOpen = ["from", "to", "source", "stage"].some((k) => first(sp[k]) !== undefined)
   return (

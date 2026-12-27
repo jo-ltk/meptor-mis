@@ -11,7 +11,7 @@
  *
  * To add or change an answer, edit knowledge-base.json – no code change needed.
  */
-import { clientProfile, pathHiddenForProfile, type ClientProfile } from "@/lib/client-profile"
+import { pathHiddenForProfile, type ClientProfile } from "@/lib/client-profile"
 import { NAV } from "@/lib/nav"
 import { can, type Permission, type Role } from "@/lib/permissions"
 import data from "./knowledge-base.json"
@@ -32,12 +32,15 @@ export type KnowledgeEntry = {
   permission?: Permission
 }
 
-/** The recruitment-client profile has no Business Development module, so its guides are not offered there. */
-export function knowledgeVisible(e: Pick<KnowledgeEntry, "id" | "category">, profile: ClientProfile = clientProfile()): boolean {
+/**
+ * The recruitment-client profile has no Business Development module, so its guides are not offered there.
+ * This file also runs in the browser, so callers pass the profile; it never reads the environment itself.
+ */
+export function knowledgeVisible(e: Pick<KnowledgeEntry, "id" | "category">, profile: ClientProfile = "full"): boolean {
   return profile !== "recruitment" || (e.category !== "Business Development" && e.id !== "bd-flow")
 }
 
-export const KNOWLEDGE: KnowledgeEntry[] = (data as { entries: KnowledgeEntry[] }).entries.filter((e) => knowledgeVisible(e))
+export const KNOWLEDGE: KnowledgeEntry[] = (data as { entries: KnowledgeEntry[] }).entries
 
 // ───────────────────────────── text normalisation
 const PHRASES: [RegExp, string][] = [
@@ -226,7 +229,7 @@ export function tokens(text: string): string[] {
   return [...out]
 }
 
-// ───────────────────────────── index (built once)
+// ───────────────────────────── index (built once per profile)
 type Indexed = { entry: KnowledgeEntry; weights: Map<string, number>; questionKeys: Set<string> }
 
 /** The title outranks keywords and examples, so ties go to the guide that is actually about that topic. */
@@ -253,16 +256,19 @@ function buildIndex(entries: KnowledgeEntry[]) {
   return { docs, idf }
 }
 
-let index: ReturnType<typeof buildIndex> | null = null
-const getIndex = () => (index ??= buildIndex(KNOWLEDGE))
+const indexes: Partial<Record<ClientProfile, ReturnType<typeof buildIndex>>> = {}
+const getIndex = (profile: ClientProfile) => (indexes[profile] ??= buildIndex(KNOWLEDGE.filter((e) => knowledgeVisible(e, profile))))
 
 export type KnowledgeHit = { entry: KnowledgeEntry; score: number }
 
 /** Rank guides for a question. Score is 0–1: the share of the question's (IDF-weighted) words a guide covers. */
-export function searchKnowledge(question: string, limit = 3, preferCategory?: string): KnowledgeHit[] {
+export function searchKnowledge(
+  question: string,
+  { limit = 3, preferCategory, profile = "full" }: { limit?: number; preferCategory?: string; profile?: ClientProfile } = {},
+): KnowledgeHit[] {
   const q = tokens(question)
   if (!q.length) return []
-  const { docs, idf } = getIndex()
+  const { docs, idf } = getIndex(profile)
   const total = q.reduce((sum, t) => sum + idf(t), 0)
   const key = [...q].sort().join(" ")
   return docs
@@ -304,8 +310,8 @@ const VAGUE =
 export const KNOWLEDGE_CONFIDENT = 0.5
 
 /** Search, preferring the "Concepts" guides for "what is…" questions. */
-export function rankGuides(question: string, limit = 3): KnowledgeHit[] {
-  return searchKnowledge(question, limit, questionKind(question) === "concept" ? "Concepts" : undefined)
+export function rankGuides(question: string, profile: ClientProfile = "full"): KnowledgeHit[] {
+  return searchKnowledge(question, { preferCategory: questionKind(question) === "concept" ? "Concepts" : undefined, profile })
 }
 
 export type KnowledgeAnswer = { entry: KnowledgeEntry; score: number; related: KnowledgeEntry[] }
@@ -314,16 +320,16 @@ export type KnowledgeAnswer = { entry: KnowledgeEntry; score: number; related: K
  * Decide whether the help guide answers this question on its own.
  * Data questions ("how many candidates joined this month?") are left to the MIS lookup.
  */
-export function answerFromKnowledge(question: string, previousQuestion?: string): KnowledgeAnswer | null {
+export function answerFromKnowledge(question: string, previousQuestion?: string, profile: ClientProfile = "full"): KnowledgeAnswer | null {
   const kind = questionKind(question)
-  let hits = rankGuides(question)
+  let hits = rankGuides(question, profile)
   let effectiveKind = kind
   if (
     (!hits.length || hits[0].score < KNOWLEDGE_CONFIDENT) &&
     previousQuestion &&
     (VAGUE.test(question.toLowerCase().trim()) || tokens(question).length <= 2)
   ) {
-    const combined = searchKnowledge(`${previousQuestion} ${question}`)
+    const combined = searchKnowledge(`${previousQuestion} ${question}`, { profile })
     if (combined[0] && combined[0].score > (hits[0]?.score ?? 0)) {
       hits = combined
       const prevKind = questionKind(previousQuestion)
@@ -356,9 +362,9 @@ export function formatKnowledgeAnswer(a: KnowledgeAnswer, role?: Role | null): s
 }
 
 /** Compact excerpts of the closest guides, given to the model as reference material. */
-export function knowledgeContext(question: string, previousQuestion?: string, limit = 3): KnowledgeEntry[] {
-  const hits = searchKnowledge(previousQuestion ? `${previousQuestion} ${question}` : question, limit)
-  const own = searchKnowledge(question, limit)
+export function knowledgeContext(question: string, previousQuestion?: string, profile: ClientProfile = "full", limit = 3): KnowledgeEntry[] {
+  const hits = searchKnowledge(previousQuestion ? `${previousQuestion} ${question}` : question, { limit, profile })
+  const own = searchKnowledge(question, { limit, profile })
   const seen = new Set<string>()
   return [...own, ...hits]
     .filter((h) => h.score >= 0.25)
@@ -379,7 +385,7 @@ const PAGE_PERMISSION: Record<string, Permission> = {
 export function linksForRole(
   links: KnowledgeLink[] | undefined,
   role: Role | null | undefined,
-  profile: ClientProfile = clientProfile(),
+  profile: ClientProfile = "full",
 ): KnowledgeLink[] {
   return (links ?? []).filter((l) => {
     const path = l.href.split("?")[0]
@@ -400,8 +406,8 @@ export function linksForRole(
 }
 
 /** Guide titles grouped by category – the "what can I ask?" list for offline replies. */
-export function knowledgeTopics(max = 8): string[] {
-  return KNOWLEDGE.filter((e) => e.category !== "Concepts")
+export function knowledgeTopics(max = 8, profile: ClientProfile = "full"): string[] {
+  return KNOWLEDGE.filter((e) => e.category !== "Concepts" && knowledgeVisible(e, profile))
     .slice(0, max)
     .map((e) => e.title)
 }

@@ -15,6 +15,7 @@
 import "server-only"
 import { cache } from "react"
 import { and, count, eq, gt, notLike, sql } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import { getCurrentOrgId } from "@/db/rls"
 import type { DbOrTx } from "@/db"
@@ -28,7 +29,7 @@ import { isDemoLicence } from "@/lib/demo/model"
 import { isModuleFeature, isPlanLicence, isWritable, type Edition, type Feature, type LicenceStatus } from "./model"
 import type { LicenceRecord } from "./service"
 
-export function licenceEnforced(env: Record<string, string | undefined> = process.env): boolean {
+export function licenceEnforced(env: Record<string, string | undefined> = serverEnv): boolean {
   return env.LICENCE_ENFORCEMENT?.trim().toLowerCase() === "on"
 }
 

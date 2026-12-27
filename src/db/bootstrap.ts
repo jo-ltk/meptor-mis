@@ -5,6 +5,7 @@
  */
 import path from "node:path"
 import { and, eq, sql } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { DEFAULT_LOOKUPS, DEFAULT_SETTINGS, DEFAULT_SOURCES, DEFAULT_STAGES } from "@/lib/config/defaults"
 import { safeErrorFacts } from "@/lib/db-errors"
 import { LEAD_TYPES, LOOKUP_LISTS, normaliseKey } from "@/lib/domain"
@@ -13,7 +14,7 @@ import { assertRuntimeDbRole, isTransientConnectionError, isUnsafeDbRoleError } 
 import * as s from "./schema"
 
 export function migrationsFolder() {
-  return process.env.MIGRATIONS_DIR || path.resolve(/*turbopackIgnore: true*/ process.cwd(), "drizzle")
+  return serverEnv.MIGRATIONS_DIR || path.resolve(/*turbopackIgnore: true*/ process.cwd(), "drizzle")
 }
 
 export async function runMigrations(db: Db = getDb(), kind: "pglite" | "postgres" = databaseKind()) {
@@ -32,7 +33,7 @@ export async function runMigrations(db: Db = getDb(), kind: "pglite" | "postgres
  * short-lived connection; the app itself keeps using the restricted DATABASE_URL.
  */
 export async function withOwnerDb<T>(fn: (db: Db) => Promise<T>): Promise<T> {
-  const url = process.env.DATABASE_MIGRATION_URL
+  const url = serverEnv.DATABASE_MIGRATION_URL
   if (!url || databaseKind() !== "postgres") return fn(getDb())
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const postgres = require("postgres") as typeof import("postgres")
@@ -40,7 +41,7 @@ export async function withOwnerDb<T>(fn: (db: Db) => Promise<T>): Promise<T> {
   const { drizzle } = require("drizzle-orm/postgres-js") as typeof import("drizzle-orm/postgres-js")
   // Owner/migration work belongs on a direct or session connection; if it is ever pointed at the transaction
   // pooler (6543), prepared statements must stay off or every migration statement fails.
-  const client = postgres(url, { max: 1, prepare: poolerMode(url) !== "transaction" && process.env.DATABASE_PREPARE === "true" })
+  const client = postgres(url, { max: 1, prepare: poolerMode(url) !== "transaction" && serverEnv.DATABASE_PREPARE === "true" })
   try {
     return await fn(drizzle({ client, schema: s }) as unknown as Db)
   } finally {
@@ -190,7 +191,7 @@ export function organisationDefaultsPayload() {
 }
 
 /** PGlite always bootstraps itself; PostgreSQL only with AUTO_MIGRATE=true or when an owner role (DATABASE_MIGRATION_URL) is configured. */
-export function runtimeBootstrapEnabled(kind: "pglite" | "postgres", env: Record<string, string | undefined> = process.env) {
+export function runtimeBootstrapEnabled(kind: "pglite" | "postgres", env: Record<string, string | undefined> = serverEnv) {
   return kind === "pglite" || env.AUTO_MIGRATE === "true" || !!env.DATABASE_MIGRATION_URL
 }
 
@@ -223,7 +224,7 @@ export function ensureDatabase(): Promise<void> {
       // be given the owner URL, so start-up does nothing here unless migrations/seeding are explicitly enabled.
       if (!runtimeBootstrapEnabled(kind)) return
       await withOwnerDb(async (db) => {
-        if (kind === "pglite" || process.env.AUTO_MIGRATE === "true") await runMigrations(db)
+        if (kind === "pglite" || serverEnv.AUTO_MIGRATE === "true") await runMigrations(db)
         await ensureDefaults(db)
       })
     })()

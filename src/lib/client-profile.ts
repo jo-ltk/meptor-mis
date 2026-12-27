@@ -11,7 +11,7 @@
 export const CLIENT_PROFILES = ["full", "recruitment"] as const
 export type ClientProfile = (typeof CLIENT_PROFILES)[number]
 
-export function clientProfile(env: Record<string, string | undefined> = process.env): ClientProfile {
+export function clientProfile(env: Record<string, string | undefined>): ClientProfile {
   return env.MEPTOR_CLIENT_PROFILE?.trim().toLowerCase() === "recruitment" ? "recruitment" : "full"
 }
 

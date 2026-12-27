@@ -13,6 +13,7 @@ import "server-only"
  *   PG_BIN_DIR, BACKUP_GPG_PATH       tool locations when not on PATH; BACKUP_MIN_TABLES (20), BACKUP_ROLE_PREFIX (meptor_)
  * Uploaded files are added when STORAGE_DRIVER=supabase with SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.
  */
+import { childProcessEnv, serverEnv } from "@/config/server"
 import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
 import fs from "node:fs/promises"
@@ -37,7 +38,7 @@ export type LocalBackupStatus = {
   storage: boolean
 }
 
-export function localBackupStatus(env: Env = process.env, host?: string | null): LocalBackupStatus {
+export function localBackupStatus(env: Env = serverEnv, host?: string | null): LocalBackupStatus {
   const missing: string[] = []
   if (onVercel(env)) missing.push("Backups to a local folder are not available on the hosted site.")
   if (host && !LOCAL_HOSTS.test(host)) missing.push("Open the app as http://localhost to use this button.")
@@ -49,7 +50,7 @@ export function localBackupStatus(env: Env = process.env, host?: string | null):
   return { enabled: missing.length === 0, missing, dir: backupDir(env), storage }
 }
 
-export const backupDir = (env: Env = process.env) =>
+export const backupDir = (env: Env = serverEnv) =>
   path.resolve(/*turbopackIgnore: true*/ env.BACKUP_LOCAL_DIR || path.join(os.homedir(), "meptor-backups"))
 
 function tool(name: "pg_dump" | "pg_dumpall", env: Env) {
@@ -66,7 +67,7 @@ function gpgPath(env: Env) {
   return process.platform === "win32" && existsSync(git) ? git : "gpg"
 }
 // Windows' own bsdtar: Git's GNU tar would read "C:\..." as a remote host.
-const tarPath = () => (process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar")
+const tarPath = () => (process.platform === "win32" ? path.join(serverEnv.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar")
 const posix = (p: string) => p.replace(/\\/g, "/")
 
 /** Connection settings as PG* variables, so the password never appears in a process command line. */
@@ -86,7 +87,7 @@ function pgEnv(url: string): Env {
 
 function run(cmd: string, args: string[], opts: { env?: Env; cwd?: string; secretUrl?: string; timeoutMs?: number } = {}): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd: opts.cwd, env: { ...process.env, ...opts.env }, windowsHide: true })
+    const child = spawn(cmd, args, { cwd: opts.cwd, env: childProcessEnv(opts.env), windowsHide: true })
     const out: Buffer[] = []
     let err = ""
     const timer = setTimeout(() => child.kill(), opts.timeoutMs ?? 15 * 60_000)
@@ -170,7 +171,7 @@ export type LocalBackupResult = {
 const g = globalThis as { __misLocalBackupRunning?: boolean }
 
 export async function runLocalBackup(opts: { includeStorage: boolean; host?: string | null; env?: Env }): Promise<LocalBackupResult> {
-  const env = opts.env ?? process.env
+  const env = opts.env ?? serverEnv
   const status = localBackupStatus(env, opts.host)
   if (!status.enabled) throw new LocalBackupError(status.missing[0] ?? "Local backups are not enabled.")
   if (g.__misLocalBackupRunning) throw new LocalBackupError("A backup is already running. Wait for it to finish.")

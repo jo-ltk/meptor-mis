@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { serverEnv } from "@/config/server"
 import { integrationsOffered } from "@/lib/feature-availability"
 import { deleteOrganisationIntegration, isIntegrationProvider } from "@/lib/integrations"
 import { withOrganisationContext } from "@/lib/organisation-context"
@@ -11,7 +12,7 @@ function notOffered() {
 }
 
 export async function DELETE(_req: NextRequest, context: { params: Promise<{ provider: string }> }) {
-  if (!integrationsOffered()) return notOffered()
+  if (!integrationsOffered(serverEnv)) return notOffered()
   try {
     const { user, membership } = await requireOrganisationPermission("org:settings:manage")
     const { provider } = await context.params

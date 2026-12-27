@@ -1,6 +1,10 @@
 import type { NextConfig } from "next"
+import { checkEnv } from "./src/config/check"
 import { buildCsp } from "./src/lib/release/csp"
 import { siteConfig } from "./src/config/site"
+
+// A Vercel build with a missing or wrong setting stops here, so the running site stays up on the previous build.
+if (process.env.VERCEL === "1") checkEnv(process.env)
 
 const nextConfig: NextConfig = {
   // Separate build folder for the demo dev server (pnpm dev:demo) so it can run beside `pnpm dev`.
@@ -84,7 +88,7 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
           // Browsers ignore this over plain http, so it is harmless locally. No includeSubDomains/preload on purpose.
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
-          { key: "Content-Security-Policy", value: buildCsp() },
+          { key: "Content-Security-Policy", value: buildCsp(process.env) },
           // allow-popups: a bank's login page opens in its own window during a payment and has to report back.
           { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
         ],

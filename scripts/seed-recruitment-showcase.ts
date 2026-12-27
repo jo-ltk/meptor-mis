@@ -4,8 +4,8 @@
  * stage history, snapshots, weekly/monthly MIS and follow-up reports all behave as for real imports).
  * Income and targets come from scripts/seed-income-showcase.ts; BD data from scripts/seed-bd-showcase.ts.
  *
- *   tsx scripts/seed-recruitment-showcase.ts --run-id RECRUIT-SHOWCASE-2026-11            (seed)
- *   tsx scripts/seed-recruitment-showcase.ts --run-id RECRUIT-SHOWCASE-2026-11 --cleanup  (remove)
+ *   tsx --conditions=react-server scripts/seed-recruitment-showcase.ts --run-id RECRUIT-SHOWCASE-2026-11            (seed)
+ *   tsx --conditions=react-server scripts/seed-recruitment-showcase.ts --run-id RECRUIT-SHOWCASE-2026-11 --cleanup  (remove)
  *
  * Identifiable: external ids start with "S<tag>-", import files are named "SHOWCASE <tag> …",
  * e-mails use example.com and phone numbers start +91 00000. Rows are live data (dataMode must be "live").
@@ -37,7 +37,7 @@ const runIdIndex = args.indexOf("--run-id")
 const rawRunId = runIdIndex >= 0 ? args[runIdIndex + 1] : undefined
 const allowed = new Set(["--cleanup", "--confirm-remote", "--run-id", rawRunId])
 if (!rawRunId || args.some((a) => !allowed.has(a))) {
-  console.error("Usage: tsx scripts/seed-recruitment-showcase.ts --run-id <ID> [--cleanup] [--confirm-remote]")
+  console.error("Usage: tsx --conditions=react-server scripts/seed-recruitment-showcase.ts --run-id <ID> [--cleanup] [--confirm-remote]")
   process.exit(1)
 }
 const runId = rawRunId.trim().toUpperCase()

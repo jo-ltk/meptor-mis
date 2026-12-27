@@ -4,6 +4,7 @@
  * remaining gap for plain route handlers. Browsers always send `Sec-Fetch-Site` and/or `Origin` on unsafe requests,
  * so a missing pair means a non-browser client (scripts, health probes), which carries no ambient cookie to abuse.
  */
+import { serverEnv } from "@/config/server"
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
 
 export function isCrossSiteMutation(
@@ -32,7 +33,7 @@ export function allowedHostsFor(request: { headers: { get(name: string): string 
   if (host) hosts.push(host)
   const forwarded = request.headers.get("x-forwarded-host")
   if (forwarded) hosts.push(forwarded.split(",")[0].trim())
-  for (const v of [process.env.BETTER_AUTH_URL, process.env.NEXT_PUBLIC_APP_URL]) {
+  for (const v of [serverEnv.BETTER_AUTH_URL, serverEnv.NEXT_PUBLIC_APP_URL]) {
     if (!v) continue
     try {
       hosts.push(new URL(v).host)

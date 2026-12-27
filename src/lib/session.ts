@@ -7,6 +7,7 @@ import { cache } from "react"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { headers } from "next/headers"
 import { notFound, redirect } from "next/navigation"
+import { serverEnv } from "@/config/server"
 import { firstAnswer } from "@/db"
 import { ensureDatabase } from "@/db/bootstrap"
 import { ensureIdentityKeyProvisioned } from "@/db/rls"
@@ -108,7 +109,7 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Cur
   const hdrs = await headers()
   // Vercel request id (as before), else the proxy's render id, which exists only on a GET that is not a server action.
   const renderId = hdrs.has("next-action") ? null : hdrs.get(REQUEST_ID_HEADER)
-  const rid = (onVercel() ? hdrs.get("x-vercel-id") : null) ?? renderId
+  const rid = (onVercel(serverEnv) ? hdrs.get("x-vercel-id") : null) ?? renderId
   // Page-load reads retry transient pool failures too (not just saves): a full session pool during
   // render used to crash the whole page ("Something went wrong") instead of waiting a moment.
   // Two retries (not the save path's three): a render that still cannot get a socket should fail

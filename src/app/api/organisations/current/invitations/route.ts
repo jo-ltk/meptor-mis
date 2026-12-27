@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { and, desc, eq, sql } from "drizzle-orm"
+import { appUrl } from "@/config/server"
 import { organisationInvitations } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { assertSeatAvailable } from "@/lib/licence/enforcement"
@@ -137,8 +138,7 @@ export async function POST(req: NextRequest) {
     }
     const created = result.created
 
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin
-    const acceptUrl = `${baseUrl}/dashboard/invitations/accept?token=${rawToken}`
+    const acceptUrl = `${appUrl()}/dashboard/invitations/accept?token=${rawToken}`
 
     let emailSent = false
     try {

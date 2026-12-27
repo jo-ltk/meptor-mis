@@ -6,6 +6,7 @@ import "server-only"
  * Does NOT interfere with Razorpay webhook retries (webhook route is exempt at call sites; it has its own DB idempotency).
  */
 import { sql } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { getDb } from "@/db"
 import { visitorIpHeaders } from "@/lib/hosting"
 
@@ -69,7 +70,7 @@ export async function rateLimitedResponse(key: string, limit: number, windowSeco
 
 /** The visitor's address, from the headers the host itself sets (hosting.ts). */
 export function clientIp(headers: Headers | { get(name: string): string | null }): string {
-  for (const name of visitorIpHeaders()) {
+  for (const name of visitorIpHeaders(serverEnv)) {
     const ip = headers.get(name)?.split(",")[0].trim()
     if (ip) return ip
   }

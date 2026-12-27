@@ -71,7 +71,7 @@ export type BdActivity = "created" | "sent" | "accepted" | "rejected"
 // ───────────────────────────── response (records + links + streamed text)
 export const LinkSchema = z.object({
   label: z.string().min(1).max(80),
-  href: z.string().refine(isApprovedHref, { message: "Link is not an approved Meptor MIS page" }),
+  href: z.string().refine((href) => isApprovedHref(href), { message: "Link is not an approved Meptor MIS page" }),
 })
 export type AssistantLink = z.infer<typeof LinkSchema>
 

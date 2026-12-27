@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import { desc, eq } from "drizzle-orm"
+import { serverEnv } from "@/config/server"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
@@ -72,7 +73,7 @@ async function Content() {
             ? {
                 enabled: aiRow?.aiEnabled === true,
                 openRouterConfigured: !!openRouterConfig(),
-                deploymentOff: isDeploymentKillSwitch(process.env.AI_ASSISTANT_ENABLED),
+                deploymentOff: isDeploymentKillSwitch(serverEnv.AI_ASSISTANT_ENABLED),
               }
             : null
         }

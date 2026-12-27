@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import { serverEnv } from "@/config/server"
 import { LoadingWatch } from "@/components/loading-timeout"
 import type { Metadata } from "next"
 import Link from "next/link"
@@ -23,7 +24,7 @@ async function SetupContent() {
         </Button>
       </div>
     )
-  if (!process.env.SETUP_TOKEN)
+  if (!serverEnv.SETUP_TOKEN)
     return (
       <div className="space-y-2 text-sm text-muted-foreground">
         <p>Browser setup is disabled because SETUP_TOKEN is not set.</p>
