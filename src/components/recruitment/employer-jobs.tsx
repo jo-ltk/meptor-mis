@@ -9,6 +9,7 @@ import { VacancyEditor } from "@/app/(app)/dashboard/vacancies/vacancy-dialogs"
 import { editValues, emptyVacancy } from "@/app/(app)/dashboard/vacancies/vacancy-form-values"
 import { FilledBar, VacancyStatePill, type VacancyRow } from "@/app/(app)/dashboard/vacancies/vacancy-parts"
 import { LoadingTimeoutNotice } from "@/components/loading-timeout"
+import { RecordAvatar } from "@/components/records/record-parts"
 import { buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { today as todayFn } from "@/lib/dates"
@@ -247,6 +248,7 @@ function ShareWithout({ employer, today, shares }: { employer: Employer; today: 
             <ul className="divide-y divide-border">
               {people.found.map((c) => (
                 <li key={c.id} className="flex items-center gap-3 py-2.5">
+                  <RecordAvatar name={c.name} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="font-medium [overflow-wrap:anywhere]">{c.name}</p>
                     <p className="text-caption text-muted-foreground">{[c.jobRole, c.location, c.stage].filter(Boolean).join(" · ")}</p>

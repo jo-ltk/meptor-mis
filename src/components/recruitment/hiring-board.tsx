@@ -6,6 +6,7 @@ import { Button } from "@ui-sdk/react/button"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ArrowRightIcon, CalendarPlusIcon, CheckIcon, EyeIcon, UserRoundIcon, UserRoundXIcon, UndoIcon } from "lucide-react"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
+import { RecordAvatar } from "@/components/records/record-parts"
 import { PHASE, PhaseIcon, STEP_PHASE } from "@/components/sdk/stage-badge"
 import { buttonVariants } from "@/components/ui/button"
 import { formatDate } from "@/lib/dates"
@@ -257,12 +258,17 @@ export function HiringBoard({
 function MatchCard({ person, saving, canEdit, onShare }: { person: Match; saving: boolean; canEdit: boolean; onShare: () => void }) {
   return (
     <>
-      <Link href={candidateHref(person.id)} draggable={false} className={LINK}>
-        {person.name}
-      </Link>
-      <p className="mt-0.5 text-caption text-muted-foreground [overflow-wrap:anywhere]">
-        {[person.jobRole, person.location].filter(Boolean).join(" · ") || "No position added"}
-      </p>
+      <div className="flex items-start gap-2.5">
+        <RecordAvatar name={person.name} size="sm" />
+        <div className="min-w-0 flex-1">
+          <Link href={candidateHref(person.id)} draggable={false} className={LINK}>
+            {person.name}
+          </Link>
+          <p className="mt-0.5 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+            {[person.jobRole, person.location].filter(Boolean).join(" · ") || "No position added"}
+          </p>
+        </div>
+      </div>
       {person.reasons.length > 0 && <p className="mt-1 text-caption text-primary [overflow-wrap:anywhere]">{person.reasons.join(" · ")}</p>}
       {person.stageCategory !== "open" && <p className="mt-1 text-caption text-muted-foreground">Now: {person.stage}</p>}
       {canEdit && (
