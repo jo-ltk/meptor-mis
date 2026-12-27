@@ -6,7 +6,6 @@ import { Suspense } from "react"
 import type { Metadata } from "next"
 import { HoverLink } from "@/components/hover-link"
 import { CircleCheckIcon, PhoneIcon } from "lucide-react"
-import { LEAD_PATH } from "@/lib/assistant/links"
 import { DataFreshness } from "@/components/data-freshness"
 import { EmptyState } from "@/components/empty-state"
 import { PageContainer } from "@/components/page-header"
@@ -19,7 +18,6 @@ import { OverdueBadge } from "@/components/sdk/overdue-badge"
 import { Notice, SectionHeading } from "@/components/sdk/surface"
 import { buttonVariants } from "@/components/ui/button"
 import { addDays, daysBetween, formatDate } from "@/lib/dates"
-import { LEAD_TYPE_LABEL, PLATFORM_LABEL } from "@/lib/domain"
 import { organisationToday, reportContext } from "@/lib/page-context"
 import { first, type SearchParams } from "@/lib/period"
 import type { RLead } from "@/lib/reporting/engine"
@@ -32,6 +30,7 @@ import { clientProfile } from "@/lib/client-profile"
 import { can, leadPermission } from "@/lib/permissions"
 import { bdFollowUpKey, leadFollowUpKey } from "@/lib/follow-up-figures"
 import { DayList, type FollowUpItem } from "./day-list"
+import { bdItem, byFollowUpDate, leadItem, type BdTask } from "./items"
 import { FollowUpCount, FollowUpPager, FollowUpSection, FollowUpsLive } from "./follow-ups-live"
 import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 
@@ -78,19 +77,17 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const m = ctx?.engine
   const today = ctx?.today ?? (await organisationToday(user))
   const canComplete = can(user.role, "leads:edit")
-  const byDate = (a: RLead, b: RLead) =>
-    a.nextFollowUp! < b.nextFollowUp! ? -1 : a.nextFollowUp! > b.nextFollowUp! ? 1 : a.id < b.id ? -1 : 1
   /** "My calls": leads carry the name of the person, Business Development enquiries the account. An employee only has their own anyway. */
   const mine = first(sp.who) === "me" && user.role !== "employee"
   const myName = user.name.trim().toLowerCase()
   const wanted = (l: RLead) =>
     can(user.role, leadPermission(l.type, "view")) && (!mine || l.assignedTo?.trim().toLowerCase() === myName)
-  const overdue = m?.followUpsOverdue({ from: "2000-01-01", to: today }).filter(wanted).sort(byDate) ?? []
+  const overdue = m?.followUpsOverdue({ from: "2000-01-01", to: today }).filter(wanted).sort(byFollowUpDate) ?? []
   const upcoming =
     m
       ?.followUpsDue({ from: today, to: addDays(today, DUE_DAYS) })
       .filter(wanted)
-      .sort(byDate) ?? []
+      .sort(byFollowUpDate) ?? []
   const dueToday = upcoming.filter((l) => l.nextFollowUp === today)
   const raw = first(sp.show)
   const show: Show | null = raw === "overdue" || raw === "today" || raw === "week" || raw === "money" ? raw : null
@@ -156,33 +153,10 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   })
 
   const leadItems = (list: RLead[]): FollowUpItem[] =>
-    list.map((l) => {
-      const stage = m?.currentStage(l)
-      return {
-        key: leadKey(l),
-        date: l.nextFollowUp!,
-        name: l.name,
-        phone: l.phone,
-        href: `${LEAD_PATH[l.type]}?scope=all&lead=${l.id}`,
-        about: [LEAD_TYPE_LABEL[l.type], l.jobRole, l.sourceName ?? PLATFORM_LABEL[l.platform]].filter(Boolean).join(" · "),
-        stage: { label: stage?.label ?? "?", category: stage?.category },
-        owner: l.assignedTo,
-        target: canComplete && { kind: "lead", id: l.id, date: l.nextFollowUp! },
-      }
-    })
+    list.map((l) => leadItem(l, m?.currentStage(l), canComplete))
   const canCompleteBd = can(user.role, "bd:assigned:write")
   const bdItems = (list: BdTask[]): FollowUpItem[] =>
-    list.map(({ task, enquiry, company, assignee }) => ({
-      key: bdFollowUpKey(task.id),
-      date: task.scheduledDate,
-      name: company.name,
-      phone: company.phone,
-      href: `/dashboard/enquiries/${enquiry.id}`,
-      about: task.nextAction || "No next action written",
-      status: enquiry.status,
-      owner: assignee,
-      target: canCompleteBd && { kind: "bd", enquiryId: enquiry.id, taskId: task.id, date: task.scheduledDate },
-    }))
+    list.map((row) => bdItem(row, canCompleteBd))
   const pager = { params: sp as Record<string, string | string[] | undefined>, path: "/dashboard/follow-ups" }
 
   const rows = (page: typeof duePage, cursorParam: string) => (
@@ -420,5 +394,3 @@ function MoneyToCollect({ rows, total, today }: Awaited<ReturnType<typeof moneyT
     </section>
   )
 }
-
-type BdTask = NonNullable<Awaited<ReturnType<typeof followUpsOverview>>["dueList"]>["rows"][number]

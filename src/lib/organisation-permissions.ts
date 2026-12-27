@@ -9,7 +9,7 @@ import { redirect } from "next/navigation"
 import { resolveActiveOrganisation, resolveActiveOrganisationMemo, type ValidatedMembership } from "@/lib/organisation-context"
 import { isOrgRole, type OrgRole } from "@/lib/organisation-roles"
 import { PERMISSIONS } from "@/lib/permissions"
-import { getCurrentUser, getRequestUser, PermissionError, SessionEndedError, type CurrentUser } from "@/lib/session"
+import { getCurrentUser, getRequestUser, homePathFor, NO_ACCESS_PATH, PermissionError, SessionEndedError, type CurrentUser } from "@/lib/session"
 import { TWO_FACTOR_ENROLMENT_PATH, TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
 
@@ -85,7 +85,7 @@ export async function requireOrganisationPermission(permission: OrgPermission): 
 /**
  * Page-level guard scoped to the user's active organisation.
  * Redirects to `/login` if unauthenticated, `/dashboard/onboarding` if the user has no
- * active organisation, or `/dashboard?denied=1` if lacking permission.
+ * active organisation, or their own start page (`?denied=1`) if lacking permission.
  */
 export async function requireOrganisationPage(permission: OrgPermission = "org:view"): Promise<OrganisationAuthContext> {
   const user = await getCurrentUser()
@@ -95,13 +95,8 @@ export async function requireOrganisationPage(permission: OrgPermission = "org:v
   if (!membership) redirect("/dashboard/onboarding")
 
   if (!canOrg(membership.role, permission)) {
-    redirect(
-      canOrg(membership.role, "reports:view")
-        ? "/dashboard?denied=1"
-        : canOrg(membership.role, "bd:view")
-          ? "/dashboard/business-development?denied=1"
-          : "/dashboard/candidates?denied=1",
-    )
+    const home = await homePathFor(user)
+    redirect(home ? home + "?denied=1" : NO_ACCESS_PATH)
   }
   if (await twoFactorEnrolmentRequired({ ...user, activeOrganisationId: membership.organisationId }, membership.role)) {
     redirect(TWO_FACTOR_ENROLMENT_PATH)

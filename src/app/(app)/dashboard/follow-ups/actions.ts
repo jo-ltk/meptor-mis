@@ -18,7 +18,7 @@ import { PermissionError, requireLeadTypeModule, requirePermission } from "@/lib
 type Result = { error?: string }
 
 function revalidateFollowUps(list: string) {
-  for (const p of ["/dashboard/follow-ups", "/dashboard", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/reports", "/dashboard/admin/audit", list])
+  for (const p of ["/dashboard/follow-ups", "/dashboard/my-day", "/dashboard", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/reports", "/dashboard/admin/audit", list])
     revalidatePath(p)
 }
 

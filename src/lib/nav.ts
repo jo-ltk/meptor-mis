@@ -1,5 +1,5 @@
 import type { ClientProfile } from "@/lib/client-profile"
-import { can, type Permission, type Role } from "@/lib/permissions"
+import { can, ROLES, type Permission, type Role } from "@/lib/permissions"
 import { MODULE_IDS, MODULES, moduleForPath, moduleForPermission, partForHref, type ModuleId, type PartId } from "@/lib/modules/registry"
 
 export type NavItem = {
@@ -16,11 +16,23 @@ export type NavItem = {
 }
 export type NavGroup = { label: string; items: NavItem[] }
 
+/** The start page of those who have no reports (Recruiter, Employee). For everyone else it is the Dashboard. */
+export const MY_DAY_PATH = "/dashboard/my-day"
+const MY_DAY: NavItem = {
+  title: "My day",
+  href: MY_DAY_PATH,
+  icon: "layout-dashboard",
+  permission: "leads:view",
+  orPermission: "bd:view",
+  hideFor: ROLES.filter((r) => can(r, "reports:view")),
+}
+
 export const NAV: NavGroup[] = [
   {
     label: "Overview",
     items: [
       { title: "Dashboard", href: "/dashboard", icon: "layout-dashboard", permission: "reports:view" },
+      MY_DAY,
       { title: "Weekly MIS", href: "/dashboard/weekly", icon: "calendar-days", permission: "reports:view", tabOf: "/dashboard" },
       { title: "Monthly MIS", href: "/dashboard/monthly", icon: "chart-column", permission: "reports:view", tabOf: "/dashboard" },
     ],
@@ -103,6 +115,7 @@ export const RECRUITMENT_NAV: NavGroup[] = [
     label: "Overview",
     items: [
       { title: "Dashboard", href: "/dashboard", icon: "layout-dashboard", permission: "reports:view" },
+      MY_DAY,
       { title: "Weekly MIS", href: "/dashboard/weekly", icon: "calendar-days", permission: "reports:view", tabOf: "/dashboard" },
       { title: "Monthly MIS", href: "/dashboard/monthly", icon: "chart-column", permission: "reports:view", tabOf: "/dashboard" },
     ],
@@ -640,7 +653,7 @@ export function pagesForRole(role: Role, filter: PageFilter = {}): NavGroup[] {
 
 const BD_HOME = "/dashboard/business-development"
 /** The main lines of the sidebar. Everything else is in "More" or inside Business Development. */
-const DAILY = ["/dashboard", "/dashboard/candidates", "/dashboard/employers", "/dashboard/vacancies", "/dashboard/follow-ups", BD_HOME]
+const DAILY = ["/dashboard", MY_DAY_PATH, "/dashboard/candidates", "/dashboard/employers", "/dashboard/vacancies", "/dashboard/follow-ups", BD_HOME]
 
 /** The headings inside "More", by menu group. A group nobody placed keeps its own name, so no page can go missing. */
 const HEADING: Record<string, string> = {
@@ -698,6 +711,7 @@ export type NavBadges = Record<string, { count: number; label: string; /** Of th
 /** Other words people type for a page ("users", "roles", "restore"…), matched by the navbar search. */
 export const PAGE_KEYWORDS: Record<string, string[]> = {
   "/dashboard": ["home", "overview", "kpi"],
+  [MY_DAY_PATH]: ["home", "today", "calls", "work"],
   "/dashboard/weekly": ["week", "report"],
   "/dashboard/monthly": ["month", "report"],
   "/dashboard/candidates": ["candidates", "applicants", "jobseekers"],

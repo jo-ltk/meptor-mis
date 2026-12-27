@@ -12,8 +12,6 @@ const { homePathFor } = await import("@/lib/session")
 /** What each home page asks for; the page itself calls requirePage with it. */
 const NEEDS: Record<string, Permission> = {
   "/dashboard": "reports:view",
-  "/dashboard/business-development": "bd:view",
-  "/dashboard/candidates": "leads:view",
 }
 
 describe("the page people are sent to when a page is not theirs", () => {
@@ -26,14 +24,23 @@ describe("the page people are sent to when a page is not theirs", () => {
       for (const role of ROLES) {
         const home = await homePathFor({ id: "u", role } as never)
         if (home === null) continue
-        expect(can(role, NEEDS[home]), `${role} in ${modules} is sent to ${home}`).toBe(true)
-        if (home === "/dashboard/business-development") expect(enabled.has(moduleForPermission("bd:view")!)).toBe(true)
+        // My day shows the calls of whatever the role may see: it needs one of the two.
+        const allowed =
+          home === "/dashboard/my-day"
+            ? can(role, "leads:view") || (can(role, "bd:view") && enabled.has(moduleForPermission("bd:view")!))
+            : can(role, NEEDS[home])
+        expect(allowed, `${role} in ${modules} is sent to ${home}`).toBe(true)
       }
     }
   })
 
-  it("never sends an employee of a recruitment-only company to Business Development", async () => {
+  it("gives an employee of a recruitment-only company no page, and everyone else a start page of their own", async () => {
     enabled.add("recruitment")
-    expect(await homePathFor({ id: "u", role: "employee" } as never)).not.toBe("/dashboard/business-development")
+    const home = (role: string) => homePathFor({ id: "u", role } as never)
+    expect(await home("employee")).toBeNull()
+    expect(await home("recruiter")).toBe("/dashboard/my-day")
+    enabled.add("business-development")
+    expect(await home("employee")).toBe("/dashboard/my-day")
+    expect(await home("manager")).toBe("/dashboard")
   })
 })

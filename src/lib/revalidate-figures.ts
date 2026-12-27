@@ -5,6 +5,7 @@ export const FIGURE_PATHS = [
   "/dashboard",
   "/dashboard/business-development",
   "/dashboard/follow-ups",
+  "/dashboard/my-day",
   "/dashboard/weekly",
   "/dashboard/monthly",
   "/dashboard/reports",

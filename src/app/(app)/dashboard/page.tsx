@@ -19,6 +19,7 @@ import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import { clientProfile } from "@/lib/client-profile"
 import { bdOverview, type BdOverview } from "@/lib/business-development/service"
 import { enabledModulesFor } from "@/lib/modules/access"
+import { getCurrentUser, homePathFor } from "@/lib/session"
 import { onboardingStateFor } from "@/lib/onboarding/access"
 import { redirect } from "next/navigation"
 import type { ModuleId } from "@/lib/modules/registry"
@@ -125,6 +126,12 @@ async function AnalysisSection({
 }
 
 async function Dashboard({ searchParams }: Props) {
+  // Everybody lands here after signing in. Without the reports their own start page is My day: not a refusal, so no message.
+  const reader = await getCurrentUser()
+  if (reader && !can(reader.role, "reports:view")) {
+    const home = await homePathFor(reader)
+    if (home) redirect(home + ((await searchParams).denied === "1" ? "?denied=1" : ""))
+  }
   // Opens on this month: a goal and a "today" mean little over a whole financial year, which is one choice away in the period filter.
   const ctx = await reportContext(searchParams, { fallback: "this_month" })
   // Onboarding/modules/licence/prefs all ride the shared one-statement render bundle that

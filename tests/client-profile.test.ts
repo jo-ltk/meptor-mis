@@ -55,6 +55,8 @@ describe("recruitment-client navigation", () => {
     const titles = items.map((i) => i.title)
     expect(titles).toEqual([
       "Dashboard",
+      // The start page of a Recruiter, who has no Dashboard.
+      "My day",
       "Weekly MIS",
       "Monthly MIS",
       "Candidate Leads",

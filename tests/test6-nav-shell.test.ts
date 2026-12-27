@@ -40,8 +40,9 @@ describe("TEST6 #1 mobile navigation and page search", () => {
       "/dashboard/account/security",
     ])
       expect(admin, href).toContain(href)
-    // Same as the sidebar: every NAV page the role can see (Organisation needs the organisation-level flag).
-    const sidebarPages = NAV.flatMap((g) => g.items).filter((i) => !i.organisationPermission)
+    // Same as the sidebar: every NAV page the role can see (Organisation needs the organisation-level flag; My day is for those without a Dashboard).
+    const sidebarPages = NAV.flatMap((g) => g.items).filter((i) => !i.organisationPermission && !i.hideFor?.includes("admin"))
+    expect(admin).not.toContain("/dashboard/my-day")
     expect(admin).toEqual(expect.arrayContaining(sidebarPages.map((i) => i.href)))
   })
 
@@ -52,6 +53,7 @@ describe("TEST6 #1 mobile navigation and page search", () => {
           if (g.label !== "Account" && !i.organisationPermission)
             expect(can(role, i.permission) || (!!i.orPermission && can(role, i.orPermission)), `${role} ${i.href}`).toBe(true)
     expect(hrefs(pagesForRole("recruiter"))).toEqual([
+      "/dashboard/my-day",
       "/dashboard/candidates",
       "/dashboard/employers",
       "/dashboard/vacancies",
@@ -151,11 +153,12 @@ describe("short sidebar and phone tabs", () => {
     expect(viewer.at(-1)).toMatchObject({ title: "More" })
     expect(viewer.at(-1)!.items.find((i) => i.href === "/dashboard/income")).toMatchObject({ section: "Finance" })
     expect(titles(sidebarRows(pagesForRole("employee", { canViewOrganisation: true }), "employee"))).toEqual([
+      "My day",
       "Follow-ups",
       "Business Development",
       "More",
     ])
-    expect(titles(sidebarRows(pagesForRole("recruiter"), "recruiter"))).toEqual(["Candidates", "Employers", "Vacancies", "Follow-ups"])
+    expect(titles(sidebarRows(pagesForRole("recruiter"), "recruiter"))).toEqual(["My day", "Candidates", "Employers", "Vacancies", "Follow-ups"])
   })
 
   it("keeps every page of every role, profile and module choice, once (tabs of a page are on that page)", () => {

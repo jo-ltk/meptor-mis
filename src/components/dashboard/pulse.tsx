@@ -332,7 +332,7 @@ export function NextUpWaiting() {
 }
 
 /** The most urgent thing today, above everything that is only to look at. */
-async function NextUp({ actions }: { actions: Actions }) {
+export async function NextUp({ actions }: { actions: Actions }) {
   const { list, missing } = await actions
   const [first] = list
   return (

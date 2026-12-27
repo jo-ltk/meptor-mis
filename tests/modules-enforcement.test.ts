@@ -254,7 +254,7 @@ describe("server-side enforcement", () => {
 
   it("never sends a role to a page that sends it back: without one it can open, the no access page", async () => {
     asRole("employee")
-    await expect(requirePage("reports:view")).rejects.toThrow("NEXT_REDIRECT /dashboard/business-development?denied=1")
+    await expect(requirePage("reports:view")).rejects.toThrow("NEXT_REDIRECT /dashboard/my-day?denied=1")
     vi.stubEnv("MEPTOR_CLIENT_PROFILE", "recruitment")
     await expect(requirePage("reports:view")).rejects.toThrow("NEXT_REDIRECT /dashboard/no-access")
     vi.unstubAllEnvs()
@@ -263,7 +263,7 @@ describe("server-side enforcement", () => {
     asRole("employee")
     await expect(requirePage("reports:view")).rejects.toThrow("NEXT_REDIRECT /dashboard/no-access")
     asRole("recruiter")
-    await expect(requirePage("reports:view")).rejects.toThrow("NEXT_REDIRECT /dashboard/candidates?denied=1")
+    await expect(requirePage("reports:view")).rejects.toThrow("NEXT_REDIRECT /dashboard/my-day?denied=1")
   })
 
   it("answers signed-out requests with a session error, not a module error", async () => {
