@@ -128,7 +128,7 @@ async function TopNavbar() {
 
 /** Same height as the navbar so the page does not jump when it streams in. */
 function NavbarFallback() {
-  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 bg-background print:hidden" />
+  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 bg-hero print:hidden" />
 }
 
 /** Floating AI assistant – only for signed-in users who may view reports (the API re-checks this). */
@@ -162,7 +162,7 @@ async function DemoBanner() {
   return (
     <div
       role="status"
-      className="mx-auto mt-2 flex w-[calc(100%-2rem)] max-w-[1440px] flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-1 text-center sm:py-2 text-caption break-words text-warning md:mt-5 md:w-[calc(100%-2.5rem)]"
+      className="mx-auto mt-2 flex w-[calc(100%-2rem)] max-w-[1600px] flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-1 text-center sm:py-2 text-caption break-words text-warning md:mt-5 md:w-[calc(100%-2.5rem)]"
     >
       <Badge variant="warning" className="gap-1 bg-card font-medium">
         <FlaskConicalIcon />
@@ -245,16 +245,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Suspense fallback={<NavbarFallback />}>
               <TopNavbar />
             </Suspense>
-            <Suspense fallback={null}>
-              <DemoBanner />
-            </Suspense>
-            <Suspense fallback={null}>
-              <DemoWorkspaceBanner />
-            </Suspense>
+            {/* On the header's green, between the top bar and the title. */}
+            <div className="flow-root shrink-0 bg-hero print:bg-transparent">
+              <Suspense fallback={null}>
+                <DemoBanner />
+              </Suspense>
+              <Suspense fallback={null}>
+                <DemoWorkspaceBanner />
+              </Suspense>
+            </div>
             {children}
             <NextStepTip />
-            {/* Room below the content so the floating assistant button never covers the last controls. */}
-            <div aria-hidden className="h-16 shrink-0 print:hidden" />
+            {/* Room below the content so the floating assistant button never covers the last controls (phones have none). */}
+            <div aria-hidden className="h-16 shrink-0 max-sm:h-6 print:hidden" />
           </SidebarInset>
           <Suspense fallback={null}>
             <Assistant />

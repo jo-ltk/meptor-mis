@@ -195,24 +195,27 @@ export function NotificationBell({
           buttonVariants({
             variant: "ghost",
             size: "icon-sm",
-            className:
-              "relative size-9 shrink-0 max-sm:after:absolute max-sm:after:-inset-1 max-sm:after:content-[''] text-muted-foreground hover:text-foreground max-sm:text-foreground",
+            className: "relative size-11 shrink-0 text-foreground sm:size-9",
           }),
         ),
         children: (
           <>
-            <BellIcon key={rings} aria-hidden className={rings ? "bell-ring" : undefined} />
+            <BellIcon key={rings} aria-hidden className={cn("size-5 sm:size-4", rings > 0 && "bell-ring")} />
             {checking && !last && initialUnread === null && (
               <span
                 aria-hidden
                 data-slot="badge-placeholder"
-                className="absolute top-0 left-[1.125rem] size-4 animate-pulse rounded-full bg-muted-foreground/25 ring-2 ring-background motion-reduce:animate-none"
+                className="absolute top-1 left-[1.375rem] size-4 animate-pulse rounded-full bg-muted-foreground/25 ring-2 ring-background motion-reduce:animate-none"
               />
             )}
             {count > 0 && (
               <span
+                key={`count-${rings}`}
                 aria-hidden
-                className="absolute top-0 left-[1.125rem] flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs leading-none font-medium text-primary-foreground ring-2 ring-background"
+                className={cn(
+                  "absolute top-1 left-[1.375rem] flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs leading-none font-medium text-primary-foreground ring-2 ring-background sm:top-0 sm:left-[1.125rem]",
+                  rings > 0 && "badge-pop",
+                )}
               >
                 {count > 9 ? "9+" : count}
               </span>

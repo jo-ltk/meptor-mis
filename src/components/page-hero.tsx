@@ -8,9 +8,14 @@ import { TAB, TAB_LIST } from "@/components/sdk/styles"
 
 export type HeroTab = { label: string; href: string; active?: boolean }
 
+/** The green the header stands on (.crown-ground in globals.css). Inside a `relative isolate` element; `card` fills one card instead. */
+export function CrownGround({ card }: { card?: boolean }) {
+  return <span aria-hidden data-print="hide" data-card={card || undefined} className="crown-ground" />
+}
+
 /**
- * The top of every page: title, one quiet line about it, page tabs, filters and ONE main button.
- * No box around it: the space below sets it apart from the content.
+ * The top of every page, on the same green as the top bar above it: title, one line about it, page tabs, filters and ONE main button.
+ * Controls in it need no classes of their own: hero-scope makes an outline button a see-through chip and the main one white.
  */
 export function PageHero({
   eyebrow,
@@ -54,12 +59,16 @@ export function PageHero({
   const inTopBar = phoneBar && typeof title === "string"
   const { shown, rest } = foldTabs(tabs ?? [], (t) => !!t.active)
   return (
-    <section aria-labelledby="page-hero-title" className={cn("grid min-w-0 gap-4", className)}>
+    <section
+      aria-labelledby="page-hero-title"
+      className={cn("hero-scope relative isolate grid min-w-0 gap-3 pb-3 md:gap-4 md:pb-5", className)}
+    >
+      <CrownGround />
       {/* The title keeps at least 14rem; buttons that do not fit beside it go below. */}
       <div
         className={cn("relative z-10 flex flex-wrap items-start gap-3", inTopBar && (hasBottom || !(tools || beside)) && "max-md:sr-only")}
       >
-        <div className={cn("min-w-0 flex-[1_1_14rem]", inTopBar && "max-md:flex-1 max-md:self-center")}>
+        <div className={cn("min-w-0 flex-[1_1_14rem]", inTopBar && (chips ? "max-md:self-center" : "max-md:sr-only"))}>
           {eyebrow && <p className={cn("text-caption text-muted-foreground", inTopBar && "max-md:hidden")}>{eyebrow}</p>}
           <h1 id="page-hero-title" className={cn("text-page-title break-words text-balance text-foreground", inTopBar && "max-md:sr-only")}>
             {title}
@@ -77,7 +86,14 @@ export function PageHero({
           )}
         </div>
         {(tools || beside) && (
-          <div data-print="hide" className="flex max-w-full min-w-0 flex-wrap items-center gap-2 [&>*]:shrink-0">
+          <div
+            data-print="hide"
+            className={cn(
+              "flex max-w-full min-w-0 flex-wrap items-center gap-2 [&>*]:shrink-0",
+              // Phones: the main button takes the whole line.
+              inTopBar && "max-md:w-full max-md:[&>:last-child]:flex-1",
+            )}
+          >
             {tools}
             {beside}
           </div>
@@ -93,14 +109,7 @@ export function PageHero({
         >
           {tabs?.length ? (
             <nav aria-label={tabsLabel} data-print="hide" className={cn("flex min-w-0 items-center gap-1", phoneBar && "max-md:flex-1")}>
-              <div
-                className={cn(
-                  TAB_LIST,
-                  "min-w-0",
-                  (phoneBar || manyTabs) && "max-md:flex max-md:w-full max-md:*:flex-1",
-                  manyTabs && "max-md:grid max-md:grid-cols-3",
-                )}
-              >
+              <div className={cn(TAB_LIST, "min-w-0", (phoneBar || manyTabs) && "max-md:flex max-md:w-full max-md:*:grow")}>
                 <GlidePill />
                 {shown.map((t) => (
                   <Link key={t.href} href={t.href} aria-current={t.active ? "page" : undefined} className={TAB}>
@@ -163,7 +172,8 @@ export function HeroChip({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 text-caption text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0",
+        // The header is dark in both themes, so the dots are the light ones there.
+        "inline-flex max-w-full items-center gap-1.5 [--destructive:#f08a80] [--success:#5fc796] [--warning:#f0a35a] text-caption text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0",
         className,
       )}
     >

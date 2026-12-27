@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useSyncExternalStore, useTransition } from "react"
+import { createElement, useEffect, useState, useSyncExternalStore, useTransition } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
@@ -245,17 +245,17 @@ export function AppNavbar({
       data-slot="app-navbar"
       data-hydrated={hydrated ? "" : undefined}
       data-scrolled={scrolled ? "" : undefined}
-      className="sticky top-0 z-40 overflow-x-clip border-b border-transparent bg-background transition-[background-color,border-color] data-scrolled:border-border data-scrolled:bg-background/92 data-scrolled:backdrop-blur-sm print:hidden"
+      className="hero-scope sticky top-0 z-40 overflow-x-clip border-b border-transparent bg-background transition-[background-color,border-color,box-shadow] data-scrolled:border-border data-scrolled:bg-background/92 data-scrolled:shadow-pop data-scrolled:backdrop-blur-sm print:hidden"
     >
-      <div className="flex h-14 min-w-0 items-center gap-1 px-2 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5">
-        <div className="flex min-w-0 items-center gap-1 min-[22.5rem]:gap-1.5 sm:shrink-0 sm:gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
+      <div className="flex h-14 min-w-0 items-center px-1 sm:gap-2 sm:px-4 md:px-5">
+        <div className="flex min-w-0 items-center max-sm:flex-1 sm:shrink-0 sm:gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
           <HeroMenuButton
             className={cn(
               THUMB,
-              "size-9 border-0 bg-transparent text-foreground",
+              "border-0 bg-transparent text-foreground sm:size-9",
             )}
           />
-          <Breadcrumb />
+          <Breadcrumb pages={pages} />
         </div>
         <div className="flex shrink-0 justify-end max-sm:ml-auto sm:min-w-0 sm:flex-1 sm:justify-center">
           <SearchPalette
@@ -269,16 +269,16 @@ export function AppNavbar({
             onClearRecent={recent.clear}
           />
         </div>
-        <div className="flex shrink-0 items-center justify-end gap-1.5 max-[374px]:gap-1 lg:flex-1 lg:basis-0">
+        <div className="flex shrink-0 items-center justify-end sm:gap-1.5 lg:flex-1 lg:basis-0">
           {actions.length > 0 && (
             <CreateMenu
               actions={actions}
               trigger={{
                 "aria-label": "Create new",
-                className: cn(buttonVariants({ size: "sm", variant: "outline" }), THUMB, "size-9 shrink-0 px-0 max-sm:border-0 max-sm:bg-transparent sm:h-9 sm:w-auto sm:px-3"),
+                className: cn(buttonVariants({ size: "sm", variant: "outline" }), THUMB, "size-11 shrink-0 px-0 max-sm:border-0 max-sm:bg-transparent sm:h-9 sm:w-auto sm:px-3"),
                 children: (
                   <>
-                    <PlusIcon aria-hidden />
+                    <PlusIcon aria-hidden className="size-5 sm:size-4" />
                     <span className="hidden sm:inline">New</span>
                   </>
                 ),
@@ -293,15 +293,13 @@ export function AppNavbar({
               "aria-label": "Account menu",
               title: user.name,
               className: cn(
-                "flex h-9 w-9 shrink-0 items-center justify-center gap-0.5 rounded-md p-0 transition-colors hover:bg-accent data-open:bg-accent sm:w-auto sm:px-1",
-                // On a phone the same menu is under your name in the drawer.
-                !demoRole && "max-sm:hidden",
+                "flex size-11 shrink-0 items-center justify-center gap-0.5 rounded-full p-0 transition-colors hover:bg-accent data-open:bg-accent sm:h-9 sm:w-auto sm:px-1",
                 THUMB,
                 FOCUS,
               ),
               children: (
                 <>
-                  <UserAvatar name={user.name} className="max-sm:size-9" />
+                  <UserAvatar name={user.name} className="ring-1 ring-border" />
                   <ChevronDownIcon aria-hidden className="hidden size-3.5 text-muted-foreground sm:block" />
                 </>
               ),
@@ -314,11 +312,12 @@ export function AppNavbar({
 }
 
 /** Where you are: the page's name on a phone, "Recruitment › Employers › Details" from a laptop up. */
-function Breadcrumb() {
+function Breadcrumb({ pages }: { pages: NavGroup[] }) {
   const pathname = usePathname()
   const search = useSearchParams()
   const loc = locationForPath(pathname, { type: search.get("type"), intent: search.get("intent") })
   if (!loc) return null
+  const icon = createElement(iconFor(pages.flatMap((g) => g.items).find((i) => i.href === loc.sectionHref)?.icon ?? ""), { className: "size-4" })
   const chevron = (
     <li aria-hidden className="shrink-0 max-lg:hidden">
       <ChevronRightIcon className="size-3.5" />
@@ -327,6 +326,9 @@ function Breadcrumb() {
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">
       <ol className="m-0 flex min-w-0 list-none items-center gap-1.5 p-0 text-sm text-muted-foreground">
+        <li aria-hidden className="me-1 grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-foreground max-lg:hidden">
+          {icon}
+        </li>
         {!loc.nested && AREA_LABEL[loc.module] !== loc.section && (
           <>
             <li className="shrink-0 max-lg:hidden">{AREA_LABEL[loc.module]}</li>
@@ -391,12 +393,12 @@ function SearchPalette(props: PaletteProps) {
         className={cn(
           "inline-flex h-9 shrink-0 items-center gap-2 rounded-lg text-sm text-muted-foreground transition-colors",
           THUMB,
-          "size-9 justify-center hover:bg-accent hover:text-foreground max-sm:text-foreground sm:w-full",
+          "size-11 justify-center hover:bg-accent hover:text-foreground max-sm:text-foreground sm:h-9 sm:w-full",
           "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-border sm:bg-card sm:px-3 sm:hover:border-input-hover sm:hover:bg-card",
           FOCUS,
         )}
       >
-        <SearchIcon aria-hidden className="size-4 shrink-0" />
+        <SearchIcon aria-hidden className="size-5 shrink-0 sm:size-4" />
         <span className="hidden truncate sm:inline">Search pages, leads, companies, invoices…</span>
         <kbd className="ml-auto hidden shrink-0 font-sans text-xs text-muted-foreground md:inline-block">
           <DialogShortcut />

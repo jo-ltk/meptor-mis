@@ -29,6 +29,10 @@ export function GlidePill({ tint }: { /** The menu's theme-coloured marker inste
       // The same item somewhere else: the list itself moved.
       pill.style.transition = on === last ? "none" : ""
       if (on !== last) show(on)
+      if (on !== last) {
+        last?.removeAttribute("data-marked")
+        on.setAttribute("data-marked", "")
+      }
       last = on
       let x = 0
       let y = 0

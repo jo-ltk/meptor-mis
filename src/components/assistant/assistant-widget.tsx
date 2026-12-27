@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { MessageCircleIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { loadOnOpen } from "@/components/ui/on-reach"
@@ -18,6 +18,19 @@ export function AssistantWidget({ userName, profile }: { userName: string; profi
   const [open, setOpen] = useState(false)
   // Stays mounted once used: the conversation lives in it.
   const [used, setUsed] = useState(false)
+  // Phones open it from the menu (app-sidebar.tsx).
+  useEffect(() => {
+    const start = () => {
+      setUsed(true)
+      setOpen(true)
+    }
+    document.documentElement.setAttribute("data-assistant", "")
+    window.addEventListener("meptor:assistant", start)
+    return () => {
+      document.documentElement.removeAttribute("data-assistant")
+      window.removeEventListener("meptor:assistant", start)
+    }
+  }, [])
   return (
     <>
       <Tooltip>
@@ -36,7 +49,7 @@ export function AssistantWidget({ userName, profile }: { userName: string; profi
                 setOpen((o) => !o)
               }}
               className={cn(
-                "fixed right-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 size-11 rounded-full p-0 text-primary-ink shadow-pop sm:size-10 print:hidden",
+                "fixed right-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 rounded-full border-border bg-popover p-0 text-primary-ink shadow-pop max-sm:hidden sm:size-11 print:hidden",
                 open && isMobile && "hidden",
               )}
             />

@@ -1,5 +1,7 @@
 import { KpiCardSkeleton } from "@/components/dashboard/kpi-card"
+import { NextUpWaiting } from "@/components/dashboard/pulse"
 import { PAGE_LOADING } from "@/components/loading-timeout"
+import { CrownGround } from "@/components/page-hero"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
@@ -28,7 +30,7 @@ export function PageSkeleton({
   return (
     <div
       {...PAGE_LOADING}
-      className="wait-in mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-4 p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:gap-5 md:p-5 md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] [&>*]:max-w-full [&>*]:min-w-0"
+      className="wait-in mx-auto flex w-full max-w-[1600px] min-w-0 flex-1 flex-col gap-4 p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:gap-5 md:p-5 md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] [&>*]:max-w-full [&>*]:min-w-0"
       aria-busy="true"
       aria-label="Loading"
     >
@@ -44,7 +46,7 @@ export function PageSkeleton({
               <KpiCardSkeleton key={i} />
             ))}
           </div>
-          <Skeleton className="h-36 rounded-xl sm:h-20" />
+          <NextUpWaiting />
           <div className="grid gap-4 lg:grid-cols-5">
             <Skeleton className="h-96 rounded-xl lg:col-span-3" />
             <Skeleton className="h-60 rounded-xl lg:col-span-2 lg:h-96" />
@@ -93,9 +95,10 @@ export function PageSkeleton({
 
 function HeroSkeleton({ phoneBar }: { phoneBar: boolean }) {
   return (
-    <div className={cn("grid gap-2", phoneBar && "max-md:hidden")}>
-      <Skeleton className="h-4 w-40" />
-      <Skeleton className="h-8 w-64 max-w-full" />
+    <div className="hero-scope relative isolate grid gap-2 pb-3 md:pb-5">
+      <CrownGround />
+      <Skeleton className={cn("h-4 w-40", phoneBar && "max-md:hidden")} />
+      <Skeleton className={cn("h-8 w-64 max-w-full", phoneBar && "max-md:h-11 max-md:w-full")} />
     </div>
   )
 }

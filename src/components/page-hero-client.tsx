@@ -19,7 +19,7 @@ export function HeroMenuButton({ className }: { className?: string }) {
       onClick={toggleSidebar}
       aria-label="Open navigation"
     >
-      <MenuIcon />
+      <MenuIcon className="size-5 sm:size-4" />
     </Button>
   )
 }

@@ -16,11 +16,11 @@ export const DIALOG = cn(
   "sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:motion-popup",
 )
 
-/** Tabs and saved views: a grey track with a white marker that glides to the selected one (<GlidePill/> first in the track). */
+/** Tabs and saved views: a soft track with a marker in the theme colour that glides to the selected one (<GlidePill/> first in the track). */
 export const TAB_LIST =
   "tab-list relative inline-flex max-w-full gap-1 overflow-x-auto overscroll-x-contain rounded-lg bg-secondary p-1 [scrollbar-width:none]"
 export const TAB =
-  "relative inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-sm px-3 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 sm:h-8 max-sm:h-11 aria-selected:text-foreground aria-[current=page]:text-foreground"
+  "relative inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-sm px-3 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:ring-inset sm:h-8 max-sm:h-11 aria-selected:text-foreground aria-[current=page]:text-foreground"
 
 export const POPUP_MOTION = "motion-menu"
 

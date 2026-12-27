@@ -4,7 +4,7 @@ import { getActiveBranding } from "@/lib/branding/current"
 import { assetUrl, type Branding } from "@/lib/branding/model"
 
 const LINK =
-  "flex min-w-0 items-center gap-1.5 rounded-md sm:shrink-0 px-1 text-sm leading-none whitespace-nowrap text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden sm:gap-2 sm:px-2 sm:text-[17px] max-sm:min-h-11"
+  "flex min-w-0 items-center gap-1.5 rounded-md sm:shrink-0 px-1 leading-none whitespace-nowrap text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden text-base sm:gap-2 sm:px-2 max-sm:min-h-11"
 
 /** The built-in Meptor wordmark: used while loading and whenever an organisation has not customised its identity. */
 export function DefaultSidebarBrand() {
@@ -12,7 +12,7 @@ export function DefaultSidebarBrand() {
     <Link href="/dashboard" className={LINK}>
       <BrandMark />
       <span>
-        <span className="font-medium">Meptor</span>{" "}<span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
+        <span className="font-semibold">Meptor</span>{" "}<span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
       </span>
     </Link>
   )
