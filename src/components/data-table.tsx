@@ -20,6 +20,7 @@ import {
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, Columns3Icon, SearchXIcon } from "lucide-react"
 import { EmptyState } from "@/components/empty-state"
 import { FacetFilter, FilterToolbar, ToolbarSearch, type FacetOption } from "@/components/filter-toolbar"
+import { PAGER_OFF } from "@/components/sdk/styles"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { onReach } from "@/components/ui/on-reach"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -318,13 +319,19 @@ export function DataTable<T>({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-9"
+                className={cn("h-9", !table.getCanPreviousPage() && PAGER_OFF)}
                 onClick={() => table.previousPage()}
                 disabled={!table.getCanPreviousPage()}
               >
                 Previous
               </Button>
-              <Button variant="outline" size="sm" className="h-9" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+              <Button
+                variant="outline"
+                size="sm"
+                className={cn("h-9", !table.getCanNextPage() && PAGER_OFF)}
+                onClick={() => table.nextPage()}
+                disabled={!table.getCanNextPage()}
+              >
                 Next
               </Button>
             </div>

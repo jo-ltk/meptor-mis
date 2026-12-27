@@ -7,6 +7,7 @@ import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Disclosure } from "@/components/sdk/disclosure"
+import { PAGER_OFF } from "@/components/sdk/styles"
 import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { SavedBanner } from "@/components/business-development/saved-banner"
 import { SAVED } from "@/lib/saved-message"
@@ -181,7 +182,7 @@ export function BdCursorPager({
   // The first of several pages starts at the first record: "1–50 of 163", the same form as the pages after it and as the tables.
   const start = known === undefined && !prevCursor && nextCursor ? 0 : (known ?? undefined)
   const step = cn(secondaryButtonClass, "gap-1.5 max-sm:size-11 max-sm:px-0 [&_svg]:size-4")
-  const off = `${step} pointer-events-none opacity-50`
+  const off = cn(step, PAGER_OFF)
   return (
     <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground max-sm:my-2 max-sm:flex-nowrap">
       <span className="min-w-0 tabular-nums">

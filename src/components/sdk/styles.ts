@@ -22,6 +22,12 @@ export const TAB_LIST =
 export const TAB =
   "relative inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-sm px-3 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:ring-inset sm:h-8 max-sm:h-11 aria-selected:text-foreground aria-[current=page]:text-foreground"
 
+/** Phones: the name of a row is itself 44px high, not only its press area, and takes no extra room. */
+export const NAME_TAP = "max-sm:-my-3 max-sm:py-3"
+
+/** Previous or Next with nowhere to go: no box, so it cannot be taken for a button that works. */
+export const PAGER_OFF = "pointer-events-none border-transparent bg-transparent text-muted-foreground opacity-50 shadow-none"
+
 export const POPUP_MOTION = "motion-menu"
 
 export const POPUP = cn("z-[80] m-0 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-pop", POPUP_MOTION)
