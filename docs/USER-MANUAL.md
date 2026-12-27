@@ -24,6 +24,8 @@ The production site is [meptor-mis.vercel.app](https://meptor-mis.vercel.app).
 - **Your role controls what you can see and change.** If a menu item is missing, ask an administrator
   whether your role should have access.
 - **Use the left-hand menu** to move between pages. On a small screen, open the menu button first.
+- **New here?** Press **Show me around** in your account menu (top right). It points at the main
+  buttons one by one. You can skip it, and open it again any time.
 - **The date filter matters.** A page may be empty simply because the selected dates do not include
   your records.
 - **Do not practice with sample records in the live production system** unless your administrator
@@ -163,6 +165,7 @@ Business Development, income and target imports cannot be undone.
 - An unusual phone number, email, stage or date does not stop a person from being added; the app says what it filled in.
 - If the same record ID is already in MIS, the app may update it. Fields missing from the new file do
   not erase existing values.
+- The same row twice in one file is added once. The result shows the repeated row as skipped.
 - Formulas are not calculated during import. Use ordinary values in the spreadsheet.
 - Default limits are 10 MB per file and 20,000 rows. An administrator can change the limits.
 
@@ -323,6 +326,9 @@ click a line to open it. It includes:
   Business Development;
 - charts and the latest-import freshness indicator.
 
+Recruiters and employees start on **My day** instead: late calls, today's calls, interviews or their own enquiries, and the
+most urgent thing to do next. It shows only what their role may see.
+
 Some cards link to the matching lead or income page. If the dashboard says there is no data, first
 check the date filter and whether an import has been saved.
 
@@ -409,7 +415,8 @@ distinct from the recruitment settings.
 A company is added by itself when you save an enquiry with its name. You can also use **New company**; only the name is
 needed. If the app shows a possible duplicate, open the existing company and check before confirming a new one.
 
-Open a company to see its enquiries, change its details, or see **What they owe and paid**.
+Open a company to see everything about it on one page: its enquiries, the money it owes and paid, its last quotations, work,
+invoices and payments, and the last calls. You can also change its details there.
 
 ### Enquiries and calls
 
@@ -464,6 +471,7 @@ stays visible as reversed; it is not silently erased.
 | Administrator | Full access, including users, settings and audit logs.                               |
 | MIS Manager   | Recruitment imports/reports/targets and most BD management/finance tasks.            |
 | Employee      | Assigned BD enquiries and related permitted work; no recruitment reports by default. |
+| Recruiter     | Candidates, employers, vacancies and their calls; no reports, imports or money.      |
 | Viewer        | Read-only dashboards, reports and BD pages.                                          |
 
 Access to specific data can still depend on assignment. Ask an administrator if you need a feature
