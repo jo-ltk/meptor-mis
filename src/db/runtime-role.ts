@@ -10,6 +10,7 @@
  * Emergency escape hatch: MIS_ALLOW_UNSAFE_DB_ROLE=1 downgrades the refusal to a loud warning —
  * for a deliberate, temporary recovery only; remove it as soon as the role is fixed.
  */
+import { rowsOf } from "@/db/rows"
 import { serverEnv } from "@/config/server"
 import { sql } from "drizzle-orm"
 import type { Db } from "./index"
@@ -138,7 +139,7 @@ export async function assertRuntimeDbRole(db: Db, env: Record<string, string | u
            (select count(*)::int from pg_tables where schemaname = 'public' and tableowner = current_user) as "ownedPublicTables"
   `),
   )
-  const rows = Array.isArray(res) ? (res as unknown as RuntimeRoleFacts[]) : ((res as unknown as { rows?: RuntimeRoleFacts[] }).rows ?? [])
+  const rows = rowsOf<RuntimeRoleFacts>(res)
   const facts = rows[0]
   if (!facts) throw new UnsafeDbRoleError("Refusing to start: could not verify the runtime database role.")
   const problem = runtimeRoleProblem(

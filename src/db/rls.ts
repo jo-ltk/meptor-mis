@@ -13,6 +13,7 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import { SignJWT } from "jose"
 import { sql } from "drizzle-orm"
 import { ConnectionStalledError, firstAnswer, getDb, withScopedTransaction, type Tx } from "./index"
+import { rowsOf } from "@/db/rows"
 import { serverEnv } from "@/config/server"
 import { onVercel } from "@/lib/hosting"
 import { answerLimit, assertSaveInTime, saveTimeLeft } from "@/lib/save-deadline"
@@ -118,7 +119,7 @@ export async function probeIdentityVerification(tx: Tx): Promise<boolean> {
     const res = await tx.execute(
       sql`SELECT set_config('app.identity_token', ${token}, true), public.app_verified_claims() IS NOT NULL AS ok`,
     )
-    const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as { ok?: boolean }[]
+    const rows = rowsOf(res) as { ok?: boolean }[]
     return rows[0]?.ok === true
   } catch {
     return false

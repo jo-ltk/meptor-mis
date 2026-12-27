@@ -14,6 +14,7 @@
  * pointing DATABASE_URL at the same database/role the verification SELECT ran against. Probes never touch
  * the objects, so a behind database never raises 42P01/42883 and poisons the caller's transaction.
  */
+import { rowsOf } from "@/db/rows"
 import { sql } from "drizzle-orm"
 import type { DbOrTx } from "./index"
 
@@ -35,7 +36,7 @@ function parseQualified(name: string): { schema: string; object: string } {
 /** True when the relation exists in pg_catalog, regardless of the calling role's grants. */
 export async function hasRelation(db: DbOrTx, relation: string): Promise<boolean> {
   const { schema, object } = parseQualified(relation)
-  const [row] = executeRows<{ present: boolean }>(
+  const [row] = rowsOf<{ present: boolean }>(
     await db.execute(sql`
       SELECT EXISTS (
         SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -58,7 +59,7 @@ export async function hasProcedure(db: DbOrTx, procedure: string): Promise<boole
     .replace(/\s+/g, " ")
     .replace(/\s*,\s*/g, ", ")
     .trim()
-  const [row] = executeRows<{ present: boolean }>(
+  const [row] = rowsOf<{ present: boolean }>(
     await db.execute(sql`
       SELECT EXISTS (
         SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -73,7 +74,7 @@ export async function hasProcedure(db: DbOrTx, procedure: string): Promise<boole
  * ad spend); vacancies/team/bdArchive each stand on their own migration only.
  */
 export async function featureSchemaStatus(db: DbOrTx): Promise<FeatureSchema> {
-  const [row] = executeRows<Record<keyof FeatureSchema, FeatureSchemaStatus>>(
+  const [row] = rowsOf<Record<keyof FeatureSchema, FeatureSchemaStatus>>(
     await db.execute(sql`
       WITH rel AS (
         SELECT c.relname, has_table_privilege(current_user, c.oid, 'SELECT') AS can_select
@@ -184,7 +185,7 @@ async function probeTeam(db: DbOrTx): Promise<FeatureSchemaStatus> {
   const list = await probe(db, sql`SELECT * FROM public.app_list_organisation_members(NULL::uuid, NULL::text) LIMIT 0`)
   if (list !== "ready") return list
   try {
-    const [row] = executeRows<{ present: boolean; can_execute: boolean }>(
+    const [row] = rowsOf<{ present: boolean; can_execute: boolean }>(
       await db.execute(sql`
         SELECT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                        WHERE n.nspname = 'public' AND p.proname = 'app_manage_organisation_member') AS present,
@@ -197,10 +198,4 @@ async function probeTeam(db: DbOrTx): Promise<FeatureSchemaStatus> {
   } catch (err) {
     return classifyProbeError(err)
   }
-}
-
-/** Rows from db.execute (postgres-js returns an array, PGlite an object with rows). */
-export function executeRows<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[]
-  return ((res as { rows?: T[] } | null | undefined)?.rows ?? []) as T[]
 }

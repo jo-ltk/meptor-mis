@@ -1,7 +1,7 @@
 import * as drizzle from "drizzle-orm"
 import { is, SQL, sql, type SQLWrapper } from "drizzle-orm"
 import type { DbOrTx } from "./index"
-import { executeRows } from "./schema-requirements"
+import { rowsOf } from "@/db/rows"
 
 type Select = PromiseLike<unknown[]> & SQLWrapper
 type Rows<Q> = Q extends SQL<infer T> ? T[] : Q extends PromiseLike<infer R> ? R : never
@@ -28,7 +28,7 @@ export async function together<T extends readonly (Select | SQL)[]>(
       ? sql`(SELECT coalesce(json_agg(json_build_array(${sql.raw(columns)})), '[]'::json) FROM ${q} t(${sql.raw(columns)}))`
       : sql`(SELECT coalesce(json_agg(t), '[]'::json) FROM (${q}) t)`
   })
-  const [{ answers }] = executeRows<{ answers: unknown[][] }>(
+  const [{ answers }] = rowsOf<{ answers: unknown[][] }>(
     await db.execute(sql`SELECT json_build_array(${sql.join(parts, sql`, `)}) AS answers`),
   )
   return answers.map((rows, i) => {

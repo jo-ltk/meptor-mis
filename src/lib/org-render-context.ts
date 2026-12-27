@@ -11,6 +11,7 @@
  */
 import "server-only"
 import { sql } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import type { Tx } from "@/db"
 import { getCurrentOrgId, getUserDb, hasVerifiedContext, withUserContext } from "@/db/rls"
 import { normaliseBranding, type Branding } from "@/lib/branding/model"
@@ -81,7 +82,7 @@ async function readBundle(tx: Tx, userId: string, organisationId: string): Promi
         WHERE ns.nspname = 'public' AND c.relname = 'bd_payments' AND a.attname = 'archived_at' AND NOT a.attisdropped
       ) AS "bdArchiveColumnsReady"
   `)
-  const row = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BundleRow
+  const row = rowsOf(res)[0] as BundleRow
   const settings = settingsFromRows(row.settings ?? [])
   // row_to_json hands timestamps back as ISO strings; toRecord/effectiveStatus compare them as Dates.
   const licenceRow = row.licence

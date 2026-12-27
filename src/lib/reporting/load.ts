@@ -1,5 +1,6 @@
 /** Loads committed business data into the reporting engine. One query set per request. */
 import { eq, sql, type SQL } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import { serverEnv } from "@/config/server"
 import { getDb, type DbOrTx } from "@/db"
 import { getCurrentOrgId } from "@/db/rls"
@@ -123,7 +124,7 @@ export async function reportDataFingerprint(db: DbOrTx): Promise<string> {
   const res = await db.execute(
     sql`SELECT ${fingerprintSql(tables, (t) => sql`(SELECT xmin AS row_version FROM ${sql.identifier(t)} ${ownRows()}) r`)} AS fp`,
   )
-  const row = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as { fp: string }
+  const row = rowsOf(res)[0] as { fp: string }
   return String(row.fp)
 }
 
@@ -305,7 +306,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
         GROUP BY data_type
       ) t) AS imports
   `)
-    const batch = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BatchRow
+    const batch = rowsOf(res)[0] as BatchRow
     return { fp: batch.fp, engine: buildEngine(batch, scope, engineSettings, today) }
   })
 }

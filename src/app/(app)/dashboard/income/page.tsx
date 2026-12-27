@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
+import { rowsOf } from "@/db/rows"
 import { serverEnv } from "@/config/server"
 import { HoverLink as Link } from "@/components/hover-link"
 import { inArray, sql } from "drizzle-orm"
@@ -157,7 +158,7 @@ async function Content({ searchParams }: Props) {
           budgets: (typeof s.consultantBudgets.$inferSelect)[]
           bdPaid: { currency: string; paidMinor: string | number; payments: number }[] | null
         }
-        const row = (Array.isArray(extraRes) ? extraRes[0] : (extraRes as { rows: unknown[] }).rows[0]) as ExtraRow
+        const row = rowsOf(extraRes)[0] as ExtraRow
         const bdPaid = (row.bdPaid ?? [])
           .map((r) => ({ currency: r.currency, paidMinor: Number(r.paidMinor), payments: Number(r.payments) }))
           .filter((r) => r.paidMinor !== 0 || r.payments > 0)

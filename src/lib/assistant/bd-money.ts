@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import type { DbOrTx } from "@/db"
 import { bdReceived, livePaymentSql, type BdReceived } from "@/lib/business-development/received"
 import type { Range } from "@/lib/dates"
@@ -13,7 +14,7 @@ export async function bdReversed(db: DbOrTx, r: Range): Promise<{ currency: stri
     FROM bd_payments p
     WHERE ${livePaymentSql("p")} AND p.reverses_payment_id IS NOT NULL AND payment_date BETWEEN ${r.from}::date AND ${r.to}::date
     GROUP BY p.currency ORDER BY p.currency`)
-  const rows = (Array.isArray(res) ? res : (res as { rows: unknown[] }).rows) as { currency: string; minor: string | number; reversals: number }[]
+  const rows = rowsOf(res) as { currency: string; minor: string | number; reversals: number }[]
   return rows.map((x) => ({ currency: x.currency, minor: Number(x.minor), reversals: Number(x.reversals) }))
 }
 

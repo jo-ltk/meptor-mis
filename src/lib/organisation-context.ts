@@ -1,6 +1,7 @@
 import "server-only"
 import { cache } from "react"
 import { and, eq, sql } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import { firstAnswer, getAuthDb, getDb, type Transactions, type Tx } from "@/db"
 import { organisationDefaultsPayload } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
@@ -50,7 +51,7 @@ async function queryUserOrg(userId: string, orgId: string | null): Promise<Valid
     role: string
     is_default: boolean
   }
-  const rows = Array.isArray(res) ? (res as unknown as OrgRow[]) : ((res as unknown as { rows?: OrgRow[] }).rows ?? [])
+  const rows = rowsOf<OrgRow>(res)
   const row = rows[0]
   if (!row) return null
   return {
@@ -322,7 +323,7 @@ export async function createOrganisationForUser(input: {
       const res = await tx.execute(
         sql`SELECT organisation_id, slug, name, is_default FROM public.app_create_organisation(${input.userId}, ${name}, ${slug})`,
       )
-      const created = Array.isArray(res) ? (res as unknown as typeof rows) : ((res as unknown as { rows?: typeof rows }).rows ?? [])
+      const created = rowsOf<(typeof rows)[number]>(res)
       if (!created[0]) throw new Error("Failed to create organisation.")
       await tx.execute(
         sql`SELECT public.app_seed_organisation_defaults(${input.userId}, ${created[0].organisation_id}::uuid, ${JSON.stringify(organisationDefaultsPayload())}::jsonb)`,
@@ -439,7 +440,7 @@ export async function ensureUserOrganisation(user: {
     const res = await getDb().execute(
       sql`SELECT organisation_id, slug, name, role, is_default FROM public.app_repair_user_organisation(${user.id}, ${user.email}, ${name}, ${slug})`,
     )
-    const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as {
+    const rows = rowsOf(res) as {
       organisation_id: string; slug: string; name: string; role: string; is_default: boolean
     }[]
     if (rows[0]) {

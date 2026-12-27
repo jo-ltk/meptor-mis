@@ -6,7 +6,8 @@
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm"
 import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import type { Tx } from "@/db"
-import { executeRows, featureSchemaStatus, type FeatureSchemaStatus } from "@/db/schema-requirements"
+import { featureSchemaStatus, type FeatureSchemaStatus } from "@/db/schema-requirements"
+import { rowsOf } from "@/db/rows"
 import { organisationInvitations, organisationMembers, user } from "@/db/schema"
 import { INVITATION_TTL_MS, invitationDisplayStatus } from "@/lib/organisation-invitations"
 import type { OrgRole } from "@/lib/organisation-roles"
@@ -42,7 +43,7 @@ async function listMembers(
   // Team depends on 0053 only (never 0056). Both functions must exist with EXECUTE for the runtime
   // role; otherwise fall back to the direct join instead of raising 42883/42501 inside the transaction.
   if ((teamStatus ?? (await featureSchemaStatus(tx)).team) === "ready") {
-    return executeRows<MemberQueryRow>(
+    return rowsOf<MemberQueryRow>(
       await tx.execute(sql`SELECT * FROM public.app_list_organisation_members(${organisationId}::uuid, ${excludedEmailPattern})`),
     )
   }
@@ -153,7 +154,7 @@ async function runMemberOperation(
   const result = await tx.execute(
     sql`SELECT * FROM public.app_manage_organisation_member(${memberId}::uuid, ${action}::text, ${newRole}::text)`,
   )
-  const [row] = executeRows<MemberOperationRow>(result)
+  const [row] = rowsOf<MemberOperationRow>(result)
   if (!row) throw new Error("Team member operation returned no result.")
   if (!row.ok) {
     const status = row.status_code

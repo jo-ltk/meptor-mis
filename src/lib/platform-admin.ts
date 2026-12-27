@@ -9,6 +9,7 @@
  */
 import "server-only"
 import { sql, desc, eq, type SQL } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import { serverEnv } from "@/config/server"
 import { getDb, databaseKind } from "@/db"
 import { getUserDb, hasVerifiedContext, withUserContext } from "@/db/rls"
@@ -260,7 +261,7 @@ async function pglitePage(source: SQL, req: PlatformPageRequest): Promise<Cursor
   const res = await getDb().execute(
     sql`select p.*, p.created_at::text as cursor_key from (${source}) p ${where} order by p.created_at desc, p.id desc limit ${pageSize + 1}`,
   )
-  const rows = (Array.isArray(res) ? res : (res as { rows: PlatformRow[] }).rows) as PlatformRow[]
+  const rows = rowsOf(res) as PlatformRow[]
   return splitCursorPage(
     rows,
     pageSize,

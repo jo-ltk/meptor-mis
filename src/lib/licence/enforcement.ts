@@ -15,6 +15,7 @@
 import "server-only"
 import { cache } from "react"
 import { and, count, eq, gt, notLike, sql } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import { serverEnv } from "@/config/server"
 import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import { getCurrentOrgId } from "@/db/rls"
@@ -150,7 +151,7 @@ export async function countSeats(db: DbOrTx, organisationId: string): Promise<Se
       const res = await db.execute(
         sql`SELECT user_id, is_banned FROM public.app_list_organisation_members(${organisationId}::uuid, ${PREVIEW_EMAIL_LIKE})`,
       )
-      listed = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as typeof listed
+      listed = rowsOf(res) as typeof listed
       await db.execute(sql`RELEASE SAVEPOINT count_seats_members`)
     } catch {
       await db.execute(sql`ROLLBACK TO SAVEPOINT count_seats_members`)

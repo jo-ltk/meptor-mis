@@ -7,6 +7,7 @@
 import "server-only"
 import { and, desc, eq } from "drizzle-orm"
 import { sql } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import { databaseKind, type DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import {
@@ -154,7 +155,7 @@ async function persist(
     const res = await db.execute(
       sql`select public.app_licence_write(${p.organisationId}::uuid, ${p.actor.kind}, ${p.expected}, ${JSON.stringify(row)}::jsonb, ${p.event}, ${JSON.stringify(p.detail)}::jsonb) as r`,
     )
-    const rows = Array.isArray(res) ? (res as unknown as { r: unknown }[]) : ((res as unknown as { rows?: { r: unknown }[] }).rows ?? [])
+    const rows = rowsOf<{ r: unknown }>(res)
     const saved = await readLicenceById(db, p.organisationId)
     if (!rows[0] || !saved) throw new Error("The licence could not be saved.")
     return saved

@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { setDbForTests, type Db, type Tx } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
-import { executeRows } from "@/db/schema-requirements"
+import { rowsOf } from "@/db/rows"
 import * as s from "@/db/schema"
 import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 import { changeMemberRole, listTeam, prepareActivation, removeMember } from "@/lib/team/service"
@@ -112,7 +112,7 @@ describe("listing organisation team members through the restricted runtime bound
       SELECT has_function_privilege('public', 'public.app_list_organisation_members(uuid, text)', 'EXECUTE') AS list_public_exec,
              has_function_privilege('public', 'public.app_manage_organisation_member(uuid, text, text)', 'EXECUTE') AS manage_public_exec
     `)
-    expect(executeRows<{ list_public_exec: boolean; manage_public_exec: boolean }>(result)[0]).toEqual({
+    expect(rowsOf<{ list_public_exec: boolean; manage_public_exec: boolean }>(result)[0]).toEqual({
       list_public_exec: false,
       manage_public_exec: false,
     })

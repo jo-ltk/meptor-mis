@@ -1,5 +1,6 @@
 import "server-only"
 import { sql } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import type { DbOrTx } from "@/db"
 import { inRange } from "@/lib/dates"
 import { INCOME_STATUSES, INCOME_TYPE_LABEL, INCOME_STATUS_LABEL, type IncomeType } from "@/lib/domain"
@@ -117,6 +118,6 @@ export async function openIncome(
     ORDER BY i.income_date DESC, i.id
     LIMIT ${OPEN_CHOICES + 1}
   `)
-  const rows = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as OpenIncome[]
+  const rows = rowsOf(result) as OpenIncome[]
   return { entries: rows.slice(0, OPEN_CHOICES), more: rows.length > OPEN_CHOICES }
 }

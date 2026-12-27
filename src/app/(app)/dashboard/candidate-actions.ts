@@ -2,6 +2,7 @@
 
 import { and, eq, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
+import { rowsOf } from "@/db/rows"
 import * as s from "@/db/schema"
 import type { Tx } from "@/db"
 import { today } from "@/lib/dates"
@@ -63,7 +64,7 @@ async function loadStageSourceMode(tx: Tx, orgId: string, stageId: number, sourc
     platform: string | null
     mode: string | null
   }
-  const rows = (Array.isArray(res) ? res : ((res as { rows?: Row[] }).rows ?? [])) as Row[]
+  const rows = rowsOf(res) as Row[]
   const stage = rows.find((r) => r.kind === "stage")
   const source = rows.find((r) => r.kind === "source")
   return {

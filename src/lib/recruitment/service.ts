@@ -8,6 +8,7 @@
 import "server-only"
 import { aliasedTable, and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm"
 import { z } from "zod"
+import { rowsOf } from "@/db/rows"
 import type { DbOrTx } from "@/db"
 import { vacanciesStatus } from "@/db/schema-requirements"
 import * as s from "@/db/schema"
@@ -987,7 +988,7 @@ export async function vacanciesPageData(
             FROM listed WHERE id NOT IN (SELECT id FROM sent)) AS rest
   `)
   type Figures = typeof NO_FIGURES & { pageIds: string[]; sentIds: string[] }
-  const { sentIds, ...figures } = (Array.isArray(result) ? result[0] : (result as { rows: unknown[] }).rows[0]) as Figures
+  const { sentIds, ...figures } = rowsOf(result)[0] as Figures
   if (!sentIds.length) return { ...choices, ...figures, vacancies: [], schemaMissing: false, schemaStatus }
   // Sequential on the one tx connection: Promise.all here pipelined 4 queries past
   // max_pipeline 1 and intermittently crashed Vacancies on direct load in production.

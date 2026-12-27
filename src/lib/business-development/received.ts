@@ -1,6 +1,6 @@
 import { sql, type SQL } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
-import { executeRows } from "@/db/schema-requirements"
+import { rowsOf } from "@/db/rows"
 import type { Range } from "@/lib/dates"
 
 export type BdReceived = { currency: string; minor: number; payments: number }
@@ -17,7 +17,7 @@ export const livePaymentSql = (alias: string) => sql`${sql.identifier(alias)}.ar
 export async function bdReceived(db: DbOrTx, ranges: readonly Range[], extra?: SQL): Promise<BdReceived[][]> {
   if (!ranges.length) return []
   const received = receivedIn(ranges, extra)
-  return received.of(executeRows<Row>(await db.execute(received.read)))
+  return received.of(rowsOf<Row>(await db.execute(received.read)))
 }
 
 type Row = Record<string, string | number>

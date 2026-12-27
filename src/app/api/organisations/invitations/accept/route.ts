@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { revalidatePath } from "next/cache"
 import { and, eq, sql } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import { getAuthDb, getDb } from "@/db"
 import { session } from "@/db/schema"
 import { audit } from "@/lib/audit"
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest) {
   let rows: AcceptedRow[]
   try {
     const res = await getDb().execute(sql`SELECT organisation_id, role FROM public.app_accept_invitation(${user.id}, ${tokenHash})`)
-    rows = Array.isArray(res) ? (res as unknown as AcceptedRow[]) : ((res as unknown as { rows?: AcceptedRow[] }).rows ?? [])
+    rows = rowsOf<AcceptedRow>(res)
   } catch {
     return NextResponse.json({ error: "This invitation could not be accepted." }, { status: 500 })
   }

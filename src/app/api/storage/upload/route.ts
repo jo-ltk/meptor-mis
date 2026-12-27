@@ -32,7 +32,7 @@ export async function PUT(req: Request) {
   try {
     checkDeclaredMime(ext, req.headers.get("content-type") ?? "")
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "The file type is not allowed." }, { status: 415 })
+    return NextResponse.json({ error: e instanceof FileRejectedError ? e.message : "The file type is not allowed." }, { status: 415 })
   }
   if (!req.body) return NextResponse.json({ error: "The file is empty." }, { status: 400 })
 

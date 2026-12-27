@@ -11,6 +11,7 @@
  *   - summary: a plain answer used when the AI service is unavailable
  */
 import { isNull, and, desc, ilike, inArray, or, sql, type SQL } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import {
@@ -515,7 +516,7 @@ async function bdInvoiceOutstanding(db: DbOrTx, m: MisEngine, viewer?: Assistant
       AND lower(trim(i.status)) NOT IN ('draft', 'cancelled', 'canceled', 'void', 'voided') ${employeeScope}
     GROUP BY i.currency
     ORDER BY i.currency`)
-  const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as {
+  const rows = rowsOf(res) as {
     currency: string
     outstanding_minor: string | number
     unpaid_invoices: number
@@ -713,7 +714,7 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
     WHERE ${where}
     ORDER BY (lower(trim(${title})) = ${textSearch.toLowerCase()}) DESC, (${date}) DESC NULLS LAST, x.id
     LIMIT ${MAX_RECORDS}`)
-  let rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as BdRow[]
+  let rows = rowsOf(res) as BdRow[]
   let total = rows.length ? Number(rows[0].total_count) : 0
   // The document with exactly this number is the one asked for: INV-1 is not INV-10.
   const exact = textSearch ? rows.filter((r) => r.title.trim().toLowerCase() === textSearch.toLowerCase()) : []
@@ -729,7 +730,7 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
     const agg = await db.execute(sql`
       SELECT x.currency AS currency, coalesce(sum(${outstanding}), 0)::bigint AS outstanding_minor, count(*)::int AS invoices
       FROM ${from} WHERE ${where} GROUP BY x.currency ORDER BY x.currency`)
-    const aggRows = (Array.isArray(agg) ? agg : ((agg as { rows?: unknown[] }).rows ?? [])) as {
+    const aggRows = rowsOf(agg) as {
       currency: string
       outstanding_minor: string | number
       invoices: number
@@ -753,7 +754,7 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
     const sum = await db.execute(sql`
       SELECT x.currency AS currency, coalesce(sum(CASE WHEN x.reverses_payment_id IS NULL THEN x.amount_minor ELSE -x.amount_minor END), 0)::bigint AS minor
       FROM ${from} WHERE ${where} GROUP BY x.currency ORDER BY x.currency`)
-    const sums = (Array.isArray(sum) ? sum : (sum as { rows: unknown[] }).rows) as { currency: string; minor: string | number }[]
+    const sums = rowsOf(sum) as { currency: string; minor: string | number }[]
     received = sums.map((x) => formatMoney(Number(x.minor) / 100, x.currency)).join(" + ")
   }
 

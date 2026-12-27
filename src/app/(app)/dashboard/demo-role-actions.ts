@@ -4,6 +4,7 @@ import crypto from "node:crypto"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { headers } from "next/headers"
 import { z } from "zod"
+import { rowsOf } from "@/db/rows"
 import { getAuthDb, getDb } from "@/db"
 import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
@@ -50,7 +51,7 @@ export async function viewAsDemoRole(input: { role: string }) {
         sql`SELECT public.app_is_org_member(${userId}, ${organisationId}::uuid) AS joined, public.app_member_organisation_count(${userId}) AS total`,
       )
       type Row = { joined: boolean; total: number }
-      const [row] = Array.isArray(res) ? (res as unknown as Row[]) : ((res as unknown as { rows?: Row[] }).rows ?? [])
+      const [row] = rowsOf<Row>(res)
       joined = row?.joined === true
       if (!row || Number(row.total) > (joined ? 1 : 0)) throw new PermissionError("This role preview is not available.")
       // Not one of ours yet (an earlier failed switch, or prepared by somebody else): start again with a fresh account.

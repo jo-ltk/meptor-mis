@@ -1,9 +1,9 @@
 import "server-only"
 import { and, eq, sql } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import { serverEnv } from "@/config/server"
 import { getDb } from "@/db"
 import { organisationMembers, user } from "@/db/schema"
-import { executeRows } from "@/db/schema-requirements"
 import { isPreviewEmail } from "@/lib/demo-roles"
 import { withOrganisationContext } from "@/lib/organisation-context"
 
@@ -74,7 +74,7 @@ export type MembershipCheck = (userId: string, organisationId: string) => Promis
 
 export async function isMemberOfOrganisation(userId: string, organisationId: string): Promise<boolean> {
   const res = await getDb().execute(sql`SELECT public.app_is_org_member(${userId}, ${organisationId}::uuid) AS ok`)
-  const rows = Array.isArray(res) ? (res as unknown as { ok: boolean }[]) : ((res as unknown as { rows?: { ok: boolean }[] }).rows ?? [])
+  const rows = rowsOf<{ ok: boolean }>(res)
   return rows[0]?.ok === true
 }
 
@@ -89,7 +89,7 @@ export type TargetLookup = (targetId: string, organisationId: string, callerId: 
 async function targetFacts(targetId: string, organisationId: string, callerId: string): Promise<TargetFacts> {
   return withOrganisationContext(callerId, organisationId, async (tx) => {
     type Row = { role: string; email: string }
-    const [listed] = executeRows<Row>(
+    const [listed] = rowsOf<Row>(
       await tx.execute(
         sql`SELECT member_role AS role, member_email AS email FROM public.app_list_organisation_members(${organisationId}::uuid, NULL) WHERE user_id = ${targetId}`,
       ),
@@ -101,7 +101,7 @@ async function targetFacts(targetId: string, organisationId: string, callerId: s
           .from(organisationMembers)
           .innerJoin(user, eq(user.id, organisationMembers.userId))
           .where(and(eq(organisationMembers.organisationId, organisationId), eq(organisationMembers.userId, targetId)))
-    const [count] = executeRows<{ n: number }>(await tx.execute(sql`SELECT public.app_member_organisation_count(${targetId}) AS n`))
+    const [count] = rowsOf<{ n: number }>(await tx.execute(sql`SELECT public.app_member_organisation_count(${targetId}) AS n`))
     return { role: row?.role ?? null, email: row?.email ?? null, organisations: Number(count?.n ?? 0) }
   })
 }

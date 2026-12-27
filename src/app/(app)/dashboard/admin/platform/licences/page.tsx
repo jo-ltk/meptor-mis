@@ -27,8 +27,7 @@ async function Content() {
     listPlatformOrganisations(admin.id),
     listPlatformLicences(getDb(), (q) => runPlatformQuery(admin.id, q)),
   ])
-  const rows: PlatformLicenceView[] = await Promise.all(
-    licences.map(async (l) => ({
+  const rows: PlatformLicenceView[] = licences.map((l) => ({
       organisationId: l.organisationId,
       organisationName: l.organisationName,
       ref: l.ref,
@@ -39,8 +38,7 @@ async function Content() {
       expiresAt: l.expiresAt?.toISOString() ?? null,
       explicitFeatures: l.explicitFeatures,
       explicitMaxUsers: l.explicitMaxUsers,
-    })),
-  )
+    }))
   const licensed = new Set(rows.map((r) => r.organisationId))
   return (
     <PageContainer>

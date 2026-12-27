@@ -1,5 +1,6 @@
 import "server-only"
 import { sql, type SQL } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import type { Tx } from "@/db"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -88,7 +89,7 @@ export async function resolveAuditNames(tx: Tx, rows: AuditRowLike[]): Promise<R
   }
   try {
     const res = await tx.execute(sql.join(parts, sql` union all `))
-    const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as { id: string; name: string | null }[]
+    const rows = rowsOf(res) as { id: string; name: string | null }[]
     for (const r of rows) if (r.name) names[r.id] = r.name
     if (sp) await tx.execute(sql`RELEASE SAVEPOINT audit_names`)
   } catch {

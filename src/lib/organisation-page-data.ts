@@ -1,5 +1,6 @@
 import "server-only"
 import { and, asc, desc, eq, sql } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import type { Tx } from "@/db"
 import * as s from "@/db/schema"
 import { withOrganisationContext } from "@/lib/organisation-context"
@@ -100,7 +101,7 @@ export async function loadOrganisationMembers(userId: string, organisationId: st
         const res = await tx.execute(
           sql`SELECT member_id, member_name, member_email, member_role, joined_at FROM public.app_list_organisation_members(${organisationId}::uuid, ${PREVIEW_EMAIL_LIKE})`,
         )
-        const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as {
+        const rows = rowsOf(res) as {
           member_id: string
           member_name: string
           member_email: string

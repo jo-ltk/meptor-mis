@@ -1,3 +1,4 @@
+import { rowsOf } from "@/db/rows"
 /** Basic in-memory sliding-window rate limit per user (per server process). */
 const g = globalThis as unknown as { __misAssistantHits?: Map<string, number[]> }
 
@@ -45,7 +46,7 @@ export async function dbRateLimit(
     return (err?.code ?? err?.cause?.code) === "23505"
   }
   const result = await upsert().catch((e) => (isUniqueRace(e) ? upsert() : Promise.reject(e)))
-  const row = (Array.isArray(result) ? result[0] : (result as { rows?: Record<string, unknown>[] }).rows?.[0]) as
+  const row = rowsOf(result)[0] as
     | { count: number | string; last_request: number | string }
     | undefined
   const count = Number(row?.count ?? 0),

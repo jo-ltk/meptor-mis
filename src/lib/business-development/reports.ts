@@ -1,6 +1,7 @@
 /** Business Development: dashboard, MIS report and notification feed. Public entry point remains ./service (barrel). */
 import "server-only"
 import { and, count, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql, type AnyColumn, type SQL } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import { serverEnv } from "@/config/server"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import * as s from "@/db/schema"
@@ -12,7 +13,6 @@ import { bdReceived, receivedIn } from "./received"
 import type { Range } from "@/lib/dates"
 import { safeErrorFacts } from "@/lib/db-errors"
 import { lookupsOf, lookupsRead } from "./settings"
-import { executeRows } from "@/db/schema-requirements"
 import { together } from "@/db/together"
 import { boardSql, unpaidRead, type Board } from "./flow"
 import { TO_QUOTE } from "./next-step"
@@ -50,7 +50,7 @@ async function bdDashboardFingerprint(db: ReturnType<typeof getUserDb>): Promise
     (t) => sql`(SELECT count(*) || ':' || coalesce(sum(xmin::text::bigint), 0) FROM ${sql.identifier(t)})`,
   )
   const res = await db.execute(sql`SELECT concat_ws('|', ${sql.join(parts, sql`, `)}) AS fp`)
-  const row = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as { fp: string }
+  const row = rowsOf(res)[0] as { fp: string }
   return String(row.fp)
 }
 
@@ -175,7 +175,7 @@ async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermiss
       ${boardSql(me)} AS board
   `)
   const { enquiries, work, followups, quotes, invoices, allocations, services, sources, board } = (
-    Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]
+    rowsOf(res)[0]
   ) as Batch
   const todayDate = isoToday()
   const currencyList = [...new Set([...quotes.map((x) => x.currency), ...invoices.map((x) => x.currency)])].sort()
@@ -582,7 +582,7 @@ async function _bdOutstanding(dates: (string | null)[]): Promise<BdOwed[]> {
   const me = await requirePermission("bd:view")
   if (!dates.length) return []
   const owed = owedOn(me, dates)
-  return owed.of(executeRows<OwedRow>(await getUserDb().execute(owed.read)))
+  return owed.of(rowsOf<OwedRow>(await getUserDb().execute(owed.read)))
 }
 type OwedRow = Record<string, string | number>
 /** The same as a query and the reading of its answer, for the period report. */

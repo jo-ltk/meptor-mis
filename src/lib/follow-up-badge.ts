@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm"
 import { serverEnv } from "@/config/server"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
-import { executeRows } from "@/db/schema-requirements"
+import { rowsOf } from "@/db/rows"
 import { bdWaitingAnd } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { today } from "@/lib/dates"
@@ -71,7 +71,7 @@ async function readNavFigures(user: CurrentUser): Promise<{ badges: NavBadges; o
         owed,
       } = withBd
         ? await bdWaitingAnd(day, leads)
-        : { waiting: null, owed: false, rest: executeRows<{ n: number }>(await tx.execute(leads)) }
+        : { waiting: null, owed: false, rest: rowsOf<{ n: number }>(await tx.execute(leads)) }
       const tasks = bd ? bd.tasksDue + bd.tasksOverdue : 0
       const { invoicesDue, invoicesOverdue } =
         bd && (await isPartEnabledFor(user, "bd-invoices")) ? bd : { invoicesDue: 0, invoicesOverdue: 0 }

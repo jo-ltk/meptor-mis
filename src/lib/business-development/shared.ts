@@ -4,7 +4,7 @@ import { and, asc, desc, eq, getTableName, isNull, sql, type AnyColumn, type Inf
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
 import { getCurrentOrgId, getUserDb, hasVerifiedContext } from "@/db/rls"
-import { executeRows } from "@/db/schema-requirements"
+import { rowsOf } from "@/db/rows"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { z } from "zod"
 import * as s from "@/db/schema"
@@ -265,7 +265,7 @@ async function probeArchiveSchema(): Promise<boolean> {
     // pg_catalog, not information_schema: the latter only shows columns the runtime role already
     // has a privilege on, so applied-but-ungranted 0056 columns would look unapplied.
     try {
-      const rows = executeRows<{ n: number }>(
+      const rows = rowsOf<{ n: number }>(
         await getUserDb().execute(sql`
         SELECT count(*)::int AS n
         FROM pg_class c
@@ -438,7 +438,7 @@ export async function archiveInfo(kind: BdArchiveKind, id: string): Promise<Arch
   const cache = archiveInfoCache.getStore()
   const cached = cache?.get(`${kind}:${id}`)
   if (cached) return cached
-  const info = archiveOf(executeRows<ArchiveRow>(await getUserDb().execute(archiveRead(kind, id))))
+  const info = archiveOf(rowsOf<ArchiveRow>(await getUserDb().execute(archiveRead(kind, id))))
   if (info.schemaReady) cache?.set(`${kind}:${id}`, info)
   return info
 }
@@ -518,7 +518,7 @@ export async function insertBdRow<TTable extends PgTable>(
       ? sql`${sql.identifier(col.name)}::text AS ${sql.identifier(key)}`
       : sql`${sql.identifier(col.name)} AS ${sql.identifier(key)}`,
   )
-  const rows = executeRows<Record<string, unknown>>(
+  const rows = rowsOf<Record<string, unknown>>(
     await tx.execute(
       sql`INSERT INTO ${sql.identifier(getTableName(table))} (${sql.join(names, sql`, `)}) VALUES (${sql.join(vals, sql`, `)}) RETURNING ${sql.join(returning, sql`, `)}`,
     ),

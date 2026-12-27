@@ -1,5 +1,6 @@
 import "server-only"
 import { eq, sql } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import { getAuthDb, getDb } from "@/db"
 import * as s from "@/db/schema"
 import { audit } from "@/lib/audit"
@@ -41,7 +42,7 @@ export async function addMemberWithSignIn(
     const res = await getDb().execute(
       sql`SELECT public.app_add_organisation_member(${actor.id}, ${organisationId}::uuid, ${userId}, ${input.role}) AS id`,
     )
-    const rows = Array.isArray(res) ? (res as unknown as { id: string }[]) : ((res as unknown as { rows?: { id: string }[] }).rows ?? [])
+    const rows = rowsOf<{ id: string }>(res)
     const memberId = rows[0]?.id
     if (!memberId) throw new PermissionError("The person could not be added.")
     await audit({

@@ -4,7 +4,7 @@ import { eq, inArray, sql, type SQL } from "drizzle-orm"
 import { z } from "zod"
 import { getUserDb } from "@/db/rls"
 import * as s from "@/db/schema"
-import { executeRows } from "@/db/schema-requirements"
+import { rowsOf } from "@/db/rows"
 import type { CurrentUser } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { inTurn } from "@/lib/in-turn"
@@ -99,7 +99,7 @@ async function _dealTrack(enquiryId: string): Promise<Track | null> {
   const me = await requirePermission("bd:view")
   if (!z.uuid().safeParse(enquiryId).success) return null
   const own = (alias: string) => (me.role === "employee" ? sql` AND ${sql.identifier(alias)}.assignee_id = ${me.id}` : sql``)
-  const [row] = executeRows<Track & { mine: boolean }>(
+  const [row] = rowsOf<Track & { mine: boolean }>(
     await getUserDb().execute(sql`
       SELECT e.id AS "enquiryId", e.status AS "enquiryStatus", c.id AS "companyId", c.name AS company, (${me.role !== "employee"}::boolean OR e.assignee_id = ${me.id}) AS mine,
         (SELECT coalesce(json_agg(json_build_object('id', q.id, 'number', q.quote_number, 'status', q.status) ORDER BY q.created_at DESC), '[]'::json)
@@ -167,14 +167,14 @@ async function _invoiceDefaults(workId: string) {
   await requireReadPermission("bd:finance")
   const db = getUserDb(),
     today = isoToday()
-  const [work] = executeRows<{ companyId: string; currency: string; remainingMinor: number; status: string }>(
+  const [work] = rowsOf<{ companyId: string; currency: string; remainingMinor: number; status: string }>(
     await db.execute(sql`
       SELECT w.company_id AS "companyId", w.currency::text AS currency, w.status, (w.agreed_amount_minor - ${invoiced()})::float8 AS "remainingMinor"
       FROM bd_work_orders w WHERE w.id = ${z.uuid().parse(workId)}`),
   )
   if (!work) return null
   // Archived invoices keep their number, so they count for the series too.
-  const [last] = executeRows<{ number: string | null; term: { invoiceDate: string; dueDate: string } | null }>(
+  const [last] = rowsOf<{ number: string | null; term: { invoiceDate: string; dueDate: string } | null }>(
     await db.execute(sql`SELECT
       (SELECT invoice_number FROM bd_invoices ORDER BY created_at DESC, id DESC LIMIT 1) AS number,
       (SELECT json_build_object('invoiceDate', invoice_date, 'dueDate', due_date) FROM bd_invoices
@@ -221,7 +221,7 @@ async function _paymentDefaults(companyId?: string) {
         : (await listCompanies()).map(companyChoice),
   )
   const invoices = id
-    ? executeRows<OpenInvoice>(
+    ? rowsOf<OpenInvoice>(
         await db.execute(sql`
           SELECT * FROM (
             SELECT i.id, i.invoice_number AS number, i.currency::text AS currency, i.invoice_date::text AS "invoiceDate", i.due_date::text AS "dueDate",
@@ -231,7 +231,7 @@ async function _paymentDefaults(companyId?: string) {
           ) t WHERE t."outstandingMinor" > 0 ORDER BY coalesce(t."dueDate", t."invoiceDate"), t."invoiceDate", t.number`),
       )
     : []
-  const [method] = executeRows<{ method: string }>(
+  const [method] = rowsOf<{ method: string }>(
     await db.execute(sql`
       SELECT p.method FROM bd_payments p WHERE p.method IS NOT NULL AND p.reverses_payment_id IS NULL
       ORDER BY (p.company_id = ${id}::uuid) DESC NULLS LAST, p.created_at DESC LIMIT 1`),
@@ -250,7 +250,7 @@ async function _paymentDefaults(companyId?: string) {
 /** Is there an invoice to pay: of this company, or of any company. */
 async function _hasUnpaidInvoice(companyId?: string) {
   await requireReadPermission("bd:finance")
-  const [row] = executeRows<{ owed: boolean }>(await getUserDb().execute(unpaidRead(companyId)))
+  const [row] = rowsOf<{ owed: boolean }>(await getUserDb().execute(unpaidRead(companyId)))
   return !!row?.owed
 }
 export const unpaidRead = (companyId?: string) => sql<{ owed: boolean }>`

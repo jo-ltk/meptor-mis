@@ -6,6 +6,7 @@ import "server-only"
  * Does NOT interfere with Razorpay webhook retries (webhook route is exempt at call sites; it has its own DB idempotency).
  */
 import { sql } from "drizzle-orm"
+import { rowsOf } from "@/db/rows"
 import { serverEnv } from "@/config/server"
 import { getDb } from "@/db"
 import { visitorIpHeaders } from "@/lib/hosting"
@@ -39,7 +40,7 @@ export async function rateLimit(key: string, limit: number, windowSeconds: numbe
       window_start = CASE WHEN public.app_rate_limits.window_start <= ${windowStart.toISOString()} THEN ${now.toISOString()} ELSE public.app_rate_limits.window_start END
     RETURNING count, window_start
   `)
-  const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as Array<{
+  const rows = rowsOf(res) as Array<{
     count: number
     window_start: string | Date
   }>
