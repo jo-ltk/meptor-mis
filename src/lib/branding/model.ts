@@ -167,7 +167,7 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false
       ? ensureContrast(ensureContrast(ensureContrast(c.primary, DARK_BG, 4.5), mix(DARK_BASE, c.primary, 0.07), 4.5), INK, 4.5)
       : c.primary
   if (primaryChanged) {
-    const hero = scheme === "dark" ? mix(primary, "#000000", 0.62) : ensureContrast(mix(primary, "#000000", 0.2), WHITE, 9)
+    const hero = mix(primary, "#000000", scheme === "dark" ? 0.6 : 0.65)
     const onBrand = readableOn(primary)
     // The hover and pressed shades keep the button's text colour, so they must stay readable under it too.
     // Near black has no darker shade to go to, so it gets lighter instead.

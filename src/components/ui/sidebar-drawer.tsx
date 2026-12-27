@@ -32,7 +32,7 @@ export default function SidebarDrawer({
         data-mobile="true"
         aria-label="Main menu"
         // Never wider than the phone (leaves a strip of the page to tap), as tall as the visible screen, clear of the notch / home bar.
-        className="flex h-dvh w-[min(20rem,calc(100vw-2.5rem))] flex-col overflow-x-hidden overflow-y-auto overscroll-contain bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-sidebar-foreground shadow-pop outline-none"
+        className="flex h-dvh w-[min(20rem,calc(100vw-2.5rem))] flex-col overflow-x-hidden overflow-y-auto overscroll-contain bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-sidebar-foreground shadow-pop outline-none"
         style={{ "--sidebar-width": "min(20rem, calc(100vw - 3rem))" } as CSSProperties}
       >
         <DrawerTitle className="sr-only">Main menu</DrawerTitle>

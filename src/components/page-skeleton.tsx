@@ -1,7 +1,6 @@
 import { KpiCardSkeleton } from "@/components/dashboard/kpi-card"
 import { NextUpWaiting } from "@/components/dashboard/pulse"
 import { PAGE_LOADING } from "@/components/loading-timeout"
-import { CrownGround } from "@/components/page-hero"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
@@ -34,7 +33,7 @@ export function PageSkeleton({
       aria-busy="true"
       aria-label="Loading"
     >
-      <HeroSkeleton phoneBar={variant === "pulse" || variant === "table"} />
+      <HeroSkeleton phone={variant === "pulse" ? "max-md:h-[7.75rem]" : variant === "table" ? "max-md:h-15" : ""} />
       {/* No animated mascot here: fetching/running a Lottie while the page loads only competes with it. */}
       <p className="loading-line text-center text-body-sm text-muted-foreground" role="status">
         Loading…
@@ -93,12 +92,12 @@ export function PageSkeleton({
   )
 }
 
-function HeroSkeleton({ phoneBar }: { phoneBar: boolean }) {
+/** `phone`: the height of the low band the page has there. */
+function HeroSkeleton({ phone }: { phone: string }) {
   return (
-    <div className="hero-scope relative isolate grid gap-2 pb-3 md:pb-5">
-      <CrownGround />
-      <Skeleton className={cn("h-4 w-40", phoneBar && "max-md:hidden")} />
-      <Skeleton className={cn("h-8 w-64 max-w-full", phoneBar && "max-md:h-11 max-md:w-full")} />
+    <div className={cn("hero-surface hero-scope relative isolate shrink-0 overflow-hidden rounded-2xl px-4 py-4 sm:px-6", phone)}>
+      <Skeleton className={cn("h-9 w-64 max-w-full", phone && "max-md:h-6 max-md:w-40")} />
+      <Skeleton className={cn("mt-2 h-5 w-80 max-w-full", phone && "max-md:hidden")} />
     </div>
   )
 }

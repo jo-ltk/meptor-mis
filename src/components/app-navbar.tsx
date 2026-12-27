@@ -1,14 +1,21 @@
 "use client"
 
-import { createElement, useEffect, useState, useSyncExternalStore, useTransition } from "react"
+import { useEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
+  BriefcaseBusinessIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  CircleUserRoundIcon,
+  HandshakeIcon,
+  HistoryIcon,
   LayoutDashboardIcon,
   PlusIcon,
   SearchIcon,
+  ShieldIcon,
+  UsersIcon,
+  WalletIcon,
   type LucideIcon,
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar"
@@ -35,6 +42,7 @@ import { arrivedAt, tipsFor } from "@/lib/next-step-tip"
 import { onDemand, whenLoaded } from "@/lib/on-demand"
 import { initials } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { BrandMark } from "@/components/brand-mark"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 
 export type NavbarUser = { name: string; email: string; role: Role }
@@ -65,6 +73,18 @@ export const AREA_LABEL: Record<Area, string> = {
   data: "Data",
   ads: "Ads",
 }
+const AREA_ICON: Record<Area, LucideIcon> = {
+  recruitment: UsersIcon,
+  "hr-services": HandshakeIcon,
+  "business-development": BriefcaseBusinessIcon,
+  admin: ShieldIcon,
+  account: CircleUserRoundIcon,
+  finance: WalletIcon,
+  overview: LayoutDashboardIcon,
+  data: HistoryIcon,
+  ads: BriefcaseBusinessIcon,
+}
+
 /** The round buttons look 36px and take a 44px thumb on phones. */
 const THUMB = "relative max-sm:after:absolute max-sm:after:-inset-[5px] max-sm:after:content-['']"
 
@@ -192,10 +212,6 @@ function useRecentPages(key: string) {
  * they are (Recruitment or Business Development). Every shortcut is filtered by role – pages still check on the server.
  */
 const noSubscribe = () => () => {}
-const onScroll = (changed: () => void) => {
-  window.addEventListener("scroll", changed, { passive: true })
-  return () => window.removeEventListener("scroll", changed)
-}
 
 export function AppNavbar({
   user,
@@ -207,6 +223,7 @@ export function AppNavbar({
   disabledParts,
   unavailable,
   canViewOrganisation = false,
+  brand,
 }: {
   user: NavbarUser
   /** The active organisation: the bell remembers its last list per organisation. */
@@ -221,6 +238,8 @@ export function AppNavbar({
   unavailable?: readonly string[]
   /** Organisation-level "org:view" for the Organisation page (same flag as the sidebar). */
   canViewOrganisation?: boolean
+  /** The organisation's own logo and name (same as the sidebar); the Meptor mark when absent. */
+  brand?: ReactNode
 }) {
   // true once React has hydrated the bar (menus and the ⌘K shortcut work from then on); exposed as data-hydrated.
   const hydrated = useSyncExternalStore(
@@ -232,8 +251,6 @@ export function AppNavbar({
   // A new organisation or person starts without the next-step tip of the one before.
   useEffect(() => tipsFor(user.email), [user.email, organisationId])
   const pathname = usePathname()
-  // Quiet at the top of the page; a line and a light blur once something is under the bar.
-  const scrolled = useSyncExternalStore(onScroll, () => window.scrollY > 4, () => false)
   useEffect(() => arrivedAt(pathname), [pathname])
   // The page you are on is not "recent" – show the others.
   const others = recent.list.filter((r) => r.href !== pathname)
@@ -244,18 +261,19 @@ export function AppNavbar({
     <header
       data-slot="app-navbar"
       data-hydrated={hydrated ? "" : undefined}
-      data-scrolled={scrolled ? "" : undefined}
-      className="hero-scope sticky top-0 z-40 overflow-x-clip border-b border-transparent bg-background transition-[background-color,border-color,box-shadow] data-scrolled:border-border data-scrolled:bg-background/92 data-scrolled:shadow-pop data-scrolled:backdrop-blur-sm print:hidden"
+      className="sticky top-0 z-40 overflow-x-clip border-b border-border/70 print:hidden"
     >
-      <div className="flex h-14 min-w-0 items-center px-1 sm:gap-2 sm:px-4 md:px-5">
-        <div className="flex min-w-0 items-center max-sm:flex-1 sm:shrink-0 sm:gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
+      {/* Solid, in the theme's card colour: the page scrolls under this bar. */}
+      <div className="flex h-14 min-w-0 items-center gap-1 bg-card bg-linear-to-b from-transparent to-transparent px-2 min-[22.5rem]:gap-1.5 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5 dark:from-white/10">
+        <div className="flex min-w-0 items-center gap-1 min-[22.5rem]:gap-1.5 sm:shrink-0 sm:gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
           <HeroMenuButton
             className={cn(
               THUMB,
-              "border-0 bg-transparent text-foreground sm:size-9",
+              "size-9 border-0 bg-transparent rounded-full text-muted-foreground hover:text-foreground max-sm:bg-secondary max-sm:text-foreground",
             )}
           />
-          <Breadcrumb pages={pages} />
+          {brand ? <div className="flex min-w-0 items-center sm:shrink-0 lg:hidden">{brand}</div> : <Logo />}
+          <Breadcrumb />
         </div>
         <div className="flex shrink-0 justify-end max-sm:ml-auto sm:min-w-0 sm:flex-1 sm:justify-center">
           <SearchPalette
@@ -269,16 +287,16 @@ export function AppNavbar({
             onClearRecent={recent.clear}
           />
         </div>
-        <div className="flex shrink-0 items-center justify-end sm:gap-1.5 lg:flex-1 lg:basis-0">
+        <div className="flex shrink-0 items-center justify-end gap-1.5 max-[374px]:gap-1 lg:flex-1 lg:basis-0">
           {actions.length > 0 && (
             <CreateMenu
               actions={actions}
               trigger={{
                 "aria-label": "Create new",
-                className: cn(buttonVariants({ size: "sm", variant: "outline" }), THUMB, "size-11 shrink-0 px-0 max-sm:border-0 max-sm:bg-transparent sm:h-9 sm:w-auto sm:px-3"),
+                className: cn(buttonVariants({ size: "sm" }), THUMB, "size-9 shrink-0 rounded-full px-0 max-sm:border-0 sm:h-9 sm:w-auto sm:px-3"),
                 children: (
                   <>
-                    <PlusIcon aria-hidden className="size-5 sm:size-4" />
+                    <PlusIcon aria-hidden />
                     <span className="hidden sm:inline">New</span>
                   </>
                 ),
@@ -293,13 +311,13 @@ export function AppNavbar({
               "aria-label": "Account menu",
               title: user.name,
               className: cn(
-                "flex size-11 shrink-0 items-center justify-center gap-0.5 rounded-full p-0 transition-colors hover:bg-accent data-open:bg-accent sm:h-9 sm:w-auto sm:px-1",
+                "flex h-9 w-9 shrink-0 items-center justify-center gap-0.5 rounded-full p-0 transition-colors hover:bg-accent data-open:bg-accent sm:w-auto sm:px-1",
                 THUMB,
                 FOCUS,
               ),
               children: (
                 <>
-                  <UserAvatar name={user.name} className="ring-1 ring-border" />
+                  <UserAvatar name={user.name} className="max-sm:size-9" />
                   <ChevronDownIcon aria-hidden className="hidden size-3.5 text-muted-foreground sm:block" />
                 </>
               ),
@@ -311,46 +329,59 @@ export function AppNavbar({
   )
 }
 
-/** Where you are: the page's name on a phone, "Recruitment › Employers › Details" from a laptop up. */
-function Breadcrumb({ pages }: { pages: NavGroup[] }) {
+/** Logo + word mark; only below 1024px, where the sidebar (which carries both) is hidden. */
+function Logo() {
+  return (
+    <Link
+      href="/dashboard"
+      prefetch={false}
+      aria-label="Meptor MIS home"
+      className={cn("flex shrink-0 items-center gap-2 rounded-md max-sm:min-h-11 lg:hidden", FOCUS)}
+    >
+      <BrandMark />
+      <span className="text-base leading-none tracking-tight whitespace-nowrap text-foreground">
+        <span className="font-semibold">Meptor</span> <span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
+      </span>
+    </Link>
+  )
+}
+
+/** "Recruitment › Weekly MIS" – which module this page belongs to (desktop only; the page title says the rest). */
+function Breadcrumb() {
   const pathname = usePathname()
   const search = useSearchParams()
   const loc = locationForPath(pathname, { type: search.get("type"), intent: search.get("intent") })
   if (!loc) return null
-  const icon = createElement(iconFor(pages.flatMap((g) => g.items).find((i) => i.href === loc.sectionHref)?.icon ?? ""), { className: "size-4" })
-  const chevron = (
-    <li aria-hidden className="shrink-0 max-lg:hidden">
-      <ChevronRightIcon className="size-3.5" />
-    </li>
-  )
+  const Icon = AREA_ICON[loc.module]
+  const leaf = loc.leaf ?? "Details"
   return (
-    <nav aria-label="Breadcrumb" className="min-w-0">
-      <ol className="m-0 flex min-w-0 list-none items-center gap-1.5 p-0 text-sm text-muted-foreground">
-        <li aria-hidden className="me-1 grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-foreground max-lg:hidden">
-          {icon}
+    <nav aria-label="Breadcrumb" className="hidden min-w-0 lg:block">
+      <ol className="m-0 flex min-w-0 list-none items-center gap-1.5 p-0 text-sm">
+        <li className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground">
+          <Icon aria-hidden className="size-3.5" />
+          {AREA_LABEL[loc.module]}
         </li>
-        {!loc.nested && AREA_LABEL[loc.module] !== loc.section && (
-          <>
-            <li className="shrink-0 max-lg:hidden">{AREA_LABEL[loc.module]}</li>
-            {chevron}
-          </>
-        )}
-        <li className="min-w-0 truncate max-lg:text-section-title max-lg:text-foreground">
+        <li aria-hidden className="shrink-0 text-muted-foreground">
+          <ChevronRightIcon className="size-3.5" />
+        </li>
+        <li className="min-w-0 truncate">
           {loc.nested ? (
-            <Link href={loc.sectionHref} prefetch={false} className={cn("rounded-sm hover:text-foreground", FOCUS)}>
+            <Link href={loc.sectionHref} prefetch={false} className={cn("rounded-sm text-muted-foreground hover:text-foreground", FOCUS)}>
               {loc.section}
             </Link>
           ) : (
-            <span aria-current="page" className="text-foreground">
+            <span aria-current="page" className="font-medium text-foreground">
               {loc.section}
             </span>
           )}
         </li>
         {loc.nested && (
           <>
-            {chevron}
-            <li aria-current="page" className="shrink-0 text-foreground max-lg:hidden">
-              {loc.leaf ?? "Details"}
+            <li aria-hidden className="shrink-0 text-muted-foreground">
+              <ChevronRightIcon className="size-3.5" />
+            </li>
+            <li aria-current="page" className="shrink-0 font-medium text-foreground">
+              {leaf}
             </li>
           </>
         )}
@@ -391,16 +422,16 @@ function SearchPalette(props: PaletteProps) {
         onPointerEnter={loadPalette}
         onFocus={loadPalette}
         className={cn(
-          "inline-flex h-9 shrink-0 items-center gap-2 rounded-lg text-sm text-muted-foreground transition-colors",
+          "inline-flex h-9 shrink-0 items-center gap-2 rounded-full text-sm text-muted-foreground transition-colors",
           THUMB,
-          "size-11 justify-center hover:bg-accent hover:text-foreground max-sm:text-foreground sm:h-9 sm:w-full",
-          "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-border sm:bg-card sm:px-3 sm:hover:border-input-hover sm:hover:bg-card",
+          "size-9 justify-center hover:bg-accent hover:text-foreground max-sm:bg-secondary max-sm:text-foreground sm:w-full",
+          "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-input sm:bg-card sm:px-3.5 sm:hover:border-input-hover sm:hover:bg-card",
           FOCUS,
         )}
       >
-        <SearchIcon aria-hidden className="size-5 shrink-0 sm:size-4" />
+        <SearchIcon aria-hidden className="size-4 shrink-0" />
         <span className="hidden truncate sm:inline">Search pages, leads, companies, invoices…</span>
-        <kbd className="ml-auto hidden shrink-0 font-sans text-xs text-muted-foreground md:inline-block">
+        <kbd className="ml-auto hidden shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 font-sans text-xs leading-4 text-muted-foreground md:inline-block">
           <DialogShortcut />
         </kbd>
       </DialogTrigger>

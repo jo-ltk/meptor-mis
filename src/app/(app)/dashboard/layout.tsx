@@ -121,6 +121,7 @@ async function TopNavbar() {
         initialUnread={bellCookieCount((await cookies()).get(BELL_COOKIE)?.value, user.email, user.activeOrganisationId ?? "")}
         demoRole={demoRole}
         {...access}
+        brand={<SidebarBrand />}
       />
     </>
   )
@@ -128,7 +129,7 @@ async function TopNavbar() {
 
 /** Same height as the navbar so the page does not jump when it streams in. */
 function NavbarFallback() {
-  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 bg-hero print:hidden" />
+  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 border-b border-border/70 bg-card print:hidden" />
 }
 
 /** Floating AI assistant – only for signed-in users who may view reports (the API re-checks this). */
@@ -245,15 +246,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Suspense fallback={<NavbarFallback />}>
               <TopNavbar />
             </Suspense>
-            {/* On the header's green, between the top bar and the title. */}
-            <div className="flow-root shrink-0 bg-hero print:bg-transparent">
-              <Suspense fallback={null}>
-                <DemoBanner />
-              </Suspense>
-              <Suspense fallback={null}>
-                <DemoWorkspaceBanner />
-              </Suspense>
-            </div>
+            <Suspense fallback={null}>
+              <DemoBanner />
+            </Suspense>
+            <Suspense fallback={null}>
+              <DemoWorkspaceBanner />
+            </Suspense>
             {children}
             <NextStepTip />
             {/* Room below the content so the floating assistant button never covers the last controls (phones have none). */}

@@ -1,6 +1,6 @@
 "use client"
 
-import { type ComponentProps, type CSSProperties, Fragment, useEffect, useRef, useState } from "react"
+import { type ComponentProps, Fragment, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
@@ -245,20 +245,10 @@ function NavIcon({ name, pending }: { name: string; pending: boolean }) {
   return slow ? <Loader2Icon className="animate-spin" aria-hidden /> : <Icon aria-hidden />
 }
 
-/** Each main page has its own hue, so the eye finds it without reading. */
-const HUE: Record<string, number> = {
-  "layout-dashboard": 195,
-  users: 250,
-  "briefcase-business": 300,
-  "clipboard-check": 75,
-  "calendar-clock": 345,
-  "trending-up": 160,
-  wallet: 105,
-}
-/** The icon of a main row on its coloured tile; white on the current page. */
-function NavTile(props: { name: string; pending: boolean }) {
+/** The icon of a main row, in a circle that fills on hover and on the current page. */
+function RoundIcon(props: { name: string; pending: boolean }) {
   return (
-    <span style={{ "--h": HUE[props.name] ?? 220 } as CSSProperties} className="nav-tile tint-tile grid size-8 shrink-0 place-items-center rounded-lg">
+    <span className="nav-circle grid size-9 shrink-0 place-items-center rounded-full bg-primary/8 text-primary transition-colors group-hover/menu-button:bg-primary group-hover/menu-button:text-primary-foreground lg:size-7 [&_svg]:size-4">
       <NavIcon {...props} />
     </span>
   )
@@ -321,11 +311,11 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
       isActive: !nav.pendingHref && here,
       tooltip: row.title,
       // The room of the number and the arrow is kept free, so a long name is never under them.
-      className: cn("h-12 gap-3 px-2 text-base lg:h-10 lg:gap-2.5 lg:text-sm", badge && (row.items.length && !fixed ? "pe-20 lg:pe-16" : "pe-12")),
+      className: cn("px-1", badge && (row.items.length && !fixed ? "pe-20 lg:pe-16" : "pe-12")),
     }
     const face = (
       <>
-        <NavTile name={row.icon} pending={pending} />
+        <RoundIcon name={row.icon} pending={pending} />
         <span className="group-data-[collapsible=icon]:hidden">{row.title}</span>
       </>
     )
@@ -342,7 +332,7 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
       <SidebarMenuBadge
         className={cn(
           BADGE,
-          "top-3.5! right-3 lg:top-2.5! group-data-[collapsible=icon]:top-0! group-data-[collapsible=icon]:right-0 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:size-2.5 group-data-[collapsible=icon]:min-w-0 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:text-[0px]",
+          "top-3! right-2 lg:top-2! group-data-[collapsible=icon]:top-0! group-data-[collapsible=icon]:right-0 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:size-2.5 group-data-[collapsible=icon]:min-w-0 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:text-[0px]",
           row.items.length > 0 && !fixed && "right-11 lg:right-8",
         )}
       >
@@ -378,7 +368,7 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
             <CollapsibleTrigger
               aria-label={`${row.title} pages`}
               className={cn(
-                "absolute top-0 right-0 grid size-12 cursor-pointer place-items-center rounded-md text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:hidden lg:h-10 lg:w-9 [&_svg]:size-4",
+                "absolute top-0 right-0 grid size-11 cursor-pointer place-items-center rounded-full text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:hidden lg:size-9 [&_svg]:size-4",
                 FOCUS,
                 (button.isActive || pending) && "text-sidebar-primary-foreground hover:text-sidebar-primary-foreground",
                 fixed && "hidden",
@@ -390,7 +380,7 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
         ) : fixed ? null : (
           <CollapsibleTrigger aria-label={row.title} render={<SidebarMenuButton {...button} />}>
             {face}
-            <span className="-mr-0.5 ml-auto group-data-[collapsible=icon]:hidden">
+            <span className="mr-2.5 ml-auto group-data-[collapsible=icon]:hidden lg:mr-1.5">
               {chevron}
             </span>
           </CollapsibleTrigger>
@@ -400,7 +390,7 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
           data-nav-pages=""
           className="transition-[opacity,translate] data-starting-style:-translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none"
         >
-          <SidebarMenuSub className={cn("mx-0 mt-0.5 mb-2 gap-0.5", !(fixed && !row.href) && "pl-4")}>
+          <SidebarMenuSub className={cn("mt-1 mr-0 mb-2 gap-0.5", fixed && !row.href ? "ml-0" : "ml-5 border-l border-sidebar-border pl-2.5")}>
             {row.items.map((item, i) => {
               const waiting = badgeOf({ ...item, items: [] }, badges)
               return (
@@ -411,10 +401,10 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
                   <SidebarMenuSubItem>
                     <SidebarMenuSubButton
                       isActive={!nav.pendingHref && item.href === nav.currentHref}
-                      className="h-12 gap-3 text-base! max-lg:px-2 lg:h-8 lg:gap-2 lg:text-sm!"
+                      className="h-11 gap-2.5 rounded-full text-sm! max-lg:px-1 lg:h-8 lg:gap-2"
                       render={link(item.href, item.title)}
                     >
-                      <span className="grid shrink-0 place-items-center max-lg:size-8 max-lg:rounded-lg max-lg:bg-muted in-data-active:bg-transparent [&_svg]:size-4 max-lg:[&_svg]:size-4.5">
+                      <span className="grid shrink-0 place-items-center max-lg:size-9 max-lg:rounded-full max-lg:bg-primary/8 max-lg:text-primary in-data-active:bg-transparent in-data-active:text-inherit [&_svg]:size-4">
                         <NavIcon name={item.icon} pending={nav.pendingHref === item.href} />
                       </span>
                       <span>{item.title}</span>
@@ -443,9 +433,6 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
     : late
       ? { icon: WalletIcon, text: `${formatInt(late)} late ${late === 1 ? "payment" : "payments"}`, link: nav.linkProps("/dashboard/invoices") }
       : null
-  // Everything after the daily pages stands under a line of its own.
-  const daily = rows.filter((r) => r.href)
-  const rare = rows.filter((r) => !r.href)
 
   return (
     <>
@@ -453,11 +440,7 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
       <SidebarContent ref={list} className="flex-initial scroll-pb-6 pb-6">
         <SidebarGroup>
           <GlidePill tint />
-          <SidebarMenu className="gap-0.5">
-            {daily.map(renderRow)}
-            {daily.length > 0 && rare.length > 0 && <li aria-hidden className="mx-2 my-1.5 h-px bg-border" />}
-            {rare.map(renderRow)}
-          </SidebarMenu>
+          <SidebarMenu>{rows.map(renderRow)}</SidebarMenu>
         </SidebarGroup>
       </SidebarContent>
       <SidebarScene name={access.name} next={next} />
@@ -481,7 +464,7 @@ function AssistantButton() {
         window.dispatchEvent(new Event("meptor:assistant"))
       }}
       className={cn(
-        "hidden size-11 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground sm:hidden! in-data-assistant:grid [&_svg]:size-5",
+        "hidden size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-foreground sm:hidden! in-data-assistant:grid [&_svg]:size-5",
         FOCUS,
       )}
     >
@@ -513,7 +496,7 @@ export function NavUser({
             as={BigButton}
             trigger={{
               ...{ "data-testid": "user-menu-trigger" },
-              className: "px-2 data-open:bg-sidebar-accent",
+              className: "rounded-xl px-2 data-open:bg-sidebar-accent",
               children: (
                 <>
                   <Avatar className="bg-secondary text-xs font-medium text-secondary-foreground">{initials(user.name)}</Avatar>
@@ -532,7 +515,7 @@ export function NavUser({
       <AssistantButton />
       {/* The top bar has no room for it on a phone. */}
       <ThemeToggle
-        className={cn("grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground sm:hidden [&_svg]:size-5", FOCUS)}
+        className={cn("grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-foreground sm:hidden [&_svg]:size-5", FOCUS)}
       />
     </div>
   )

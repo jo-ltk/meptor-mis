@@ -323,8 +323,8 @@ async function PlusBd({ bd, goal }: { bd: Promise<BdIncome>; goal: Goal }) {
 /** The same green card at the same height, so nothing is blank or jumps while the list is read. */
 export function NextUpWaiting() {
   return (
-    <Card aria-hidden className="hero-scope relative isolate h-[10.125rem] justify-center border-transparent bg-hero px-(--card-spacing) sm:h-[7.125rem]">
-      <CrownGround card />
+    <Card aria-hidden className="hero-scope relative isolate h-[10.125rem] justify-center border-transparent bg-[color-mix(in_oklab,var(--hero)_84%,var(--aqua))] px-(--card-spacing) sm:h-[7.125rem]">
+      <CrownGround />
       <span className="text-caption font-medium text-muted-foreground">Do this next</span>
       <Skeleton className="h-6 w-56 max-w-full" />
     </Card>
@@ -339,12 +339,12 @@ async function NextUp({ actions }: { actions: Actions }) {
     <Card
       className={cn(
         "min-h-[10.125rem] gap-4 px-(--card-spacing) sm:min-h-[7.125rem] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between",
-        first && "hero-scope relative isolate border-transparent bg-hero text-hero-foreground",
+        first && "hero-scope relative isolate border-transparent bg-[color-mix(in_oklab,var(--hero)_84%,var(--aqua))] text-hero-foreground",
       )}
     >
       {first ? (
         <>
-          <CrownGround card />
+          <CrownGround />
           <div className="flex min-w-0 flex-1 items-center gap-4">
             <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-xl bg-secondary max-sm:hidden">
               <ZapIcon className="size-6" />

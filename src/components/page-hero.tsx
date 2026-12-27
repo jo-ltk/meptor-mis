@@ -4,18 +4,19 @@ import { OtherTabs } from "@/components/records/action-menu"
 import { foldTabs } from "@/lib/fold-tabs"
 import { cn } from "@/lib/utils"
 import { GlidePill } from "@/components/sdk/glide-pill"
-import { TAB, TAB_LIST } from "@/components/sdk/styles"
 
 export type HeroTab = { label: string; href: string; active?: boolean }
 
-/** The green the header stands on (.crown-ground in globals.css). Inside a `relative isolate` element; `card` fills one card instead. */
-export function CrownGround({ card }: { card?: boolean }) {
-  return <span aria-hidden data-print="hide" data-card={card || undefined} className="crown-ground" />
+/** The header's ground inside another card (.crown-ground in globals.css): the next thing to do. Needs a `relative isolate` parent. */
+export function CrownGround() {
+  return <span aria-hidden data-print="hide" className="crown-ground" />
 }
 
 /**
- * The top of every page, on the same green as the top bar above it: title, one line about it, page tabs, filters and ONE main button.
- * Controls in it need no classes of their own: hero-scope makes an outline button a see-through chip and the main one white.
+ * The dark band that opens every page: eyebrow (date / period) · title · up to 3 data-fact chips ·
+ * optional page tabs on its bottom edge · filters + ONE action on the right.
+ * Controls passed in `filters` / `action` / `tools` render inside `hero-scope`, so stock shadcn
+ * Select / outline Button become hero chips and a default Button becomes the light hero action.
  */
 export function PageHero({
   eyebrow,
@@ -33,7 +34,7 @@ export function PageHero({
 }: {
   eyebrow?: React.ReactNode
   title: React.ReactNode
-  /** One quiet line under the title. */
+  /** Optional second line, set in hero-muted. */
   subtitle?: React.ReactNode
   /** 0–3 facts about the data (freshness, period, import status) – use <HeroChip>. Never KPIs. */
   chips?: React.ReactNode
@@ -46,78 +47,125 @@ export function PageHero({
   action?: React.ReactNode
   /** Icon buttons, top-right (help, notifications). Each needs an aria-label. */
   tools?: React.ReactNode
-  /** Phones: the top bar already says the title, so only tabs and buttons stay. With filters the rest opens from a "More" button. */
+  /** Phones: a low band, so the page itself starts at the top. With filters only the title, the tabs and a "More" button stay; the rest opens from it. */
   phoneBar?: boolean
   className?: string
 }) {
-  // A lone button sits beside the title, which keeps the header low.
+  // A lone button sits beside the title, which keeps the band low.
   const beside = tabs?.length || filters ? null : action
   const hasBottom = !!(tabs?.length || filters)
   const inMore = phoneBar && !!filters
   const manyTabs = !!tabs && tabs.length > 4
-  // A greeting is not in the top bar, a page name is.
-  const inTopBar = phoneBar && typeof title === "string"
   const { shown, rest } = foldTabs(tabs ?? [], (t) => !!t.active)
   return (
     <section
       aria-labelledby="page-hero-title"
-      className={cn("hero-scope relative isolate grid min-w-0 gap-3 pb-3 md:gap-4 md:pb-5", className)}
+      className={cn(
+        "hero-surface hero-scope relative isolate min-w-0 overflow-hidden rounded-2xl px-4 pt-4 sm:px-6",
+        tabs?.length ? "pb-0" : "pb-4",
+        phoneBar && (hasBottom ? "max-md:px-3 max-md:py-3" : "max-md:py-2"),
+        className,
+      )}
     >
-      <CrownGround />
-      {/* The title keeps at least 14rem; buttons that do not fit beside it go below. */}
+      {/* Phone-only depth: a second soft aqua glow (bottom-left) and a hairline highlight on the top edge. */}
+      <span
+        aria-hidden
+        data-print="hide"
+        className="pointer-events-none absolute -bottom-24 -left-20 -z-10 size-40 rounded-full bg-aqua/10 blur-3xl md:hidden"
+      />
+      <span
+        aria-hidden
+        data-print="hide"
+        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent via-hero-foreground/35 to-transparent md:hidden"
+      />
+
+      {/* The title keeps at least ~14rem: with several tools beside it on a phone it used to shrink to a sliver and
+          break into scattered letters. Tools now wrap below the title instead. */}
       <div
-        className={cn("relative z-10 flex flex-wrap items-start gap-3", inTopBar && (hasBottom || !(tools || beside)) && "max-md:sr-only")}
+        className={cn(
+          "relative z-10 flex flex-wrap items-start gap-3",
+          phoneBar && "max-md:items-center",
+          phoneBar && hasBottom && "max-md:px-1",
+        )}
       >
-        <div className={cn("min-w-0 flex-[1_1_14rem]", inTopBar && (chips ? "max-md:self-center" : "max-md:sr-only"))}>
-          {eyebrow && <p className={cn("text-caption text-muted-foreground", inTopBar && "max-md:hidden")}>{eyebrow}</p>}
-          <h1 id="page-hero-title" className={cn("text-page-title break-words text-balance text-foreground", inTopBar && "max-md:sr-only")}>
+        <div className={cn("min-w-0 flex-[1_1_14rem]", phoneBar && "max-md:flex-1")}>
+          {eyebrow && (
+            <p className="flex items-center gap-2 text-caption text-hero-muted md:text-body-sm">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-aqua shadow-[0_0_8px_var(--aqua)] md:hidden" />
+              <span className="min-w-0 truncate md:whitespace-normal">{eyebrow}</span>
+            </p>
+          )}
+          <h1
+            id="page-hero-title"
+            className={cn(
+              "mt-2 text-[1.625rem] leading-8 font-semibold tracking-tight break-words hyphens-auto text-hero-foreground text-balance sm:mt-2.5 sm:text-[1.75rem] sm:leading-9 md:mt-1.5 md:text-hero-title",
+              phoneBar && "max-md:mt-0 max-md:text-xl",
+            )}
+          >
             {title}
           </h1>
-          {(subtitle || chips) && (
-            <div
-              className={cn(
-                "mt-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted-foreground",
-                inTopBar && "max-md:mt-0",
-              )}
-            >
-              {subtitle && <div className={cn("min-w-0 break-words", phoneBar && "max-md:hidden")}>{subtitle}</div>}
-              {chips && <div className={cn("contents", phoneBar && !inTopBar && "max-md:hidden")}>{chips}</div>}
-            </div>
+          {subtitle && (
+            <p className={cn("mt-1 text-base leading-6 font-normal break-words text-hero-muted", phoneBar && "max-md:hidden")}>
+              {subtitle}
+            </p>
           )}
         </div>
         {(tools || beside) && (
-          <div
-            data-print="hide"
-            className={cn(
-              "flex max-w-full min-w-0 flex-wrap items-center gap-2 [&>*]:shrink-0",
-              // Phones: the main button takes the whole line.
-              inTopBar && "max-md:w-full max-md:[&>:last-child]:flex-1",
-            )}
-          >
+          <div data-print="hide" className="flex max-w-full min-w-0 flex-wrap items-center gap-2 [&>*]:shrink-0">
             {tools}
             {beside}
           </div>
         )}
       </div>
 
+      {chips && (
+        <div
+          className={cn(
+            "relative z-10 mt-3 flex min-w-0 flex-wrap items-center gap-2 sm:mt-4",
+            phoneBar && (hasBottom || tools || beside ? "max-md:hidden" : "max-md:mt-1"),
+          )}
+        >
+          {chips}
+        </div>
+      )}
+
       {hasBottom && (
         <div
           className={cn(
-            "flex min-w-0 gap-3 max-md:flex-col md:items-center md:justify-between",
+            "relative z-10 mt-4 flex flex-col-reverse gap-3 sm:gap-4 md:flex-row md:items-end md:justify-between",
+            phoneBar && "max-md:mt-2.5 max-md:gap-1.5",
             inMore && "max-md:flex-row max-md:items-center",
           )}
         >
           {tabs?.length ? (
-            <nav aria-label={tabsLabel} data-print="hide" className={cn("flex min-w-0 items-center gap-1", phoneBar && "max-md:flex-1")}>
-              <div className={cn(TAB_LIST, "min-w-0", (phoneBar || manyTabs) && "max-md:flex max-md:w-full max-md:*:grow")}>
+            <nav
+              aria-label={tabsLabel}
+              data-print="hide"
+              className={cn("-mx-1 flex min-w-0 items-center px-1", phoneBar && "max-md:mx-0 max-md:flex-1 max-md:px-0")}
+            >
+              {/* The marker glides to the pressed tab (.hero-tabs in globals.css): underlined on the band's edge, a white pill on phones. */}
+              <div
+                className={cn(
+                  "hero-tabs relative flex min-w-0 overflow-x-auto [scrollbar-width:none] max-md:gap-1",
+                  (phoneBar || manyTabs) && "max-md:flex-1 max-md:*:grow",
+                )}
+              >
                 <GlidePill />
                 {shown.map((t) => (
-                  <Link key={t.href} href={t.href} aria-current={t.active ? "page" : undefined} className={TAB}>
+                  <Link
+                    key={t.href}
+                    href={t.href}
+                    aria-current={t.active ? "page" : undefined}
+                    className="relative inline-flex h-10 shrink-0 items-center justify-center px-3 text-label whitespace-nowrap text-hero-muted transition-colors outline-none hover:text-hero-foreground focus-visible:ring-2 focus-visible:ring-hero-foreground focus-visible:ring-inset max-md:h-11"
+                  >
                     {t.label}
                   </Link>
                 ))}
               </div>
-              <OtherTabs tabs={rest} />
+              <OtherTabs
+                tabs={rest}
+                className="text-hero-muted hover:bg-hero-chip hover:text-hero-foreground focus-visible:ring-hero-foreground max-md:h-11"
+              />
             </nav>
           ) : (
             <span className="hidden md:block" />
@@ -127,7 +175,8 @@ export function PageHero({
               data-print="hide"
               className={cn(
                 // Phone: controls share the row (one control fills it); md+: natural width, right-aligned.
-                "flex min-w-0 flex-wrap items-center gap-2 max-md:[&>*]:min-w-fit max-md:[&>*]:flex-1 md:justify-end",
+                "flex min-w-0 flex-wrap items-center gap-2 max-md:[&>*]:min-w-fit max-md:[&>*]:flex-1 max-md:[&>a]:h-11 max-md:[&>button]:h-11 max-md:[&_button]:min-h-11 md:justify-end",
+                tabs?.length ? "md:pb-3" : !phoneBar && "border-t border-hero-line pt-3 sm:pt-4 md:border-0 md:pt-0",
                 inMore && "max-md:shrink-0",
               )}
             >
@@ -136,9 +185,9 @@ export function PageHero({
                   <div className="hidden min-w-0 flex-wrap items-center gap-2 md:flex">{filters}</div>
                   <HeroFiltersSheet count={filterCount} className="md:hidden" label={inMore ? "More" : undefined}>
                     {inMore && (
-                      <div className="grid gap-2 text-body-sm text-muted-foreground">
+                      <div className="hero-surface hero-scope relative isolate overflow-hidden grid gap-2 rounded-xl p-4 text-base">
                         {subtitle}
-                        <div className="flex flex-wrap gap-x-4 gap-y-1">{chips}</div>
+                        <div className="flex flex-wrap gap-2">{chips}</div>
                       </div>
                     )}
                     {filters}
@@ -155,7 +204,7 @@ export function PageHero({
   )
 }
 
-/** A fact about the data, as quiet text: label, value, and a dot when it is a status. */
+/** A data-fact chip for the hero: label in hero-muted, value in bold hero-foreground, optional status dot. */
 export function HeroChip({
   label,
   value,
@@ -172,8 +221,8 @@ export function HeroChip({
   return (
     <span
       className={cn(
-        // The header is dark in both themes, so the dots are the light ones there.
-        "inline-flex max-w-full items-center gap-1.5 [--destructive:#f08a80] [--success:#5fc796] [--warning:#f0a35a] text-caption text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0",
+        // The band is dark in both themes, so the dots are the light ones.
+        "[--destructive:#f08a80] [--success:#5fc796] [--warning:#f0a35a] inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-hero-line bg-hero-chip px-3 text-caption text-hero-muted [&_svg]:size-3.5 [&_svg]:shrink-0",
         className,
       )}
     >
@@ -188,7 +237,7 @@ export function HeroChip({
       )}
       {icon}
       <span className="truncate">{label}</span>
-      {value !== undefined && <span className="font-medium text-foreground tabular-nums">{value}</span>}
+      {value !== undefined && <span className="font-medium text-hero-foreground tabular-nums">{value}</span>}
     </span>
   )
 }
