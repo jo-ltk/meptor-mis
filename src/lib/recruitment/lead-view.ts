@@ -146,3 +146,14 @@ export function leadHistory(input: {
     .sort((a, b) => (a.x.date < b.x.date ? 1 : a.x.date > b.x.date ? -1 : a.i - b.i))
     .map(({ x }) => x)
 }
+
+/** The counts of the views once `gone` have left the list, for the moment between an archive and the page's own new counts. */
+export function countsWithout<R extends { stageCategory: string }>(
+  counts: Record<string, number>,
+  categories: Partial<Record<string, readonly string[]>>,
+  gone: readonly R[],
+  isDue: (row: R) => boolean,
+): Record<string, number> {
+  const left = (view: string) => (row: R) => view === "all" || (view === "due" ? isDue(row) : !!categories[view]?.includes(row.stageCategory))
+  return Object.fromEntries(Object.entries(counts).map(([view, n]) => [view, Math.max(0, n - gone.filter(left(view)).length)]))
+}

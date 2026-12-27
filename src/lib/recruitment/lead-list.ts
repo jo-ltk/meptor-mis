@@ -295,3 +295,5 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
     archived: archived.map(toRow),
   }
 }
+    /** The stage categories behind each view that is one. */
+    categories: spec.categories as Partial<Record<string, StageCategory[]>>,

@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { followableCategories, type LeadType } from "@/lib/domain"
 import { closeTip } from "@/lib/next-step-tip"
 import { useRecordsChanged } from "@/lib/query/records-changed"
-import type { LeadQuery, LeadRow, LeadStage } from "@/lib/recruitment/lead-view"
+import { countsWithout, type LeadQuery, type LeadRow, type LeadStage } from "@/lib/recruitment/lead-view"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { leadDetailQuery, type LeadDetail } from "./lead-detail"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
@@ -19,6 +19,7 @@ export type LeadListData<R extends LeadRow, S> = {
   total: number
   query: LeadQuery
   counts: Record<string, number>
+  categories: Partial<Record<string, readonly string[]>>
   stages: LeadStage[]
   owners: string[]
   /** Set when the list is limited to one period (opened from a report, or the period of an Ads page). */
@@ -137,11 +138,17 @@ export function useLeadList<R extends LeadRow, S>(
     void queryClient.invalidateQueries({ queryKey })
   }
 
+  const isDue = (r: R) =>
+    !!r.nextFollowUp && r.nextFollowUp <= today && (followableCategories(data.overdueIncludesOnHold) as string[]).includes(r.stageCategory)
+  const gone = served.filter((r) => hidden.has(r.id))
+
   const known = opened ? [...served, ...data.archived].map(current).find((r) => r.id === opened.id) : undefined
   return {
     ...data,
     type: own.type,
     rows,
+    // The tabs count an archived record out together with its row.
+    counts: gone.length ? countsWithout(data.counts, data.categories, gone, isDue) : data.counts,
     waiting,
     onTyping: setTyped,
     quick,
@@ -152,10 +159,7 @@ export function useLeadList<R extends LeadRow, S>(
     open: (row: R, more: Pick<Opened, "tab" | "edit"> = {}) =>
       setOpened((o) => ({ id: row.id, name: row.name, ...more, nonce: (o?.nonce ?? 0) + 1 })),
     prefetch: (id: string) => void queryClient.prefetchQuery(leadDetailQuery(id, own.type)),
-    isDue: (r: R) =>
-      !!r.nextFollowUp &&
-      r.nextFollowUp <= today &&
-      (followableCategories(data.overdueIncludesOnHold) as string[]).includes(r.stageCategory),
+    isDue,
     /** What did not change the record itself (vacancies, shared CVs): read it, and the list behind, again. */
     refresh: () => {
       recordsChanged()

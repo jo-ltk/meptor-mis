@@ -101,6 +101,7 @@ export async function LeadDesk({
   const shared = {
     total: list.total,
     counts: list.counts,
+    categories: list.categories,
     stages: list.stages,
     owners: list.owners,
     archivedMore: list.archived.length > ARCHIVED_MATCH_LIMIT,

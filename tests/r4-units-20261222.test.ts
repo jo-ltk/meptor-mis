@@ -191,6 +191,7 @@ describe("R4-09 candidate name", () => {
           total: 1,
           query: { search: "", view: "all", stageId: null, owner: "", sort: "newest" },
           counts: { all: 1, due: 0, active: 1, joined: 0, closed: 0 },
+          categories: {},
           stages: [{ id: 1, key: "new_enquiry", label: "New Enquiry", category: "open", rank: 1, isActive: true, count: 1 }],
           owners: [],
           period: null,
