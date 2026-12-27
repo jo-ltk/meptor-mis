@@ -2,6 +2,7 @@
 
 /** Create/edit one vacancy. Plain fields staff already know from the employer record. */
 import { toast } from "sonner"
+import { BusyLabel } from "@/components/ui/busy-label"
 import { Button } from "@/components/ui/button"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { today } from "@/lib/dates"
@@ -67,7 +68,7 @@ export function VacancyStatusButton({ title, ...props }: StatusProps) {
       aria-label={`${next === "closed" ? "Close" : "Reopen"} vacancy ${title}`}
       onClick={() => void change()}
     >
-      {pending ? "Saving…" : next === "closed" ? "Close vacancy" : "Reopen vacancy"}
+      <BusyLabel busy={pending ? "Saving…" : undefined}>{next === "closed" ? "Close vacancy" : "Reopen vacancy"}</BusyLabel>
     </Button>
   )
 }

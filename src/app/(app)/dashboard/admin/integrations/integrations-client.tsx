@@ -7,6 +7,7 @@ import { ApiError, apiKey, apiQuery, isDenied } from "@/lib/query/api"
 import { KeyRound, Loader2, Plug, ShieldAlert, Trash2 } from "lucide-react"
 import { PAGE_LOADING } from "@/components/loading-timeout"
 import { Badge } from "@/components/ui/badge"
+import { BusyLabel } from "@/components/ui/busy-label"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -158,7 +159,7 @@ export function OrganisationIntegrationsClient() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Button size="sm" onClick={() => handleSave(p.id)} disabled={saving === p.id}>
-                    {saving === p.id ? "Saving…" : existing ? "Rotate secret" : "Save"}
+                    <BusyLabel busy={saving === p.id ? "Saving…" : undefined}>{existing ? "Rotate secret" : "Save"}</BusyLabel>
                   </Button>
                   {existing && (
                     <Button

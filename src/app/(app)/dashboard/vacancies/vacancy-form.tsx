@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import { ChevronDownIcon } from "lucide-react"
 import { toast } from "sonner"
 import { AppDropdown } from "@/components/ui/app-dropdown"
+import { BusyLabel } from "@/components/ui/busy-label"
 import { Button } from "@/components/ui/button"
 import { DropToFill } from "@/components/drop-to-fill/drop-to-fill"
 import { DayInput } from "@/components/form/day-input"
@@ -284,7 +285,7 @@ export function VacancyForm({
           </Button>
         )}
         <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
-          {pending ? "Saving…" : submitLabel}
+          <BusyLabel busy={pending ? "Saving…" : undefined}>{submitLabel}</BusyLabel>
         </Button>
       </div>
     </form>

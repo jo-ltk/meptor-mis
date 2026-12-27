@@ -4,7 +4,7 @@ import { useRef, useState } from "react"
 import { toast } from "sonner"
 import { useRedraw } from "@/components/business-development/use-redraw"
 import { confirmDialog } from "@/components/confirm-dialog"
-import { Spinner } from "@/components/ui/spinner"
+import { BusyLabel } from "@/components/ui/busy-label"
 import { markQuotationSentAction, quotationStatusAction } from "../business-development/actions"
 import { showTip } from "@/lib/next-step-tip"
 import { quotationWasSent } from "@/lib/quotation-sent"
@@ -106,8 +106,7 @@ export function MarkSentButton({
   const busy = phase === "sending" || phase === "checking"
   return (
     <button type="button" className={className} disabled={busy || phase === "sent"} aria-busy={busy} onClick={onClick}>
-      {busy && <Spinner aria-hidden className="mr-1.5 inline size-3.5 align-[-2px]" />}
-      {phase === "sent" ? "Sent ✓" : phase === "checking" ? "Checking…" : phase === "sending" ? "Sending…" : children}
+      <BusyLabel busy={phase === "checking" ? "Checking…" : phase === "sending" ? "Sending…" : undefined}>{phase === "sent" ? "Sent ✓" : children}</BusyLabel>
     </button>
   )
 }

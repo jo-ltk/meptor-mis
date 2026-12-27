@@ -13,6 +13,7 @@ import { FillTag, markOf, type FillMarks } from "@/components/form/fill-mark"
 import { confirmDiscard } from "@/components/form/form-kit"
 import { RecordDialog } from "@/components/records/record-dialog"
 import { PHASE, StageBadge, stagePhase } from "@/components/sdk/stage-badge"
+import { BusyLabel } from "@/components/ui/busy-label"
 import { buttonVariants } from "@/components/ui/button"
 import { controlClass, textareaClass } from "@/components/ui/control"
 import { addDays, daysBetween, formatDate } from "@/lib/dates"
@@ -59,7 +60,7 @@ export function Buttons({
         Cancel
       </Button>
       <Button type="submit" className={buttonVariants({ size: "lg" })} disabled={pending || disabled} aria-busy={pending}>
-        {pending ? "Saving…" : children}
+        <BusyLabel busy={pending ? "Saving…" : undefined}>{children}</BusyLabel>
       </Button>
     </div>
   )

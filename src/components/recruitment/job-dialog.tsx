@@ -8,6 +8,7 @@ import { FilledBar, VacancyStatePill, type VacancyRow } from "@/app/(app)/dashbo
 import { RecordDialog } from "@/components/records/record-dialog"
 import { Facts } from "@/components/records/record-parts"
 import { Badge } from "@/components/ui/badge"
+import { BusyLabel } from "@/components/ui/busy-label"
 import { buttonVariants } from "@/components/ui/button"
 import { formatDate } from "@/lib/dates"
 import { stepCounts, vacancyState, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
@@ -125,7 +126,7 @@ function Filled({ row, canEdit, onStatus }: { row: VacancyRow; canEdit: boolean;
       <p className="min-w-0 flex-1 basis-40 font-medium">All positions are filled. Well done!</p>
       {canEdit && (
         <Button className={buttonVariants({ size: "sm" })} disabled={pending} onClick={() => void change()}>
-          {pending ? "Saving…" : "Close vacancy"}
+          <BusyLabel busy={pending ? "Saving…" : undefined}>Close vacancy</BusyLabel>
         </Button>
       )}
     </section>

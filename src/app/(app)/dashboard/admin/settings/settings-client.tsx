@@ -3,11 +3,12 @@
 import { DayInput } from "@/components/form/day-input"
 import { useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { ArrowDownIcon, ArrowUpIcon, LoaderCircleIcon, PlusIcon, XIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { Badge } from "@/components/ui/badge"
+import { BusyLabel } from "@/components/ui/busy-label"
 import { Button } from "@/components/ui/button"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -1108,8 +1109,7 @@ function OrganisationProfileTab({ profile }: { profile: OrganisationProfileState
       {canEdit && (
         <div className="flex gap-2 border-t border-border pt-4">
           <Button disabled={!dirty || saving} onClick={() => void save()}>
-            {saving && <LoaderCircleIcon className="animate-spin" aria-hidden />}
-            {saving ? "Saving…" : "Save organisation profile"}
+            <BusyLabel busy={saving ? "Saving…" : undefined}>Save organisation profile</BusyLabel>
           </Button>
           {dirty && !saving && (
             <Button
