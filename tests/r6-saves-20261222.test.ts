@@ -76,6 +76,7 @@ import { createEnquiryForCompanyAction } from "@/app/(app)/dashboard/business-de
 import { saveIncomeRecord } from "@/app/(app)/dashboard/income/actions"
 import { saveVacancyAction } from "@/app/(app)/dashboard/recruitment-actions"
 import { PageSkeleton } from "@/components/page-skeleton"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ConnectionStalledError, currentAuthDb, firstAnswer, getDb, setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
@@ -420,13 +421,16 @@ describe("R6-03 every page placeholder is watched", () => {
     expect(renderToStaticMarkup(createElement(PageSkeleton))).toContain("data-page-loading")
     const layout = fs.readFileSync("src/app/(app)/dashboard/layout.tsx", "utf8")
     expect(layout).toMatch(/^\s*<LoadingWatch \/>$/m)
+    // A plain Skeleton is seen by its slot, so a part of a page may use one.
+    expect(renderToStaticMarkup(createElement(Skeleton))).toContain('data-slot="skeleton"')
+    expect(fs.readFileSync("src/components/loading-timeout.tsx", "utf8")).toContain('[data-slot="skeleton"]')
   })
   it("no dashboard page has a loading text the watch cannot see", () => {
     const files = fs.readdirSync("src/app/(app)/dashboard", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith("page.tsx"))
     expect(files.length).toBeGreaterThan(40)
     const blind = files.filter((f) => {
       const text = fs.readFileSync(path.join("src/app/(app)/dashboard", f), "utf8")
-      const shows = /fallback=\{<(?!PageSkeleton|BrandedLoader|CandidateFormSkeleton)/.test(text) || /Loading [a-z ]+(\.\.\.|…)/.test(text)
+      const shows = /fallback=\{<(?!PageSkeleton|Skeleton|BrandedLoader|CandidateFormSkeleton)/.test(text) || /Loading [a-z ]+(\.\.\.|…)/.test(text)
       return shows && !text.includes("PAGE_LOADING") && !text.includes("BrandedLoader")
     })
     expect(blind).toEqual([])
