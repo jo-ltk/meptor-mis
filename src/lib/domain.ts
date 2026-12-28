@@ -128,7 +128,8 @@ export function normaliseKey(v: unknown): string {
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[_\s]+/g, " ")
-    .replace(/^[\s\-–.:;,]+|[\s\-–.:;,]+$/g, "")
+    // The look-behind starts the second search only where a run of punctuation starts; without it a long run freezes the server.
+    .replace(/^[\s\-–.:;,]+|(?<![\s\-–.:;,])[\s\-–.:;,]+$/g, "")
     .trim()
 }
 

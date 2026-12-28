@@ -296,7 +296,12 @@ export async function readXlsx(buf: Uint8Array, maxRows = 20000): Promise<{ name
       const vals = row.values as ExcelJS.CellValue[] // 1-based
       const cells: unknown[] = []
       const unread: number[] = []
-      for (let c = 1; c < vals.length; c++) {
+      // Refused here, not only after reading: every row is held at full width, and a wide one in each row exhausts the memory.
+      if (vals.length - 1 > MAX_COLUMNS && vals.slice(MAX_COLUMNS + 1).some((v) => !isEmpty(cellToPlain(v))))
+        throw new FileRejectedError(
+          `The sheet "${ws.name}" is more than ${MAX_COLUMNS} columns wide; a list can have ${MAX_COLUMNS} at most. Delete the columns you do not need, save the file and choose it again.`,
+        )
+      for (let c = 1; c < Math.min(vals.length, MAX_COLUMNS + 1); c++) {
         cells.push(cellToPlain(vals[c]))
         if (isUnreadFormula(vals[c])) unread.push(c - 1)
       }

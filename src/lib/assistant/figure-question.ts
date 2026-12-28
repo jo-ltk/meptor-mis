@@ -171,7 +171,7 @@ function ledgerOf(text: string): { q: string; ledger?: Ledger; byType: boolean }
   q = q.replace(/\b(?:with\s+|and\s+)?(?:the\s+|their\s+)?(?:payment|income|collection|period)\s+(?:dates?|periods?)\b/g, " ")
   // "Income from candidates, employers and HR": one figure split by type, not three counts of people.
   const type = "(?:candidates?|employers?|(?:other\\s+)?hr(?:\\s+services?)?)"
-  const types = `${type}(?:\\s*(?:,|/|&|\\+|\\band\\b|\\bplus\\b)+\\s*(?:and\\s+)?${type})+`
+  const types = `${type}(?:(?:\\s*(?:,|/|&|\\+|\\band\\b|\\bplus\\b))+\\s*${type})+`
   if (cut(`${INCOME_WORD}\\s+(?:(?:collected|received)\\s+)?(?:from|for|of|by|in|including)\\s+${types}\\b`, " income ")) byType = true
   if (cut(`${types}\\s+${INCOME_WORD}\\b`, " income ")) byType = true
   if (cut("(?:by|per|for each|each|every|split by|across)\\s+(?:income\\s+|lead\\s+|record\\s+)?(?:types?|categor(?:y|ies))\\b")) byType = true

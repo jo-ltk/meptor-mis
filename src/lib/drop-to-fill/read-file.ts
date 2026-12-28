@@ -102,7 +102,7 @@ function docxMarginText(bytes: Uint8Array, part: "header" | "footer") {
     const data = buf.subarray(start, start + size)
     const xml = (method === 8 ? inflateRawSync(data, { maxOutputLength: 1024 * 1024 }) : data).toString("utf8")
     for (const paragraph of xml.split("</w:p>")) {
-      const text = [...paragraph.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)]
+      const text = [...paragraph.matchAll(/<w:t(?:\s[^<>]*)?>([^<]*)<\/w:t>/g)]
         .map((m) => m[1])
         .join("")
         .replace(/&lt;/g, "<")

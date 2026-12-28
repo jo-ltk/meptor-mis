@@ -72,6 +72,25 @@ function writeZip(entries: Entry[]): Buffer {
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 const PLAIN_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${MAIN}"><fonts count="1"><font/></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="1"><xf/></cellXfs></styleSheet>`
 
+/** Drops every `<name …/>` and `<name …>…</name>`, in one pass: a pattern takes minutes on many unclosed ones. */
+function withoutElement(xml: string, name: string): string {
+  const opening = new RegExp(`<${name}\\b[^<>]*>`, "g")
+  const closing = `</${name}>`
+  let out = ""
+  let kept = 0
+  for (let m = opening.exec(xml); m; m = opening.exec(xml)) {
+    let end = m.index + m[0].length
+    if (!m[0].endsWith("/>")) {
+      const close = xml.indexOf(closing, end)
+      if (close < 0) break
+      end = close + closing.length
+    }
+    out += xml.slice(kept, m.index)
+    kept = opening.lastIndex = end
+  }
+  return out + xml.slice(kept)
+}
+
 /** `<x:row>` -> `<row>` for whichever prefix the file gives the spreadsheet namespace. */
 function withoutPrefix(xml: string): string {
   const prefix = xml.match(new RegExp(`xmlns:([A-Za-z_][\\w.-]*)=["']${MAIN}["']`))?.[1]
@@ -91,7 +110,7 @@ export function repairXlsx(buf: Uint8Array, max: number): Buffer {
     let xml = withoutPrefix(data.toString("utf8"))
     // Each of these points at a part removed above.
     if (sheet)
-      xml = xml.replace(/<(legacyDrawing|legacyDrawingHF|drawing|picture)\b[^>]*\/>/g, "").replace(/<(tableParts|hyperlinks)\b[^>]*(\/>|>[\s\S]*?<\/\1>)/g, "")
+      xml = withoutElement(withoutElement(xml.replace(/<(legacyDrawing|legacyDrawingHF|drawing|picture)\b[^<>]*\/>/g, ""), "tableParts"), "hyperlinks")
     entries.push({ name, data: Buffer.from(xml, "utf8") })
   }
   if (!entries.some((e) => e.name === "xl/styles.xml")) entries.push({ name: "xl/styles.xml", data: Buffer.from(PLAIN_STYLES, "utf8") })

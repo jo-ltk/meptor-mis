@@ -42,7 +42,7 @@ export function kindOf(value: unknown): Kind {
   if (value instanceof Date) return "date"
   const s = text(value)
   if (!s) return "empty"
-  if (/^\S+@\S+\.\S+$/.test(s)) return "email"
+  if (s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return "email"
   if (/^\d{4}-\d{1,2}-\d{1,2}/.test(s) || /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(s)) return "date"
   const digits = s.replace(/\D/g, "")
   if (/^\+?[\d\s().,-]+$/.test(s) && digits.length >= 10 && digits.length <= 13) return "phone"

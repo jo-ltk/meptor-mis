@@ -5,6 +5,7 @@
  */
 import { z } from "zod"
 import { apiError } from "@/lib/api"
+import { organisationAllowsAi } from "@/lib/assistant/org-ai"
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
 import { requireSection } from "@/lib/drop-to-fill/access"
 import { askForMissing } from "@/lib/drop-to-fill/ask-ai"
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
     const user = await requireSection(id)
     const key = `drop-ask:${user.id}`
     const allowed = rateLimit(key, 10, 60_000).ok && (await dbRateLimit(key, 60, 60 * 60_000).catch(() => ({ ok: true }))).ok
-    return answer(allowed ? await askForMissing(id, text, missing, choices, req.signal) : EMPTY)
+    return answer(allowed && (await organisationAllowsAi(user)) ? await askForMissing(id, text, missing, choices, req.signal) : EMPTY)
   } catch (e) {
     return apiError(e)
   }

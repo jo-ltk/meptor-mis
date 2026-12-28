@@ -28,7 +28,8 @@ const BANK_WORD = /\b(?:bank|balance|transaction|txn|payment|receipt|statement|b
 
 /** True for a bank or payment message, and for anything that could be one. */
 export function looksLikeBankMessage(text: string): boolean {
-  const t = plainDigits(text)
+  // Runs of spaces are shortened first: some patterns below take minutes on a long one.
+  const t = plainDigits(text).replace(/\s{2,}/g, (run) => (run.includes("\n") ? "\n" : " "))
   return BANK.some((re) => re.test(t)) || (MONEY.test(t) && BANK_WORD.test(t))
 }
 

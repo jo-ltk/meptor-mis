@@ -62,7 +62,7 @@ export function readAdsReport(rows: unknown[][], platform: Platform, currency: s
       ? no(`This is a ${PAID_PLATFORM_LABEL[other]} report. Drop it on the ${PAID_PLATFORM_LABEL[other]} page.`)
       : no(`No spend column was found. This has to be a report downloaded from ${label}. ${HOW[platform]}`)
   }
-  const heads = rows[at].map((c) => text(c).toLowerCase())
+  const heads = rows[at].map((c) => text(c).slice(0, 200).toLowerCase())
   const column = (test: RegExp) => heads.findIndex((h) => test.test(h))
   const spend = column(SPEND[platform])
   const currencyAt = column(/^currency( code)?$/)

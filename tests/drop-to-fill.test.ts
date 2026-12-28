@@ -63,6 +63,8 @@ vi.mock("@/lib/assistant/rate-limit", async (importOriginal) => {
 })
 
 import ExcelJS from "exceljs"
+const orgAi = vi.hoisted(() => ({ on: true }))
+vi.mock("@/lib/assistant/org-ai", () => ({ organisationAllowsAi: async () => orgAi.on }))
 import { POST as ask } from "@/app/api/drop-to-fill/ask/route"
 import { POST as readFile } from "@/app/api/drop-to-fill/read/route"
 import { OpenRouterError } from "@/lib/assistant/openrouter"
@@ -596,6 +598,15 @@ describe("POST /api/drop-to-fill/ask", () => {
       expect((await ask(question({ ...body, section: id }))).status).toBe(400)
     expect(await (await ask(question({ ...body, text: BANK_MESSAGES[0] }))).json()).toEqual({ fields: {}, check: [] })
     expect(ai.calls).toHaveLength(0)
+  })
+  it("sends nothing to the AI when the organisation's AI switch is off", async () => {
+    orgAi.on = false
+    try {
+      expect(await (await ask(question(body))).json()).toEqual({ fields: {}, check: [] })
+      expect(ai.calls).toHaveLength(0)
+    } finally {
+      orgAi.on = true
+    }
   })
   it("stays quiet over the limit instead of failing", async () => {
     let last: Response | undefined

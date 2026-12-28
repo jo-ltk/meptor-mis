@@ -90,7 +90,7 @@ export const optionalEmail = z
 const moneyAmount = (message: string) =>
   z
     // Plain decimal digits only: Number() alone would also take "0x10" (16), "1e3" (1000) or " " (0).
-    .preprocess((v) => (typeof v === "string" ? (/^\s*(\d+\.?\d*|\.\d+)\s*$/.test(v) ? Number(v) : Number.NaN) : v), z.number({ error: message }))
+    .preprocess((v) => (typeof v === "string" ? (/^\s*(\d+(\.\d*)?|\.\d+)\s*$/.test(v) ? Number(v) : Number.NaN) : v), z.number({ error: message }))
     .refine((v) => Number.isFinite(v) && v > 0, message)
     .refine((v) => v <= MONEY_MAX, moneyTooLarge())
     .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, MONEY_DECIMALS_MESSAGE)

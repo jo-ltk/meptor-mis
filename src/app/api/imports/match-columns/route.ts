@@ -17,6 +17,7 @@ import { DATA_TYPE_DESCRIPTION, DATA_TYPES, type DataType } from "@/lib/domain"
 import { importableTypes } from "@/lib/imports/access"
 import { matchColumns, MATCH_TIMEOUT_MS, UNDERSTAND_TIMEOUT_MS, understandSheet, type Ask } from "@/lib/imports/column-match"
 import { FIELDS } from "@/lib/imports/fields"
+import { organisationAllowsAi } from "@/lib/assistant/org-ai"
 import { requirePermission } from "@/lib/session"
 
 export const maxDuration = 30
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
   // Deterministic mapping only when the model is not configured: same screen as before.
   const unchanged = () => Response.json({ dataType: body.dataType, mapping: body.base, matched: 0 }, { headers: noStore })
   // One request per worksheet of a workbook. Without the AI, phone and e-mail columns are still found by their values.
-  const aiReady = !!openRouterConfig() && rateLimit(`import-match:${user.id}`, 30, 60_000).ok
+  const aiReady = !!openRouterConfig() && rateLimit(`import-match:${user.id}`, 30, 60_000).ok && (await organisationAllowsAi(user))
 
   const ask: Ask = async ({ system, user: prompt }, signal) => {
     if (!aiReady) throw new Error("AI not available")

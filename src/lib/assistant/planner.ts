@@ -418,7 +418,7 @@ export function namedDocument(question: string): { bdKind: NonNullable<Plan["bdK
 }
 
 export function namedRecordPlan(question: string): Plan | null {
-  const q = question.trim()
+  const q = question.trim().replace(/\s+/g, " ") // NAMED_STAGE takes seconds on a long run of spaces
   const doc = namedDocument(q)
   if (doc) return { intent: "bd", ...doc }
   const fact = NAMED_FACT.exec(q) ?? NAMED_STAGE.exec(q)

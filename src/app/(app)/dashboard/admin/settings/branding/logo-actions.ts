@@ -2,6 +2,7 @@
 
 import { friendlyError, type ActionResult } from "@/lib/api"
 import { complete, openRouterConfig, OpenRouterError, visionModels } from "@/lib/assistant/openrouter"
+import { organisationAllowsAi } from "@/lib/assistant/org-ai"
 import { dbRateLimit } from "@/lib/assistant/rate-limit"
 import { AssetRejectedError, IMAGE_MIME, validateAsset } from "@/lib/branding/assets"
 import { normaliseHex } from "@/lib/branding/colour"
@@ -19,7 +20,7 @@ import { requirePermission } from "@/lib/session"
 export async function suggestBrandingFromLogoAction(form: FormData): Promise<ActionResult<LogoSuggestion | null>> {
   try {
     const me = await requirePermission("settings:manage")
-    if (!openRouterConfig()) return { ok: true, data: null }
+    if (!openRouterConfig() || !(await organisationAllowsAi(me))) return { ok: true, data: null }
     const file = form.get("logo")
     if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a logo first." }
     const bytes = new Uint8Array(await file.arrayBuffer())
