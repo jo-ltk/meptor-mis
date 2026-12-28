@@ -94,7 +94,8 @@ describe("admin endpoints over HTTP", () => {
       ["/admin/ban-user", { userId: both }],
       ["/admin/remove-user", { userId: both }],
     ] as const)
-      expect((await auth(path, body, cookie)).status, path).toBe(403)
+      // A changed address is refused for everybody (400), before the question of whose account it is.
+      expect((await auth(path, body, cookie)).status, path).toBe(path === "/admin/update-user" ? 400 : 403)
     expect(await signIn("both@example.com", STOLEN)).toBeNull()
     expect(await signIn("both@example.com")).not.toBeNull()
   })

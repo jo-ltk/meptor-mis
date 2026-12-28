@@ -24,7 +24,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ invita
 
     const rawToken = randomBytes(32).toString("hex")
     const result = await withOrganisationContext(user.id, membership.organisationId, (tx) =>
-      reissueInvitation(tx, membership.organisationId, invitationId, createHash("sha256").update(rawToken).digest("hex")),
+      reissueInvitation(tx, membership.organisationId, invitationId, createHash("sha256").update(rawToken).digest("hex"), membership.role),
     )
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
 

@@ -187,11 +187,27 @@ export async function changeMemberRole(
   return { ok: true, userId: result.userId, previousRole: result.previousRole, memberId: result.memberId }
 }
 
-export async function removeMember(tx: Tx, memberId: string): Promise<Outcome<{ userId: string; role: string; memberId: string }>> {
+export async function removeMember(tx: Tx, organisationId: string, memberId: string): Promise<Outcome<{ userId: string; role: string; memberId: string }>> {
+  const person = (await listMembers(tx, organisationId, null)).find((m) => m.member_id === memberId)
   const result = await runMemberOperation(tx, memberId, "remove")
   if (!result.ok) return result
+  if (person) await revokeInvitationsFor(tx, organisationId, person.member_email)
   // Only the membership goes. The person's account and every record they created stay as history.
   return { ok: true, userId: result.userId, role: result.role, memberId: result.memberId }
+}
+
+/** Closes the open invitations of one address in this organisation: a link sent earlier must not bring a removed person back. */
+export async function revokeInvitationsFor(tx: Tx, organisationId: string, email: string): Promise<void> {
+  await tx
+    .update(organisationInvitations)
+    .set({ status: "revoked" })
+    .where(
+      and(
+        eq(organisationInvitations.organisationId, organisationId),
+        eq(organisationInvitations.status, "pending"),
+        sql`lower(${organisationInvitations.email}) = lower(${email})`,
+      ),
+    )
 }
 
 /** Validates a deactivate/activate request; the caller performs the sign-in ban with the returned user id. */
@@ -214,8 +230,9 @@ export async function reissueInvitation(
   organisationId: string,
   invitationId: string,
   tokenHash: string,
+  actorRole: string,
   now = new Date(),
-): Promise<{ ok: true; email: string; role: string; expiresAt: Date } | { ok: false; status: 404 | 409; error: string }> {
+): Promise<{ ok: true; email: string; role: string; expiresAt: Date } | { ok: false; status: 403 | 404 | 409; error: string }> {
   const [row] = await tx
     .select({
       id: organisationInvitations.id,
@@ -227,6 +244,9 @@ export async function reissueInvitation(
     .where(and(eq(organisationInvitations.id, invitationId), eq(organisationInvitations.organisationId, organisationId)))
     .limit(1)
   if (!row) return { ok: false, status: 404, error: "Invitation not found." }
+  // The new link is shown to whoever resends it, so the rule for inviting an owner applies here too.
+  if (row.role === "owner" && actorRole !== "owner")
+    return { ok: false, status: 403, error: "Only an organisation owner can invite another owner." }
   if (row.status !== "pending" && row.status !== "expired")
     return { ok: false, status: 409, error: "Only a pending or expired invitation can be resent." }
   const members = (await listMembers(tx, organisationId, null)).filter((m) => m.member_email.toLowerCase() === row.email.toLowerCase())

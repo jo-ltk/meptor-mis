@@ -132,8 +132,11 @@ export async function assertAdminCallAllowed(
     throw new AdminGuardError(403, "Only an owner or administrator of this organisation can do this.")
   // "View as role" accounts are left out of the team list and the seats: nobody may be given such an address.
   const data = path === "/admin/update-user" ? ((input.body as { data?: Record<string, unknown> | null }).data ?? {}) : {}
-  if ("email" in data && (typeof data.email !== "string" || isPreviewEmail(data.email.trim())))
-    throw new AdminGuardError(400, "Use a different email address.")
+  // The address is the sign-in and is never checked, and some addresses carry rights by themselves (reserved-emails.ts).
+  if ("email" in data || "emailVerified" in data) throw new AdminGuardError(400, "An email address cannot be changed here.")
+  // Your own password is changed with the current one, or an unlocked screen would be enough to take the account.
+  if (path === "/admin/set-user-password" && target === input.callerId)
+    throw new AdminGuardError(403, "Change your own password under Account → Security.")
   if (target === input.callerId) return
   const { role, email, organisations } = await lookup(target, orgId, input.callerId)
   // Nor may such an account get a password: whoever set it could come back after leaving the company.

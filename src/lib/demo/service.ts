@@ -13,6 +13,7 @@ import { user, verification } from "@/db/schema"
 import { getAuth } from "@/lib/auth"
 import { grantDemoLicence, readLicence } from "@/lib/licence/service"
 import { listUserOrganisations, withOrganisationContext } from "@/lib/organisation-context"
+import { isReservedEmail } from "@/lib/reserved-emails"
 import { demoAccountIdentifier, type DemoSignupInput } from "./model"
 
 const TEN_YEARS_MS = 10 * 365 * 24 * 60 * 60 * 1000
@@ -22,6 +23,7 @@ export type CreateDemoAccountResult = { ok: true; userId: string } | { ok: false
 /** Creates the demo user (global role "viewer": no platform authority, no administrator rights anywhere) and records the server-side marker. */
 export async function createDemoAccount(input: Pick<DemoSignupInput, "name" | "email" | "password">): Promise<CreateDemoAccountResult> {
   const email = input.email.toLowerCase()
+  if (isReservedEmail(email)) return { ok: false, code: "exists" }
   let userId: string
   try {
     const res = await getAuth().api.createUser({ body: { email, password: input.password, name: input.name, role: "viewer" } })

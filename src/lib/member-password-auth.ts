@@ -3,7 +3,9 @@ import type { BetterAuthPlugin } from "better-auth"
 import { APIError, createAuthEndpoint, getAuthoritativeSessionFromCtx } from "better-auth/api"
 import { z } from "zod"
 import { AdminGuardError, assertAdminCallAllowed } from "@/lib/admin-tenant-guard"
+import { endAllSessionsOf } from "@/lib/end-sessions"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import { markTemporaryPassword } from "@/lib/temporary-password"
 
 /**
  * "Reset password" on the Team page. The admin plugin's setUserPassword asks for the platform-wide user.role "admin", which people who
@@ -40,7 +42,8 @@ export const memberPassword = () =>
           const hash = await password.hash(newPassword)
           if (await internalAdapter.findCredentialAccount(userId)) await internalAdapter.updatePassword(userId, hash)
           else await internalAdapter.createAccount({ userId, providerId: "credential", accountId: userId, password: hash })
-          await internalAdapter.deleteUserSessions(userId)
+          await endAllSessionsOf(userId)
+          await markTemporaryPassword(userId)
           return ctx.json({ ok: true })
         },
       ),

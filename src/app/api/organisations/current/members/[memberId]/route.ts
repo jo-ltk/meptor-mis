@@ -55,7 +55,7 @@ export async function DELETE(_req: NextRequest, context: { params: Promise<{ mem
     const { memberId } = await context.params
     if (!UUID.test(memberId)) return NextResponse.json({ error: "Member not found." }, { status: 404 })
 
-    const outcome = await withOrganisationContext(user.id, membership.organisationId, (tx) => removeMember(tx, memberId))
+    const outcome = await withOrganisationContext(user.id, membership.organisationId, (tx) => removeMember(tx, membership.organisationId, memberId))
     if (!outcome.ok)
       return NextResponse.json(
         { error: outcome.error },

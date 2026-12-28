@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS } from "@/lib/config/defaults"
 import { requestMemo, requestMemoDelete, requestMemoSeed, requestScope } from "@/lib/request-memo"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { isTransientDbError, withTransientDbRetry } from "@/lib/db-retry"
+import { MEPTOR_ADMIN_EMAIL } from "@/lib/reserved-emails"
 import { answerLimit } from "@/lib/save-deadline"
 
 export class OrganisationAccessError extends Error {
@@ -277,6 +278,14 @@ export async function listUserOrganisations(userId: string): Promise<ValidatedMe
   return rows.sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name))
 }
 
+/** Any membership at all, also in an organisation that is suspended (listUserOrganisations leaves those out). */
+async function hasAnyMembership(userId: string): Promise<boolean> {
+  const rows = await withUserContext(userId, (tx) =>
+    tx.select({ id: organisationMembers.id }).from(organisationMembers).where(eq(organisationMembers.userId, userId)).limit(1),
+  )
+  return rows.length > 0
+}
+
 export class OrganisationConflictError extends Error {
   constructor(message = "An organisation with this slug already exists.") {
     super(message)
@@ -391,7 +400,7 @@ export async function ensureOrganisationSeeded(userId: string, organisationId: s
       sql`SELECT public.app_seed_organisation_defaults(${userId}, ${organisationId}::uuid, ${JSON.stringify(organisationDefaultsPayload())}::jsonb)`,
     )
   }
-  await ensureOrganisationSettings(userId, organisationId, !seeded)
+  await ensureOrganisationSettings(userId, organisationId, false)
   if (seedChecked.size > 1_000) seedChecked.clear()
   seedChecked.set(cacheKey, Date.now())
 }
@@ -431,37 +440,48 @@ export async function ensureUserOrganisation(user: {
       )
     return existing
   }
-  const isMeptorAdmin = user.email.trim().toLowerCase() === "admin@meptor.com"
+  const isMeptorAdmin = user.email.trim().toLowerCase() === MEPTOR_ADMIN_EMAIL
+  if (!isMeptorAdmin) {
+    // A trial account gets its workspace, and the trial licence with it, from the sign-up steps: one made here had no licence and no end.
+    const { isDemoAccount } = await import("@/lib/demo/service") // imports this file
+    if (await isDemoAccount(user.id)) return null
+    // A member of a suspended organisation waits for it to be opened again; a new workspace would be a way around the suspension.
+    if (await hasAnyMembership(user.id)) return null
+  }
   const name = isMeptorAdmin ? "Meptor" : (user.name?.trim() || user.email.split("@")[0] || "Workspace").slice(0, 100)
   const slug = isMeptorAdmin ? "meptor" : normalizeOrganisationSlug(name) || "workspace"
   // Preferred path (migration 0059): claim the EXISTING Meptor org (owner membership) instead of
   // creating a duplicate random-slug org; reactivates it and seeds in the same call below.
-  try {
-    const res = await getDb().execute(
-      sql`SELECT organisation_id, slug, name, role, is_default FROM public.app_repair_user_organisation(${user.id}, ${user.email}, ${name}, ${slug})`,
-    )
-    const rows = rowsOf(res) as {
-      organisation_id: string; slug: string; name: string; role: string; is_default: boolean
-    }[]
-    if (rows[0]) {
-      const membership: ValidatedMembership = {
-        organisationId: rows[0].organisation_id, slug: rows[0].slug, name: rows[0].name,
-        role: rows[0].role, isDefault: rows[0].is_default,
+  // For the Meptor administrator only: the function hands over any organisation without members whose slug matches, and everybody
+  // else's slug is made from a name they typed themselves.
+  if (isMeptorAdmin) {
+    try {
+      const res = await getDb().execute(
+        sql`SELECT organisation_id, slug, name, role, is_default FROM public.app_repair_user_organisation(${user.id}, ${user.email}, ${name}, ${slug})`,
+      )
+      const rows = rowsOf(res) as {
+        organisation_id: string; slug: string; name: string; role: string; is_default: boolean
+      }[]
+      if (rows[0]) {
+        const membership: ValidatedMembership = {
+          organisationId: rows[0].organisation_id, slug: rows[0].slug, name: rows[0].name,
+          role: rows[0].role, isDefault: rows[0].is_default,
+        }
+        if (user.sessionId)
+          await getAuthDb().update(session)
+            .set({ activeOrganisationId: membership.organisationId, updatedAt: new Date() })
+            .where(and(eq(session.id, user.sessionId), eq(session.userId, user.id))).catch(() => undefined)
+        await requestMemoSeed("active-organisation", [user.id, user.activeOrganisationId ?? ""], membership)
+        await requestMemoSeed("active-organisation", [user.id, membership.organisationId], membership)
+        await ensureOrganisationSeeded(user.id, membership.organisationId).catch((e) =>
+          console.error("[org] seed repair failed:", e instanceof Error ? e.name : "UnknownError"))
+        return membership
       }
-      if (user.sessionId)
-        await getAuthDb().update(session)
-          .set({ activeOrganisationId: membership.organisationId, updatedAt: new Date() })
-          .where(and(eq(session.id, user.sessionId), eq(session.userId, user.id))).catch(() => undefined)
-      await requestMemoSeed("active-organisation", [user.id, user.activeOrganisationId ?? ""], membership)
-      await requestMemoSeed("active-organisation", [user.id, membership.organisationId], membership)
-      await ensureOrganisationSeeded(user.id, membership.organisationId).catch((e) =>
-        console.error("[org] seed repair failed:", e instanceof Error ? e.name : "UnknownError"))
-      return membership
+    } catch (err) {
+      const e = err as { code?: string; cause?: { code?: string } }
+      if (e.code !== "42883" && e.cause?.code !== "42883") throw err
+      // 0059 not applied yet: fall through to create; Joel's repair SQL applies the function.
     }
-  } catch (err) {
-    const e = err as { code?: string; cause?: { code?: string } }
-    if (e.code !== "42883" && e.cause?.code !== "42883") throw err
-    // 0059 not applied yet: fall through to create; Joel's repair SQL applies the function.
   }
   try {
     const created = await createOrganisationForUser({ userId: user.id, sessionId: user.sessionId, name, slug })

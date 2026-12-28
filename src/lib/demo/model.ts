@@ -82,7 +82,7 @@ export function demoOrganisationSlug(slug: string): string {
 export const demoSignupSchema = z
   .object({
     name: z.string().trim().min(2, "Enter your name.").max(100),
-    email: z.string().trim().pipe(z.email("Enter a valid email address.").max(200)).refine((v) => !isPreviewEmail(v), "Use a different email address."),
+    email: z.string().trim().pipe(z.email("Enter a valid email address.").max(200)).refine((v) => !isPreviewEmail(v) && v.toLowerCase() !== "admin@meptor.com", "Use a different email address."),
     password: z.string().min(12, "Use at least 12 characters.").max(128),
     website: z.string().max(300).optional().default(""), // honeypot
   })

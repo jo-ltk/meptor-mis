@@ -17,7 +17,7 @@ export function demoRoleEmail(role: Role, organisationId: string) {
 export const PREVIEW_EMAIL_LIKE = "preview-%@example.com"
 
 export function isPreviewEmail(email: string) {
-  return /^preview-.+@example\.com$/i.test(email)
+  return /^preview-.*@example\.com$/i.test(email)
 }
 
 export function demoRoleName(role: Role) {

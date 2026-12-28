@@ -107,7 +107,7 @@ describe("database behind migrations 0052/0053", () => {
     const outcome = await db.transaction((tx) => changeMemberRole(tx, memberId, "manager"))
     expect(outcome.ok).toBe(false)
     if (!outcome.ok) expect(outcome.error).toMatch(/database update is still pending/)
-    const resent = await db.transaction((tx) => reissueInvitation(tx, TEST_ORG_ID, invitationId, "new-hash"))
+    const resent = await db.transaction((tx) => reissueInvitation(tx, TEST_ORG_ID, invitationId, "new-hash", "owner"))
     expect(resent).toMatchObject({ ok: false, status: 409 })
   })
 

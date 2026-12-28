@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({ transactions: 0 }))
 vi.mock("server-only", () => ({}))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 vi.mock("@/lib/audit", () => ({ audit: async () => {} }))
+vi.mock("@/lib/temporary-password", () => ({ hasTemporaryPassword: async () => false }))
 vi.mock("@/lib/session", () => ({ getCurrentUser: async () => ({ id: "u1", email: "a@example.com", sessionId: "s1" }) }))
 vi.mock("@/db/rls", () => ({
   withUserContext: async () => {

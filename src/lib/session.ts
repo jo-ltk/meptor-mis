@@ -8,13 +8,15 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import { headers } from "next/headers"
 import { notFound, redirect } from "next/navigation"
 import { serverEnv } from "@/config/server"
-import { firstAnswer } from "@/db"
+import { eq } from "drizzle-orm"
+import { firstAnswer, getAuthDb } from "@/db"
+import { user as userTable } from "@/db/schema"
 import { ensureDatabase } from "@/db/bootstrap"
 import { ensureIdentityKeyProvisioned } from "@/db/rls"
 import { getAuth } from "@/lib/auth"
 import { REQUEST_ID_HEADER } from "@/lib/request-id"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
-import { ensureUserOrganisation, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
+import { ensureUserOrganisation, resolveActiveOrganisation, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { withTransientDbRetry } from "@/lib/db-retry"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { requestScope } from "@/lib/request-memo"
@@ -143,6 +145,14 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Cur
   return p
 })
 
+/** Is this person still an owner or administrator of the organisation, with a working account? */
+async function mayPreview(userId: string, organisationId: string): Promise<boolean> {
+  const [account] = await getAuthDb().select({ banned: userTable.banned }).from(userTable).where(eq(userTable.id, userId))
+  if (!account || account.banned) return false
+  const membership = await resolveActiveOrganisation(userId, organisationId)
+  return membership?.organisationId === organisationId && (membership.role === "owner" || membership.role === "admin")
+}
+
 async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<CurrentUser | null> {
   await ensureDatabase()
   const session = await firstAnswer("auth", () => getAuth().api.getSession({ headers: hdrs }), answerLimit())
@@ -158,7 +168,11 @@ async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<Cu
   // Permissions follow the role in the ACTIVE organisation (organisation_members.role), so changing someone's role in the team page
   // takes effect immediately and a person with different roles in two organisations gets the right one in each. A role-preview
   // (impersonation) session keeps the preview account's own role. With no membership the platform role is the fallback.
-  if (!impersonatedBy) {
+  if (impersonatedBy) {
+    // A preview lasts only as long as the person who opened it may open one: removed, demoted or deactivated ends it at once.
+    const preview = await resolveActiveOrganisation(u.id, activeOrganisationId)
+    if (!preview || !(await mayPreview(impersonatedBy, preview.organisationId))) return null
+  } else {
     // Repair BEFORE any page/layout lookup caches a null membership: a half-failed signup gets its
     // workspace + owner membership + seed on every dashboard request until membership exists.
     let membership = await resolveActiveOrganisationForRender(u.id, activeOrganisationId)

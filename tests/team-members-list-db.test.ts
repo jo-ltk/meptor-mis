@@ -97,12 +97,12 @@ describe("listing organisation team members through the restricted runtime bound
     expect(activation).toMatchObject({ ok: true, userId: "team_list_admin", role: "manager", wasActive: true })
 
     const removed = await operationAs({ sub: "team_list_owner", org_id: TEST_ORG_ID }, (tx) =>
-      removeMember(tx, viewer!.memberId),
+      removeMember(tx, TEST_ORG_ID, viewer!.memberId),
     )
     expect(removed).toMatchObject({ ok: true, userId: "team_list_viewer", role: "viewer" })
 
     const wrongOrg = await operationAs({ sub: "team_list_owner", org_id: OTHER_ORG_ID }, (tx) =>
-      removeMember(tx, admin!.memberId),
+      removeMember(tx, OTHER_ORG_ID, admin!.memberId),
     )
     expect(wrongOrg).toMatchObject({ ok: false, status: 403 })
   })

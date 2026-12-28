@@ -14,6 +14,7 @@ import * as s from "@/db/schema"
 import { friendlyError, runAction, type ActionResult } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { getAuth } from "@/lib/auth"
+import { endAllSessionsOf } from "@/lib/end-sessions"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { ROLES } from "@/lib/permissions"
 import { PermissionError, requirePermission } from "@/lib/session"
@@ -82,7 +83,7 @@ export async function setMemberActive(input: { memberId: string; active: boolean
         .update(s.user)
         .set({ banned: true, banReason: "Deactivated by administrator", updatedAt: new Date() })
         .where(eq(s.user.id, outcome.userId))
-      await getAuthDb().delete(s.session).where(eq(s.session.userId, outcome.userId))
+      await endAllSessionsOf(outcome.userId)
     }
     await audit({
       userId: me.id,

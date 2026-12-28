@@ -10,7 +10,10 @@ import { assertSeatAvailable } from "@/lib/licence/enforcement"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import type { OrgRole } from "@/lib/organisation-roles"
 import { appRoleForOrgRole } from "@/lib/organisation-roles"
+import { isReservedEmail } from "@/lib/reserved-emails"
 import { PermissionError, type CurrentUser } from "@/lib/session"
+import { revokeInvitationsFor } from "@/lib/team/service"
+import { markTemporaryPassword } from "@/lib/temporary-password"
 
 export type NewMember = { name: string; email: string; role: OrgRole; password: string }
 
@@ -26,7 +29,9 @@ export async function addMemberWithSignIn(
   input: NewMember,
 ): Promise<{ userId: string; memberId: string }> {
   const email = input.email.trim().toLowerCase()
-  if (isPreviewEmail(email)) throw new PermissionError("Use a different email address.") // reserved for "View as role"
+  // Reserved for "View as role", or an address that carries rights by itself: only somebody who already has them may add the latter.
+  if (isPreviewEmail(email) || (isReservedEmail(email) && !isReservedEmail(actor.email)))
+    throw new PermissionError("Use a different email address.")
   await withActiveOrganisationContext(actor.id, organisationId, async (tx) => {
     const [exists] = await tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, email))
     if (exists) throw new PermissionError("A user with this email already exists.")
@@ -45,6 +50,9 @@ export async function addMemberWithSignIn(
     const rows = rowsOf<{ id: string }>(res)
     const memberId = rows[0]?.id
     if (!memberId) throw new PermissionError("The person could not be added.")
+    await markTemporaryPassword(userId)
+    // Added directly: an invitation that is still open would let them back in after they are removed.
+    await withActiveOrganisationContext(actor.id, organisationId, (tx) => revokeInvitationsFor(tx, organisationId, email))
     await audit({
       userId: actor.id,
       userEmail: actor.email,

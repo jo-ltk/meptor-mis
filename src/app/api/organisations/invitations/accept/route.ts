@@ -7,6 +7,7 @@ import { getAuthDb, getDb } from "@/db"
 import { session } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { getCurrentUser } from "@/lib/session"
+import { hasTemporaryPassword } from "@/lib/temporary-password"
 import { readJsonBody } from "@/lib/json-body"
 
 function hashToken(token: string): string {
@@ -29,6 +30,13 @@ export async function POST(req: NextRequest) {
   const rawToken = typeof body.token === "string" ? body.token.trim() : ""
   if (!rawToken) {
     return NextResponse.json({ error: "Invitation token is required." }, { status: 400 })
+  }
+
+  if (await hasTemporaryPassword(user.id)) {
+    return NextResponse.json(
+      { error: "Somebody else set your password. Change it under Account → Security first, then open this invitation again." },
+      { status: 409 },
+    )
   }
 
   const tokenHash = hashToken(rawToken)

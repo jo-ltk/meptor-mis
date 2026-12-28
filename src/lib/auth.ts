@@ -17,18 +17,21 @@ import { serverEnv } from "@/config/server"
 import { demoAccountIdentifier, demoSignupEnabled } from "@/lib/demo/model"
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { and, eq, ne } from "drizzle-orm"
 import { nextCookies } from "better-auth/next-js"
 import { admin, twoFactor } from "better-auth/plugins"
 import { createAccessControl } from "better-auth/plugins/access"
 import { adminAc, defaultStatements } from "better-auth/plugins/admin/access"
-import { currentAuthDb } from "@/db"
+import { currentAuthDb, getAuthDb } from "@/db"
 import * as schema from "@/db/schema"
 import { AdminGuardError, assertAdminCallAllowed } from "@/lib/admin-tenant-guard"
 import { sendPasswordResetEmail } from "@/lib/email"
+import { endAllSessionsOf, endPreviewsStartedBy } from "@/lib/end-sessions"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
 import { visitorIpHeaders } from "@/lib/hosting"
 import { memberPassword } from "@/lib/member-password-auth"
 import { rolePreview } from "@/lib/role-preview-auth"
+import { clearTemporaryPassword, markTemporaryPassword } from "@/lib/temporary-password"
 import { TWO_FACTOR_REQUIRED_MESSAGE, twoFactorLoginChallengeEnabled } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
 
@@ -204,6 +207,12 @@ function createAuth() {
       maxPasswordLength: 128,
       autoSignIn: false,
       resetPasswordTokenExpiresIn: 60 * 60, // 1 hour
+      // Whoever had the old password must not stay signed in with it.
+      revokeSessionsOnPasswordReset: true,
+      onPasswordReset: async ({ user }) => {
+        await endPreviewsStartedBy(user.id)
+        await clearTemporaryPassword(user.id)
+      },
       sendResetPassword: async ({ user, url }) => {
         await sendPasswordResetEmail(user.email, url)
       },
@@ -304,6 +313,23 @@ function createAuth() {
         // gated by requirePermission at their call site; stop-impersonating above is never gated.
         if (ctx.request && caller && (await twoFactorEnrolmentRequired(caller))) {
           throw new APIError("FORBIDDEN", { message: TWO_FACTOR_REQUIRED_MESSAGE })
+        }
+      }),
+      // Every other way a password changes ends the sessions opened with the old one as well (see also member-password-auth.ts).
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.context.returned instanceof Error) return
+        if (ctx.path === "/admin/set-user-password") {
+          const userId = String((ctx.body as { userId?: unknown }).userId)
+          await endAllSessionsOf(userId)
+          await markTemporaryPassword(userId)
+        } else if (ctx.path === "/admin/ban-user") {
+          await endAllSessionsOf(String((ctx.body as { userId?: unknown }).userId))
+        } else if (ctx.path === "/change-password") {
+          const current = ctx.context.newSession ?? ctx.context.session
+          if (!current) return
+          await getAuthDb().delete(schema.session).where(and(eq(schema.session.userId, current.user.id), ne(schema.session.token, current.session.token)))
+          await endPreviewsStartedBy(current.user.id)
+          await clearTemporaryPassword(current.user.id)
         }
       }),
     },
