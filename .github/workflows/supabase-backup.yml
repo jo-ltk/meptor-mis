@@ -68,7 +68,7 @@ jobs:
             echo "out=$RUNNER_TEMP/backup-out"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v1
         with:
           # Pinned: "latest" moved to CLI 3.x mid-flight (config.toml -> config.jsonc) and broke the restore test.
           version: ${{ vars.SUPABASE_CLI_VERSION || '3.5.0' }}
