@@ -24,7 +24,7 @@ describe("automated Supabase backup workflow", () => {
     const dump = read("scripts/backup/db-dump.sh")
     expect(dump).toContain("--role-only")
     expect(dump).toMatch(/--data-only --use-copy/)
-    const uploads = [...workflow.matchAll(/upload-artifact@v4\s*\n\s*with:\s*\n([\s\S]*?)if-no-files-found: error/g)].map((m) => m[1])
+    const uploads = [...workflow.matchAll(/upload-artifact@[0-9a-f]{40} # v4\s*\n\s*with:\s*\n([\s\S]*?)if-no-files-found: error/g)].map((m) => m[1])
     expect(uploads).toHaveLength(2)
     for (const u of uploads) {
       expect(u).toMatch(/path: \$\{\{ steps\.config\.outputs\.out \}\}\//)

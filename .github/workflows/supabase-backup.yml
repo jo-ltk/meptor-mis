@@ -42,7 +42,7 @@ jobs:
     outputs:
       artifact: ${{ steps.config.outputs.name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
@@ -68,7 +68,7 @@ jobs:
             echo "out=$RUNNER_TEMP/backup-out"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
         with:
           # Pinned: "latest" moved to CLI 3.x mid-flight (config.toml -> config.jsonc) and broke the restore test.
           version: ${{ vars.SUPABASE_CLI_VERSION || '3.5.0' }}
@@ -107,7 +107,7 @@ jobs:
           rm -rf "$work/db"
 
       - name: Upload encrypted backup artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.config.outputs.name }}
           path: ${{ steps.config.outputs.out }}/
@@ -183,7 +183,7 @@ jobs:
     timeout-minutes: 60
     environment: production-backup
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
@@ -208,8 +208,8 @@ jobs:
             echo "out=$RUNNER_TEMP/backup-out"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: pnpm
@@ -241,7 +241,7 @@ jobs:
           node scripts/backup/verify-storage-manifest.mjs "$check"
 
       - name: Upload encrypted backup artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.config.outputs.name }}
           path: ${{ steps.config.outputs.out }}/
