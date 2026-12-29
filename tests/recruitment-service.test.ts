@@ -21,6 +21,8 @@ import {
 } from "@/lib/recruitment/service"
 import { DEFAULT_STAGES } from "@/lib/config/defaults"
 import { today } from "@/lib/dates"
+import { interviewsWaiting } from "@/lib/recruitment/interviews"
+import { stageQuestion } from "@/lib/recruitment/lead-view"
 import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 let client: PGlite
@@ -167,6 +169,14 @@ describe("vacancies and CV submissions", () => {
     })
   })
 
+  it("My day asks for one person's interviews and vacancies only", async () => {
+    expect((await vacanciesPageData(db, TEST_ORG_ID, { view: "all", owner: "Nobody Atall" })).total).toBe(0)
+    expect((await interviewsWaiting(db, TEST_ORG_ID, today(), "2100-01-01", 5, "Nobody Atall")).total).toBe(0)
+    const [vacancy] = await db.select().from(s.vacancies).where(eq(s.vacancies.organisationId, TEST_ORG_ID))
+    await db.update(s.leads).set({ assignedTo: " Asha Rao " }).where(eq(s.leads.id, vacancy.employerLeadId))
+    expect((await vacanciesPageData(db, TEST_ORG_ID, { view: "all", owner: "asha rao" })).total).toBeGreaterThan(0)
+  })
+
   it("closing a vacancy stamps the closed date and removes it from suggestions", async () => {
     const v = await saveVacancy(db, TEST_ORG_ID, actor, {
       id: vacancyId,
@@ -222,5 +232,30 @@ describe("vacancies and CV submissions", () => {
       { table_name: "candidate_submissions", is_nullable: "NO" },
       { table_name: "vacancies", is_nullable: "NO" },
     ])
+  })
+})
+
+describe("stage saves that end or win a record ask first", () => {
+  const stage = (id: number, label: string, category: string) => ({ id, label, category, rank: null })
+  const from = stage(1, "Contacted", "open")
+
+  it.each([
+    ["candidate", "Joined", "won"],
+    ["candidate", "Rejected", "lost"],
+    ["candidate", "Lost", "lost"],
+    ["candidate", "Not Interested", "lost"],
+    ["employer", "Joining Confirmed", "won"],
+    ["employer", "Lost", "lost"],
+    ["hr_service", "Converted", "won"],
+    ["hr_service", "Not Converted", "lost"],
+  ] as const)("%s to %s", (type, label, category) => {
+    expect(stageQuestion(type, "Anu", from, stage(2, label, category))?.confirmLabel).toBe(`Move to ${label}`)
+  })
+
+  it.each([
+    ["Screening", "open"],
+    ["On Hold", "on_hold"],
+  ])("%s saves at once", (label, category) => {
+    expect(stageQuestion("candidate", "Anu", from, stage(2, label, category as "open"))).toBeNull()
   })
 })

@@ -20,8 +20,10 @@ import { readFollowUp } from "@/lib/drop-to-fill/readers"
 import { bdFollowUpKey, leadFollowUpKey } from "@/lib/follow-up-figures"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import { completeBdFollowUpAction, completeLeadFollowUpAction } from "./actions"
-import { useFollowUpCompleted } from "./follow-ups-live"
+import { useFollowUpCompleted, useFollowUpRestore } from "./follow-ups-live"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
+import { dueChange, followUpSaving } from "@/lib/follow-up-pending"
+import { answerOf } from "@/lib/use-action"
 import { BACKDROP, DIALOG } from "@/components/sdk/styles"
 import { cn } from "@/lib/utils"
 
@@ -58,6 +60,48 @@ export function CompleteFollowUp({
   useOnePressClose(open, dialogEl, () => setOpen(false))
   const completed = useFollowUpCompleted()
   const recordsChanged = useRecordsChanged()
+  const restore = useFollowUpRestore()
+
+  /**
+   * A recruitment follow-up leaves the screen as soon as it is sent. A Business Development one waits for the server, which may still
+   * ask for something in the form (a next action).
+   */
+  async function complete(form: FormData) {
+    const key = target.kind === "lead" ? leadFollowUpKey(target.id, target.date) : bdFollowUpKey(target.taskId)
+    const next = nextDateOf(target, form)
+    const show = () => {
+      setOpen(false)
+      completed({ key, kind: target.kind === "lead" ? "leads" : "bd", date: target.date, next })
+      toast.success("Follow-up completed.", { id: "follow-up-complete" })
+    }
+    const badge = followUpSaving(dueChange(target.date, next, today))
+    if (target.kind === "bd") {
+      let r: { error?: string } = {}
+      try {
+        r = await completeBdFollowUpAction(form)
+      } catch (error) {
+        badge(false)
+        throw error
+      }
+      badge(!r.error)
+      if (r.error) return r
+      show()
+    } else {
+      show()
+      const r = await answerOf(async () => {
+        const answer = await completeLeadFollowUpAction(form)
+        return { ok: !answer.error, error: answer.error ?? "" }
+      })
+      badge(r.ok)
+      if (!r.ok) {
+        restore(key)
+        toast.error(`${name}, follow-up: ${r.error}`, { id: "follow-up-complete", duration: 10_000 })
+        return
+      }
+    }
+    recordsChanged()
+    redraw()
+  }
   return (
     <SdkDialog open={open} onOpenChange={setOpen}>
       <SdkDialogBackdrop className={BACKDROP} />
@@ -76,20 +120,7 @@ export function CompleteFollowUp({
             <ValidatedForm
               errorTitle="Follow-up not completed"
               className="grid grid-cols-[minmax(0,1fr)] gap-4"
-              action={async (form) => {
-                const r = await (target.kind === "lead" ? completeLeadFollowUpAction(form) : completeBdFollowUpAction(form))
-                if (r.error) return r
-                setOpen(false)
-                completed({
-                  key: target.kind === "lead" ? leadFollowUpKey(target.id, target.date) : bdFollowUpKey(target.taskId),
-                  kind: target.kind === "lead" ? "leads" : "bd",
-                  date: target.date,
-                  next: nextDateOf(target, form),
-                })
-                recordsChanged()
-                toast.success("Follow-up completed.", { id: "follow-up-complete" })
-                redraw()
-              }}
+              action={(form) => (target.kind === "bd" ? complete(form) : (void complete(form), Promise.resolve(undefined)))}
             >
               <FormDropToFill
                 compact

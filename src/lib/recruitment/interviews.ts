@@ -18,7 +18,7 @@ export type Interview = {
  * Interviews with a date up to `until` whose result is not written down yet: the ones that have passed first, then the next ones.
  * `total` counts them all, `late` those whose day has passed.
  */
-export async function interviewsWaiting(db: DbOrTx, organisationId: string, today: string, until: string, limit: number) {
+export async function interviewsWaiting(db: DbOrTx, organisationId: string, today: string, until: string, limit: number, owner?: string) {
   const result = await db.execute(sql`
     SELECT x.id, c.id AS "candidateId", c.name AS candidate, c.phone, e.name AS employer, x.vacancy_id AS "vacancyId", v.title,
            x.interview_date::text AS date,
@@ -31,6 +31,7 @@ export async function interviewsWaiting(db: DbOrTx, organisationId: string, toda
     WHERE x.organisation_id = ${organisationId}::uuid
       AND x.interview_stage = 'interview_scheduled' AND x.outcome IN ('pending', 'shortlisted')
       AND x.interview_date <= ${until}::date
+      ${owner ? sql`AND lower(trim(c.assigned_to)) = ${owner.trim().toLowerCase()}` : sql``}
     ORDER BY x.interview_date, x.id
     LIMIT ${limit}
   `)

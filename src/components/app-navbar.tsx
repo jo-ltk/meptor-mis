@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
   BriefcaseBusinessIcon,
+  ArrowLeftIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CircleUserRoundIcon,
@@ -350,7 +351,7 @@ function Logo() {
   )
 }
 
-/** "Recruitment › Weekly MIS" – which module this page belongs to (desktop only; the page title says the rest). */
+/** "Recruitment › Weekly MIS" – which module this page belongs to (desktop only). A page inside a section also gets Back, on every screen. */
 function Breadcrumb() {
   const pathname = usePathname()
   const search = useSearchParams()
@@ -359,13 +360,26 @@ function Breadcrumb() {
   const Icon = AREA_ICON[loc.module]
   const leaf = loc.leaf ?? "Details"
   return (
+    <>
+    {loc.nested && (
+      <Link
+        href={loc.sectionHref}
+        prefetch={false}
+        aria-label="Back"
+        className={cn(buttonVariants({ variant: "outline", size: "sm" }), THUMB, "size-9 shrink-0 rounded-full px-0 sm:w-auto sm:px-3")}
+      >
+        <ArrowLeftIcon aria-hidden />
+        <span className="hidden sm:inline">Back</span>
+      </Link>
+    )}
     <nav aria-label="Breadcrumb" className="hidden min-w-0 lg:block">
       <ol className="m-0 flex min-w-0 list-none items-center gap-1.5 p-0 text-sm">
-        <li className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground">
+        {/* With Back beside it, the area gives its room to the page name. */}
+        <li className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground", loc.nested && "max-2xl:hidden")}>
           <Icon aria-hidden className="size-3.5" />
           {AREA_LABEL[loc.module]}
         </li>
-        <li aria-hidden className="shrink-0 text-muted-foreground">
+        <li aria-hidden className={cn("shrink-0 text-muted-foreground", loc.nested && "max-2xl:hidden")}>
           <ChevronRightIcon className="size-3.5" />
         </li>
         <li className={loc.nested ? "shrink-0" : "min-w-0 truncate"}>
@@ -391,6 +405,7 @@ function Breadcrumb() {
         )}
       </ol>
     </nav>
+    </>
   )
 }
 

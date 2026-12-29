@@ -18,6 +18,7 @@ import {
   employerRecruitment,
   saveVacancy,
   setVacancyStatus,
+  undoSubmission,
   updateSubmission,
 } from "@/lib/recruitment/service"
 import { requireModule, requirePermission } from "@/lib/session"
@@ -117,6 +118,18 @@ export async function updateSubmissionAction(input: unknown) {
     const user = await requirePermission("leads:edit")
     await requireModule("recruitment")
     const row = await updateSubmission(tx, requireCurrentOrgId(), user, input)
+    revalidateRecruitment()
+    return { id: row.id, candidateLeadId: row.candidateLeadId }
+  })
+  return withPanel(saved)
+}
+
+/** "Undo share": a CV shared by mistake. The same permission as sharing it. */
+export async function undoShareAction(input: unknown) {
+  const saved = await runAction(async (tx) => {
+    const user = await requirePermission("leads:edit")
+    await requireModule("recruitment")
+    const row = await undoSubmission(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
     return { id: row.id, candidateLeadId: row.candidateLeadId }
   })

@@ -121,6 +121,7 @@ export async function getLeadDetail(id: string) {
           name: lead.name,
           enquiryDate: lead.enquiryDate,
           stage: stage?.label ?? null,
+          stageCategory: stage?.category ?? "open",
           stageId: lead.stageId,
           sourceId: lead.sourceId,
           contactPerson: lead.contactPerson,
@@ -546,11 +547,11 @@ export async function archiveLead(input: { id: string; reason: string }) {
 }
 
 /**
- * Admin only: deletes an archived record for good. Its HR details, stage history, snapshots, vacancies and candidate
+ * Admin only: deletes a record for good, an archived one or, when asked from the list, one still in use. Its HR details, stage history, snapshots, vacancies and candidate
  * submissions go with it (FK cascade); income entries and import rows stay and only lose the link. The audit row keeps
  * what was removed.
  */
-export async function deleteArchivedLead(input: { id: string }) {
+export async function deleteArchivedLead(input: { id: string; notArchived?: boolean }) {
   return runAction(async () => {
     const user = await requirePermission("records:archive")
     const id = z.uuid("This recruitment record could not be found.").safeParse(String(input?.id ?? ""))
@@ -559,7 +560,7 @@ export async function deleteArchivedLead(input: { id: string }) {
     const [lead] = await db.select().from(s.leads).where(eq(s.leads.id, id.data)).for("update")
     if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
     await requireLeadTypeModule(lead.leadType)
-    if (!lead.archivedAt) throw new BusinessRuleError("Only archived records can be permanently deleted. Archive it first.")
+    if (!lead.archivedAt && input.notArchived !== true) throw new BusinessRuleError("Only archived records can be permanently deleted. Archive it first.")
     const count = sql<number>`count(*)::int`
     const [vacancies] = await db.select({ n: count }).from(s.vacancies).where(eq(s.vacancies.employerLeadId, lead.id))
     const [submissions] = await db

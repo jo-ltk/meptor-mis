@@ -4,6 +4,7 @@ import { useState } from "react"
 import { HoverLink as Link } from "@/components/hover-link"
 import { Button } from "@ui-sdk/react/button"
 import {
+  ArchiveIcon,
   CalendarClockIcon,
   CalendarPlusIcon,
   EyeIcon,
@@ -12,10 +13,13 @@ import {
   PencilIcon,
   PhoneIcon,
   RouteIcon,
+  Trash2Icon,
   UserRoundIcon,
   XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
+import { confirmDialog } from "@/components/confirm-dialog"
+import { cheer } from "@/components/fun/cheer"
 import { ListSearch } from "@/components/records/list-parts"
 import { EmptyState } from "@/components/empty-state"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
@@ -29,13 +33,14 @@ import { buttonVariants } from "@/components/ui/button"
 import { loadOnOpen } from "@/components/ui/on-reach"
 import { formatDate } from "@/lib/dates"
 import { formatInt } from "@/lib/format"
-import { isFinished, LEAD_SORT_LABEL, LEAD_SORTS, LEAD_WORDS, UNASSIGNED, type LeadRow } from "@/lib/recruitment/lead-view"
+import { isFinished, LEAD_SORT_LABEL, LEAD_SORTS, LEAD_WORDS, stageQuestion, UNASSIGNED, type LeadRow, type LeadStage } from "@/lib/recruitment/lead-view"
 import type { RowStep } from "@/lib/recruitment/next-step"
 import { foundIn } from "@/lib/search-match"
 import { useAction } from "@/lib/use-action"
 import { NAME_TAP } from "@/components/sdk/styles"
 import { cn } from "@/lib/utils"
-import { changeLeadAssignee } from "./lead-changes-actions"
+import { askAndArchive, askAndDelete } from "./ask-archive"
+import { changeLeadAssignee, changeLeadStage } from "./lead-changes-actions"
 import type { LeadListState } from "./use-lead-list"
 
 // Downloaded when one is opened. loadOnOpen() forgets that they are generic, hence the types.
@@ -49,6 +54,9 @@ export const ABOVE = "relative z-10"
 const THUMB = "after:absolute after:-inset-y-[5px] after:inset-x-0"
 export const LINK = "rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+/** A stage in the list of a dropdown, in its own colour. */
+const OPTION_PILL = "rounded-full px-2.5 py-0.5 text-xs font-medium"
 
 /** Phones: every record is a card of its own. */
 const CARDS = "max-sm:mt-3 max-sm:grid max-sm:gap-3 max-sm:divide-none"
@@ -275,7 +283,15 @@ export function LeadListShell<R extends LeadRow, S>({
         />
       )}
       {quick?.kind === "follow-up" && (
-        <FollowUpDialog type={type} row={quick.row} today={today} onClose={() => list.setQuick(null)} onSaved={list.savedQuick} />
+        <FollowUpDialog
+          key={list.quickNonce}
+          type={type}
+          row={quick.row}
+          today={today}
+          onClose={() => list.setQuick(null)}
+          onSaved={list.savedQuick}
+          onPlan={list.planFollowUp}
+        />
       )}
     </>
   )
@@ -370,6 +386,60 @@ function AssigneeCell<R extends LeadRow, S extends { team: string[] }>({ list, r
   )
 }
 
+/** Picking a stage saves it at once, dated today. "Change stage" in the row menu asks for another day or a reason. */
+function StageCell<R extends LeadRow, S extends { team: string[] }>({ list, row }: { list: LeadListState<R, S>; row: R }) {
+  const [pending, run] = useAction()
+  const [picked, setPicked] = useState<LeadStage>()
+  const shown = (pending && picked) || { id: row.stageId, label: row.stage, category: row.stageCategory }
+
+  async function move(id: number) {
+    const to = list.stages.find((x) => x.id === id)
+    const from = list.stages.find((x) => x.id === row.stageId)
+    if (!to || id === row.stageId) return
+    // Only a stage that takes a record out of the reports asks first.
+    const question = from ? stageQuestion(list.type, row.name, from, to) : null
+    if (question && !(await confirmDialog(question))) return
+    setPicked(to)
+    void run(async () => {
+      const r = await changeLeadStage({
+        type: list.type,
+        id: row.id,
+        version: row.version,
+        stageId: id,
+        date: list.today,
+        reason: "",
+        confirmed: !!question,
+      })
+      if (!r.ok) return void toast.error(r.error, { id: "lead-saved" })
+      list.savedQuick({ ...row, ...r.data })
+      if (list.type === "candidate" && to.category === "won" && from?.category !== "won") cheer("balloons")
+      toast.success(`${row.name} moved to ${r.data.stage}.`, {
+        id: "lead-saved",
+        description: row.nextFollowUp && !r.data.nextFollowUp ? "The planned follow-up was removed." : undefined,
+      })
+    })
+  }
+
+  return (
+    <AppDropdown
+      aria-label={`Change stage of ${row.name}. Now: ${shown.label}`}
+      value={String(shown.id)}
+      onChange={(id) => void move(Number(id))}
+      disabled={pending}
+      options={list.stages
+        .filter((x) => x.isActive || x.id === row.stageId)
+        .map((x) => ({ value: String(x.id), label: x.label, className: cn(OPTION_PILL, stagePill(x.label, x.category)) }))}
+      className={cn(
+        ABOVE,
+        THUMB,
+        QUIET,
+        "h-9 w-auto max-w-full gap-1 rounded-md border-transparent px-2.5 text-xs font-medium shadow-none sm:h-7 sm:text-xs",
+        stagePill(shown.label, shown.category),
+      )}
+    />
+  )
+}
+
 /** One row: the same cells in the same places for every type. `contact`, `before` and `after` the stage are the type's own. */
 export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
   list,
@@ -382,6 +452,7 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
   after,
   actions,
   editLabel = "Edit",
+  archivable = false,
   next,
 }: {
   list: LeadListState<R, S>
@@ -394,6 +465,8 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
   after?: React.ReactNode
   actions?: MenuAction[]
   editLabel?: string
+  /** Offer Archive and Delete in the row menu, to those who may archive. */
+  archivable?: boolean
   /** The one thing to do now, in place of the plain follow-up date. A follow-up opens its dialog by itself. */
   next?: { step: RowStep; run: () => void }
 }) {
@@ -421,6 +494,16 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
       menu.push([finished ? "Add note" : row.nextFollowUp ? "Follow-up" : "Plan follow-up", CalendarPlusIcon, plan])
   }
   menu.push(...(actions ?? []))
+  async function remove(ask: typeof askAndArchive | typeof askAndDelete) {
+    if (!(await ask({ type: list.type, id: row.id, name: row.name }))) return
+    list.refresh()
+    list.profile.onArchived(row.id)
+  }
+  if (archivable && list.canArchive) {
+    const { one } = LEAD_WORDS[list.type]
+    menu.push([`Archive ${one}`, ArchiveIcon, () => void remove(askAndArchive), "danger"])
+    menu.push([`Delete ${one}`, Trash2Icon, () => void remove(askAndDelete), "danger"])
+  }
   return (
     <li
       className={cn(
@@ -449,23 +532,7 @@ export function LeadItem<R extends LeadRow, S extends { team: string[] }>({
       {before && <div className="min-w-0 @max-4xl:order-4 @max-4xl:col-span-full">{before}</div>}
 
       <div className="min-w-0 @max-4xl:order-5 @max-4xl:max-w-44">
-        {canEdit ? (
-          <AppDropdown
-            aria-label={`Change stage of ${row.name}. Now: ${row.stage}`}
-            value={String(row.stageId)}
-            onChange={(id) => list.setQuick({ kind: "stage", row, stageId: Number(id) })}
-            options={list.stages.filter((x) => x.isActive || x.id === row.stageId).map((x) => ({ value: String(x.id), label: x.label }))}
-            className={cn(
-              ABOVE,
-              THUMB,
-              QUIET,
-              "h-9 w-auto max-w-full gap-1 rounded-md border-transparent px-2.5 text-xs font-medium shadow-none sm:h-7 sm:text-xs",
-              stagePill(row.stage, row.stageCategory),
-            )}
-          />
-        ) : (
-          <StageBadge label={row.stage} category={row.stageCategory} />
-        )}
+        {canEdit ? <StageCell list={list} row={row} /> : <StageBadge label={row.stage} category={row.stageCategory} />}
       </div>
       {after && <div className="min-w-0 @max-4xl:order-7 @max-4xl:col-span-full">{after}</div>}
 

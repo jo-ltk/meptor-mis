@@ -280,7 +280,8 @@ describe("changeCandidateStage", () => {
 
   it("a closed candidate keeps the reason and has no follow-up", async () => {
     const lead = await add("Close me", { nextFollowUpDate: addDays(today, 2) })
-    const r = await changeCandidateStage(input(lead, byCategory("lost")[0].id, { reason: "Other offer" }))
+    expect(await failure(changeCandidateStage(input(lead, byCategory("lost")[0].id)))).toMatch(/Confirm this change/)
+    const r = await changeCandidateStage(input(lead, byCategory("lost")[0].id, { reason: "Other offer", confirmed: true }))
     expect(r.ok).toBe(true)
     expect(await read(lead.id)).toMatchObject({ nextFollowUpDate: null, nonConversionReason: "Other offer" })
   })

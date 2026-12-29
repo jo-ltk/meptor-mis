@@ -1,5 +1,5 @@
 import type { ClientProfile } from "@/lib/client-profile"
-import { can, ROLES, type Permission, type Role } from "@/lib/permissions"
+import { can, type Permission, type Role } from "@/lib/permissions"
 import { MODULE_IDS, MODULES, moduleForPath, moduleForPermission, partForHref, type ModuleId, type PartId } from "@/lib/modules/registry"
 
 export type NavItem = {
@@ -16,23 +16,24 @@ export type NavItem = {
 }
 export type NavGroup = { label: string; items: NavItem[] }
 
-/** The start page of those who have no reports (Recruiter, Employee). For everyone else it is the Dashboard. */
+/** Each person's own work. Also the start page of those who have no reports (Recruiter, Employee). */
 export const MY_DAY_PATH = "/dashboard/my-day"
 const MY_DAY: NavItem = {
   title: "My day",
   href: MY_DAY_PATH,
-  icon: "layout-dashboard",
+  icon: "sun",
   permission: "leads:view",
   orPermission: "bd:view",
-  hideFor: ROLES.filter((r) => can(r, "reports:view")),
+  // A Viewer changes nothing, so no work can be theirs.
+  hideFor: ["viewer"],
 }
 
 export const NAV: NavGroup[] = [
   {
     label: "Overview",
     items: [
-      { title: "Dashboard", href: "/dashboard", icon: "layout-dashboard", permission: "reports:view" },
       MY_DAY,
+      { title: "Dashboard", href: "/dashboard", icon: "layout-dashboard", permission: "reports:view" },
       { title: "Weekly MIS", href: "/dashboard/weekly", icon: "calendar-days", permission: "reports:view", tabOf: "/dashboard" },
       { title: "Monthly MIS", href: "/dashboard/monthly", icon: "chart-column", permission: "reports:view", tabOf: "/dashboard" },
     ],
@@ -114,8 +115,8 @@ export const RECRUITMENT_NAV: NavGroup[] = [
   {
     label: "Overview",
     items: [
-      { title: "Dashboard", href: "/dashboard", icon: "layout-dashboard", permission: "reports:view" },
       MY_DAY,
+      { title: "Dashboard", href: "/dashboard", icon: "layout-dashboard", permission: "reports:view" },
       { title: "Weekly MIS", href: "/dashboard/weekly", icon: "calendar-days", permission: "reports:view", tabOf: "/dashboard" },
       { title: "Monthly MIS", href: "/dashboard/monthly", icon: "chart-column", permission: "reports:view", tabOf: "/dashboard" },
     ],

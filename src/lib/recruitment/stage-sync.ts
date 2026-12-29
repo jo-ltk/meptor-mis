@@ -4,7 +4,7 @@
  * the edit form and an import (sharesFollowStage). On Hold and a Joined that came without a job are left as staff put them.
  */
 import "server-only"
-import { and, eq } from "drizzle-orm"
+import { and, desc, eq, isNull, lt, sql } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { vacanciesReady } from "@/db/schema-requirements"
@@ -111,6 +111,44 @@ export async function stageFollowsShares(
     .insert(s.leadStageEvents)
     .values({ organisationId, leadId: candidateLeadId, stageId: to.id, eventSource: "confirmed", eventDate: today() })
     .onConflictDoNothing()
+}
+
+/**
+ * A CV share made by mistake is about to be deleted: takes back the stage it gave the candidate. What it wrote to the stage history carries
+ * the share's own creation time (one transaction). Another job in progress still proves that history, so it is handed over to that one.
+ */
+export async function stageUndoesShare(db: DbOrTx, organisationId: string, share: { id: string; candidateLeadId: string }) {
+  const createdAt = (id: string) => sql`(SELECT x.created_at FROM ${s.candidateSubmissions} x WHERE x.id = ${id})`
+  const events = and(eq(s.leadStageEvents.organisationId, organisationId), eq(s.leadStageEvents.leadId, share.candidateLeadId))
+  const own = and(events, isNull(s.leadStageEvents.batchId), eq(s.leadStageEvents.createdAt, createdAt(share.id)))
+  if (!(await db.select({ id: s.leadStageEvents.id }).from(s.leadStageEvents).where(own).limit(1)).length) return
+  const heir = (await sharesOf(db, organisationId, share.candidateLeadId)).find((x) => x.share.id !== share.id && candidateStep(x.share) !== "out")
+  if (heir) {
+    await db.update(s.leadStageEvents).set({ createdAt: createdAt(heir.share.id) }).where(own)
+    return
+  }
+  const [before] = await db
+    .select({ stageId: s.leadStageEvents.stageId })
+    .from(s.leadStageEvents)
+    .where(and(events, lt(s.leadStageEvents.createdAt, createdAt(share.id))))
+    .orderBy(desc(s.leadStageEvents.createdAt), desc(s.leadStageEvents.id))
+    .limit(1)
+  await db.delete(s.leadStageEvents).where(own)
+  const [lead] = await db
+    .select()
+    .from(s.leads)
+    .where(and(eq(s.leads.id, share.candidateLeadId), eq(s.leads.organisationId, organisationId)))
+  const stages = await candidateStages(db, organisationId)
+  const now = stages.find((x) => x.id === lead?.stageId)
+  // Moved elsewhere since (On Hold, Lost): that was staff's own choice and stays.
+  if (!lead || now?.key !== STAGE_OF.shared) return
+  const to = stages.find((x) => x.id === before?.stageId) ?? stages.filter((x) => x.isActive).sort((a, b) => a.sortOrder - b.sortOrder)[0]
+  const { [now.dateField ?? ""]: given, ...milestoneDates } = lead.milestoneDates
+  void given
+  await db
+    .update(s.leads)
+    .set({ stageId: to.id, milestoneDates, updatedAt: new Date() })
+    .where(and(eq(s.leads.id, lead.id), eq(s.leads.organisationId, organisationId)))
 }
 
 const names = (list: { employer: string }[]) => [...new Set(list.map((x) => x.employer))].join(" and ")

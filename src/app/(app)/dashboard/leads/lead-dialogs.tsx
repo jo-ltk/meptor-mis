@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Button } from "@ui-sdk/react/button"
 import { Input } from "@ui-sdk/react/input"
 import { Textarea } from "@ui-sdk/react/textarea"
@@ -17,11 +17,12 @@ import { BusyLabel } from "@/components/ui/busy-label"
 import { buttonVariants } from "@/components/ui/button"
 import { controlClass, textareaClass } from "@/components/ui/control"
 import { addDays, daysBetween, formatDate } from "@/lib/dates"
-import type { LeadType } from "@/lib/domain"
+import { followableCategories, type LeadType } from "@/lib/domain"
 import { readFollowUp } from "@/lib/drop-to-fill/readers"
 import { isFinished, LEAD_WORDS, stageQuestion, type LeadRow, type LeadStage } from "@/lib/recruitment/lead-view"
-import { useAction } from "@/lib/use-action"
+import { answerOf, useAction } from "@/lib/use-action"
 import { cn } from "@/lib/utils"
+import { followUpSaving, dueChange } from "@/lib/follow-up-pending"
 import { changeLeadFollowUp, changeLeadStage } from "./lead-changes-actions"
 import { cheer } from "@/components/fun/cheer"
 
@@ -349,7 +350,17 @@ export function StageDialog<R extends LeadRow>({
 type What = "done" | "again" | "move"
 
 /** Plan, move or finish a follow-up and write down what was said, in one step. A finished record only takes a note. */
-export function FollowUpDialog<R extends LeadRow>({ type, row, today, onClose, onSaved }: Props<R>) {
+export function FollowUpDialog<R extends LeadRow>({
+  type,
+  row,
+  today,
+  onClose,
+  onSaved,
+  onPlan,
+}: Props<R> & {
+  /** Shows the new date behind the popup before the server has answered; call the result with the answer. */
+  onPlan: (row: R, nextFollowUp: string | null) => (saved: boolean) => void
+}) {
   const { one } = LEAD_WORDS[type]
   const withNote = type !== "candidate"
   const finished = isFinished(row.stageCategory)
@@ -361,8 +372,54 @@ export function FollowUpDialog<R extends LeadRow>({ type, row, today, onClose, o
   const dateMark = markOf(marks, "date", date)
   const noteMark = markOf(marks, "notes", note)
   const [problem, setProblem] = useState<string | null>(null)
-  const [pending, run] = useAction()
+  // Sent: the popup is out of sight while the save is on its way, and comes back with what was typed if it is refused.
+  const [sent, setSent] = useState(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const { typed, leave } = useLeave(onClose)
+
+  async function save() {
+    const done = !!current && what !== "move"
+    // Only a note: the planned date stays as it is.
+    const nextDate = askDate ? date || (current ?? "") : ""
+    // The one refusal that is easy to run into. Said here, while the popup is still open.
+    if (!done && !note.trim() && nextDate === (current ?? ""))
+      return setProblem(
+        current ? `The follow-up is already on ${formatDate(current)}. Add a note or change the date.` : "Add a note or choose a follow-up date.",
+      )
+    const next = nextDate || null
+    // Stages that are never counted as due leave the menu's number alone.
+    const counted = (followableCategories(false) as string[]).includes(row.stageCategory)
+    const badge = followUpSaving(counted ? dueChange(current, next, today) : 0)
+    const shown = onPlan(row, next)
+    setSent(true)
+    toast.success(
+      done
+        ? next
+          ? `Done. Next follow-up on ${formatDate(next)}.`
+          : "Follow-up done."
+        : date
+          ? `Follow-up planned for ${formatDate(date)}.`
+          : "Note saved.",
+      { id: "lead-saved" },
+    )
+    const r = await answerOf(() => changeLeadFollowUp({ type, id: row.id, version: row.version, done, note, nextDate }))
+    badge(r.ok)
+    if (r.ok) onSaved({ ...row, ...r.data })
+    shown(r.ok)
+    if (!r.ok) {
+      toast.error(`${row.name}, follow-up: ${r.error}`, { id: "lead-saved", duration: 10_000 })
+      if (mounted.current) {
+        setSent(false)
+        setProblem(r.error)
+      }
+    } else if (mounted.current) onClose()
+  }
   /** A next date in what was said means: done, and follow up again. */
   function fill(values: Record<string, string>, check: string[], back: Record<string, string>) {
     typed()
@@ -379,7 +436,7 @@ export function FollowUpDialog<R extends LeadRow>({ type, row, today, onClose, o
 
   return (
     <RecordDialog
-      open
+      open={!sent}
       size="sm"
       title={finished ? "Add a note" : current ? "Follow-up" : "Plan a follow-up"}
       description={
@@ -394,25 +451,7 @@ export function FollowUpDialog<R extends LeadRow>({ type, row, today, onClose, o
         onSubmit={(e) => {
           e.preventDefault()
           setProblem(null)
-          void run(async () => {
-            const done = !!current && what !== "move"
-            // Only a note: the planned date stays as it is.
-            const nextDate = askDate ? date || (current ?? "") : ""
-            const r = await changeLeadFollowUp({ type, id: row.id, version: row.version, done, note, nextDate })
-            if (!r.ok) return setProblem(r.error)
-            onSaved({ ...row, ...r.data })
-            toast.success(
-              done
-                ? r.data.nextFollowUp
-                  ? `Done. Next follow-up on ${formatDate(r.data.nextFollowUp)}.`
-                  : "Follow-up done."
-                : date
-                  ? `Follow-up planned for ${formatDate(date)}.`
-                  : "Note saved.",
-              { id: "lead-saved" },
-            )
-            onClose()
-          })
+          if (!sent) void save()
         }}
       >
         <DropToFill
@@ -477,7 +516,7 @@ export function FollowUpDialog<R extends LeadRow>({ type, row, today, onClose, o
           </div>
         )}
         <Problem text={problem} />
-        <Buttons pending={pending} disabled={incomplete} onCancel={() => void leave()}>
+        <Buttons pending={sent} disabled={incomplete} onCancel={() => void leave()}>
           {finished ? "Save note" : what === "move" ? "Save follow-up" : "Mark as done"}
         </Buttons>
       </form>

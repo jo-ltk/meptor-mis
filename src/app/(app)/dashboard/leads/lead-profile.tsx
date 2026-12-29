@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { toast } from "sonner"
-import { confirmDialog, confirmWithReason } from "@/components/confirm-dialog"
+import { confirmDialog } from "@/components/confirm-dialog"
 import { confirmDiscard, SubmitButton, ValidatedForm, type Option } from "@/components/form/form-kit"
 import { LoadingTimeoutNotice } from "@/components/loading-timeout"
 import { RecordDialog } from "@/components/records/record-dialog"
@@ -35,10 +35,10 @@ import { highestMilestoneStage, LEAD_DATE_FIELDS, readLeadDates } from "@/lib/le
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import { isFinished, LEAD_WORDS, leadHistory, readNotes, stageQuestion, type HistoryItem, type LeadRow, type LeadStage } from "@/lib/recruitment/lead-view"
 import { originText, stageEventText } from "@/lib/stage-history"
-import { answerOf } from "@/lib/use-action"
 import { useOpen } from "@/lib/use-open"
 import { cn } from "@/lib/utils"
-import { archiveLead, updateRecruitmentLead } from "../leads-actions"
+import { updateRecruitmentLead } from "../leads-actions"
+import { askAndArchive } from "./ask-archive"
 import { FollowUpText } from "./follow-up-text"
 import { leadDetailQuery, type LeadDetail } from "./lead-detail"
 import { TAB, TAB_LIST } from "@/components/sdk/styles"
@@ -52,7 +52,8 @@ const tel = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`
 type Lead = LeadDetail["lead"]
 /** The stage this save ends at, as the server works it out: the chosen one, or a later one that a changed date proves. */
 function editQuestion(type: LeadType, { lead, stages }: LeadDetail, form: FormData) {
-  const from = stages.find((x) => x.id === lead.stageId)
+  // A deactivated stage is not in the list, and the server still asks when a record leaves it for a final one.
+  const from = stages.find((x) => x.id === lead.stageId) ?? { id: lead.stageId, label: lead.stage ?? "", category: lead.stageCategory, rank: null }
   const chosen = stages.find((x) => String(x.id) === form.get("stageId"))
   if (!from || !chosen) return null
   const typed = Object.entries(readLeadDates(type, (k) => String(form.get(k) ?? "")))
@@ -173,24 +174,10 @@ export function LeadProfile<R extends LeadRow>({
 
   async function archive() {
     if (!lead) return
-    const reason = await confirmWithReason({
-      title: `Archive ${lead.name}?`,
-      description: `The ${one} leaves all lists, reports and exports${archiveNote}. The history is kept, and an administrator can restore the record later.`,
-      reason: { label: "Reason (required)", minLength: 3, maxLength: 500 },
-      confirmLabel: `Archive ${one}`,
-      destructive: true,
-    })
-    if (!reason) return
-    setArchiving(true)
-    const r = await answerOf(() => archiveLead({ id, reason }))
+    const done = await askAndArchive({ type, id, name: lead.name, note: archiveNote, onStart: () => setArchiving(true) })
     setArchiving(false)
-    if (!r.ok) return void toast.error(r.error, { id: "lead-saved" })
+    if (!done) return
     recordsChanged()
-    toast.success(`${upper(one)} archived.`, {
-      id: "lead-saved",
-      description: "An administrator can restore it from Archived records.",
-      duration: 8000,
-    })
     onArchived(id)
   }
 

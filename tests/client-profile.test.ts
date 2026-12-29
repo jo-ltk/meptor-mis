@@ -54,9 +54,9 @@ describe("recruitment-client navigation", () => {
   it("offers exactly the client modules in the agreed order", () => {
     const titles = items.map((i) => i.title)
     expect(titles).toEqual([
-      "Dashboard",
-      // The start page of a Recruiter, who has no Dashboard.
+      // Each person's own work sits above the company overview.
       "My day",
+      "Dashboard",
       "Weekly MIS",
       "Monthly MIS",
       "Candidate Leads",

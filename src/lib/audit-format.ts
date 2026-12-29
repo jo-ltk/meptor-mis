@@ -57,6 +57,7 @@ const ACTION_LABEL: Record<string, string> = {
   "employer.update.manual": "Edited an employer",
   "candidate_submission.create": "Submitted a candidate",
   "candidate_submission.update": "Updated a candidate submission",
+  "candidate_submission.undo": "Share undone",
   "vacancy.create": "Added a vacancy",
   "vacancy.update": "Edited a vacancy",
   "vacancy.close": "Closed a vacancy",

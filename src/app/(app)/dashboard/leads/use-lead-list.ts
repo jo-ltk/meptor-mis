@@ -60,7 +60,10 @@ export function useLeadList<R extends LeadRow, S>(
   const queryClient = useQueryClient()
   const recordsChanged = useRecordsChanged()
   const [opened, setOpened] = useState<Opened | null>(null)
-  const [quick, setQuick] = useState<Quick<R> | null>(null)
+  // Numbered, so that a popup still saving behind the screen is never taken for the next one.
+  const [quickAt, setQuickAt] = useState<{ quick: Quick<R>; nonce: number } | null>(null)
+  const quick = quickAt?.quick ?? null
+  const setQuick = (next: Quick<R> | null) => setQuickAt((x) => (next ? { quick: next, nonce: (x?.nonce ?? 0) + 1 } : null))
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
   const [typed, setTyped] = useState(query.search)
   const [seenSearch, setSeenSearch] = useState(query.search)
@@ -96,7 +99,22 @@ export function useLeadList<R extends LeadRow, S>(
     served.some((r) => hidden.has(r.id) || newer(r)),
     45_000,
   )
-  const current = (r: R) => (newer(r) ? latest[r.id] : r)
+  // A follow-up still on its way to the server: the new date, shown until the save answers.
+  const [planned, setPlanned] = useState<Record<string, string | null>>({})
+  const current = (r: R) => {
+    const x = newer(r) ? latest[r.id] : r
+    return planned[r.id] === undefined ? x : { ...x, nextFollowUp: planned[r.id] }
+  }
+  /** Shows the new date on the row and in the open record at once. Call the result when the save has answered. */
+  function planFollowUp(row: R, nextFollowUp: string | null) {
+    setPlanned((p) => ({ ...p, [row.id]: nextFollowUp }))
+    const { queryKey } = leadDetailQuery(row.id, own.type)
+    queryClient.setQueryData<LeadDetail | null>(queryKey, (d) => (d ? { ...d, lead: { ...d.lead, nextFollowUp } } : d))
+    return (saved: boolean) => {
+      setPlanned((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== row.id)))
+      if (!saved) void queryClient.invalidateQueries({ queryKey })
+    }
+  }
   const keep = (row: R) => {
     setLatest((x) => ({ ...x, [row.id]: row }))
     if (row.nextFollowUp) closeTip(row.id)
@@ -152,8 +170,10 @@ export function useLeadList<R extends LeadRow, S>(
     waiting,
     onTyping: setTyped,
     quick,
+    quickNonce: quickAt?.nonce,
     setQuick,
     savedQuick,
+    planFollowUp,
     opened,
     known,
     open: (row: R, more: Pick<Opened, "tab" | "edit"> = {}) =>

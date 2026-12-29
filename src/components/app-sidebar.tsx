@@ -36,6 +36,7 @@ import {
   ReceiptIcon,
   SettingsIcon,
   ShieldIcon,
+  SunIcon,
   UserPlusIcon,
   UsersIcon,
   WalletIcon,
@@ -67,6 +68,7 @@ import type { UserMenuProps } from "@/components/user-menu"
 import { SidebarScene } from "@/components/sidebar-scene"
 import { ThemeToggle } from "@/components/theme-toggle"
 import type { ClientProfile } from "@/lib/client-profile"
+import { useLiveBadges } from "@/lib/follow-up-pending"
 import { navPathFor, pagesForRole, openInDrawer, sidebarRows, type NavBadges, type NavRow } from "@/lib/nav"
 import type { ModuleId, PartId } from "@/lib/modules/registry"
 import { ROLE_LABEL, type Role } from "@/lib/permissions"
@@ -106,6 +108,7 @@ export const ICONS: Record<string, LucideIcon> = {
   palette: PaletteIcon,
   blocks: BlocksIcon,
   ellipsis: EllipsisIcon,
+  sun: SunIcon,
 }
 
 export type SidebarUser = { name: string; email: string; role: Role }
@@ -258,7 +261,8 @@ function RoundIcon(props: { name: string; pending: boolean }) {
 const PEEK = 140
 
 /** The daily pages, always on screen, then "More" with everything else. One list is open at a time, so the menu stays short; on a phone "More" is always open. */
-export function SidebarNav({ badges = {}, ...access }: NavProps) {
+export function SidebarNav({ badges: served = {}, ...access }: NavProps) {
+  const badges = useLiveBadges(served)
   const nav = useNav(access)
   const rows = sidebarRows(nav.groups, access.role)
   const { isMobile, state, setOpen, setOpenMobile, drawerPathRef } = useSidebar()

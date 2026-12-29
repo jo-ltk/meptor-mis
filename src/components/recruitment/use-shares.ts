@@ -3,7 +3,7 @@
 import { useRef, useState } from "react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { createSubmissionAction, updateSubmissionAction } from "@/app/(app)/dashboard/recruitment-actions"
+import { createSubmissionAction, undoShareAction, updateSubmissionAction } from "@/app/(app)/dashboard/recruitment-actions"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { candidateLink, closeTip, showTip } from "@/lib/next-step-tip"
 import { recordsChanged as readAgain, useRecordsChanged } from "@/lib/query/records-changed"
@@ -42,7 +42,7 @@ function patchLeadDetail(client: QueryClient, candidateId: string, lead: Panel["
  * Every CV share and every move of a candidate, wherever it is pressed. Each candidate saves on their own, so several can be
  * moved one after the other without waiting. `onSaved` gets the entry as the server now has it.
  */
-export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => void) {
+export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => void, onRemoved?: (id: string) => void) {
   const client = useQueryClient()
   const redraw = useRedrawAfterSave()
   const recordsChanged = useRecordsChanged(["employer-recruitment", "notifications"])
@@ -57,6 +57,8 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
     call: () => Promise<Answer>,
     done: string,
     before?: VacancyCandidate,
+    /** The share this call deletes. */
+    undone?: VacancyCandidate,
   ): Promise<string | null> {
     if (sending.current.has(id)) return null
     sending.current.add(id)
@@ -72,6 +74,17 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
     }
     // Saved, but the panel took too long.
     else readAgain(client, ["candidate-recruitment", "lead-detail"])
+    if (undone) {
+      client.setQueriesData<{ submissions: { id: string }[] }>(
+        { queryKey: ["employer-recruitment"] },
+        (d) => d && { ...d, submissions: d.submissions.filter((x) => x.id !== undone.id) },
+      )
+      void client.invalidateQueries({ queryKey: ["candidate-matches"] })
+      // Sharing the same job again is a new share, not a repeat of the one just removed.
+      keys.current.clear()
+      closeTip(undone.id)
+      onRemoved?.(undone.id)
+    }
     const saved = panel?.submissions.find((x) => x.id === r.data.id)
     if (panel && saved) {
       onSaved({ ...saved, candidateName: candidate.name }, panel)
@@ -125,6 +138,13 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
       keys.current.set(target, submissionKey)
       const input = { candidateLeadId: candidate.id, employerLeadId, vacancyId, sharedDate, submissionKey }
       return orToast(send(target, candidate, () => createSubmissionAction(input), `CV of ${candidate.name} shared for ${label}.`))
+    },
+    /** Takes back a CV shared by mistake. */
+    async undo(c: VacancyCandidate) {
+      const question = { title: "Undo this CV share?", description: "Candidate will move back to Good matches.", confirmLabel: "Undo share" }
+      if (!(await confirmDialog(question))) return
+      const call = () => undoShareAction({ id: c.id, version: c.updatedAt })
+      await orToast(send(c.id, { id: c.candidateLeadId, name: c.candidateName }, call, `CV share of ${c.candidateName} undone.`, undefined, c))
     },
     /** Saves at once. Only what counts in the reports or ends the process asks first. */
     async move(c: VacancyCandidate, to: CandidateStep | "withdrawn") {

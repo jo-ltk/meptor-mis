@@ -18,9 +18,15 @@ import {
 import { formatInt } from "@/lib/format"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 
-type Ctx = { counts: FollowUpCounts; gone: ReadonlySet<string>; complete: (done: CompletedFollowUp) => void }
+type Ctx = {
+  counts: FollowUpCounts
+  gone: ReadonlySet<string>
+  complete: (done: CompletedFollowUp) => void
+  /** The save was refused: the follow-up is listed again. */
+  restore: (key: string) => void
+}
 const NONE: FollowUpCounts = { overdue: { leads: 0, bd: 0 }, today: { leads: 0, bd: 0 }, week: { leads: 0, bd: 0 } }
-const FollowUpsContext = createContext<Ctx>({ counts: NONE, gone: new Set(), complete: () => {} })
+const FollowUpsContext = createContext<Ctx>({ counts: NONE, gone: new Set(), complete: () => {}, restore: () => {} })
 
 /** After this long the server's version is shown even if it still lists the follow-up. */
 const KEEP_MS = 45_000
@@ -54,14 +60,16 @@ export function FollowUpsLive({
     return () => clearTimeout(timer)
   }, [done])
   const complete = useCallback((d: CompletedFollowUp) => setDone((list) => [...list.filter((x) => x.key !== d.key), d]), [])
+  const restore = useCallback((key: string) => setDone((list) => list.filter((x) => x.key !== key)), [])
   const value = useMemo<Ctx>(() => {
     const pending = pendingCompletions(done, serverKeys)
-    return { counts: countsAfter(counts, pending, today, days), gone: new Set(pending.map((d) => d.key)), complete }
-  }, [done, serverKeys, counts, today, days, complete])
+    return { counts: countsAfter(counts, pending, today, days), gone: new Set(pending.map((d) => d.key)), complete, restore }
+  }, [done, serverKeys, counts, today, days, complete, restore])
   return <FollowUpsContext.Provider value={value}>{children}</FollowUpsContext.Provider>
 }
 
 export const useFollowUpCompleted = () => useContext(FollowUpsContext).complete
+export const useFollowUpRestore = () => useContext(FollowUpsContext).restore
 
 /** How many are left in one or more sections, `plus` what is counted beside them (invoices to collect). */
 export function FollowUpCount({ of, kind, plus = 0 }: { of: FollowUpBucket | FollowUpBucket[]; kind?: FollowUpKind; plus?: number }) {

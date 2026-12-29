@@ -48,6 +48,7 @@ export function CandidateList(data: LeadListData<CandidateRow, CandidateSuggesti
           subtitle={about(row)}
           contact={<ReachLink row={row} />}
           editLabel="Edit, or fill from a CV"
+          archivable
           actions={[["View jobs", BriefcaseIcon, () => list.open(row, { tab: "jobs" })]]}
           next={{ step: candidateNext(row, list.isDue(row), list.today), run: () => list.open(row, { tab: "jobs" }) }}
         />

@@ -342,7 +342,7 @@ describe("changeEmployerStage", () => {
 
   it("a closed employer keeps the reason and has no follow-up", async () => {
     const lead = await add("Close me", { nextFollowUpDate: addDays(today, 2) })
-    expect((await changeEmployerStage(input(lead, byCategory("lost")[0].id, { reason: "Hired elsewhere" }))).ok).toBe(true)
+    expect((await changeEmployerStage(input(lead, byCategory("lost")[0].id, { reason: "Hired elsewhere", confirmed: true }))).ok).toBe(true)
     expect(await read(lead.id)).toMatchObject({ nextFollowUpDate: null, nonConversionReason: "Hired elsewhere" })
   })
 

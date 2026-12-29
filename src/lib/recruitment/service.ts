@@ -29,7 +29,8 @@ import {
   vacancyInputSchema,
   type MatchCandidate,
 } from "./model"
-import { firstShareProgress, stageFollowsShares } from "./stage-sync"
+import { addConversation, NOTES_MAX } from "./lead-view"
+import { firstShareProgress, stageFollowsShares, stageUndoesShare } from "./stage-sync"
 import { candidateStep, isBigMove, JOIN_AFTER_SELECTED, reachedStep, skipsSelected, VACANCY_PAGE, type VacancyView } from "./vacancy-view"
 
 export type Actor = { id: string; email: string }
@@ -625,6 +626,66 @@ export async function updateSubmission(db: DbOrTx, organisationId: string, actor
   return row
 }
 
+const undoInput = z.object({ id: z.uuid("This CV submission could not be found."), version: z.string() })
+
+/**
+ * A CV shared by mistake: the share is removed, so the candidate is a match again. The candidate's history and the audit log keep that it
+ * happened. Only while it is still at CV shared.
+ */
+export async function undoSubmission(db: DbOrTx, organisationId: string, actor: Actor & { name?: string | null }, input: unknown) {
+  const p = undoInput.parse(input)
+  const own = and(eq(s.candidateSubmissions.id, p.id), eq(s.candidateSubmissions.organisationId, organisationId))
+  const [before] = await db.select().from(s.candidateSubmissions).where(own).for("update")
+  if (!before) throw new BusinessRuleError("This CV submission could not be found.")
+  if (before.updatedAt.toISOString() !== p.version) throw new BusinessRuleError(CHANGED_MEANWHILE)
+  if (candidateStep(before) !== "shared") throw new BusinessRuleError("Only a CV that is still at CV shared can be undone.")
+  await lockContacts(db, [`cv-share:${organisationId}:${before.candidateLeadId}`])
+  await stageUndoesShare(db, organisationId, before)
+  const [candidate] = await db
+    .select({ notes: s.leads.notes })
+    .from(s.leads)
+    .where(and(eq(s.leads.id, before.candidateLeadId), eq(s.leads.organisationId, organisationId)))
+  const [employer] = await db.select({ name: s.leads.name }).from(s.leads).where(eq(s.leads.id, before.employerLeadId))
+  const [vacancy] = before.vacancyId
+    ? await db.select({ title: s.vacancies.title }).from(s.vacancies).where(eq(s.vacancies.id, before.vacancyId))
+    : []
+  const job = [vacancy?.title, employer?.name].filter(Boolean).join(" at ")
+  const notes = addConversation(candidate?.notes ?? null, {
+    date: today(),
+    by: actor.name || actor.email,
+    text: `Share undone: CV for ${job} (shared ${formatDate(before.sharedDate)})`,
+  })
+  if (notes.length > NOTES_MAX)
+    throw new BusinessRuleError("The notes of this candidate are full. Open Edit, shorten the older notes, then undo the share again.")
+  // Row security lets only some roles delete: nothing removed must not pass for done.
+  if (!(await db.delete(s.candidateSubmissions).where(own).returning({ id: s.candidateSubmissions.id })).length)
+    throw new BusinessRuleError("Your role cannot undo a shared CV. Ask a manager.")
+  await db
+    .update(s.leads)
+    .set({ notes, updatedAt: new Date() })
+    .where(and(eq(s.leads.id, before.candidateLeadId), eq(s.leads.organisationId, organisationId)))
+  await audit(
+    {
+      organisationId,
+      userId: actor.id,
+      userEmail: actor.email,
+      action: "candidate_submission.undo",
+      entity: "candidate_submission",
+      entityId: before.id,
+      details: {
+        candidateLeadId: before.candidateLeadId,
+        employerLeadId: before.employerLeadId,
+        vacancyId: before.vacancyId,
+        sharedDate: before.sharedDate,
+        interviewDate: before.interviewDate,
+        notes: before.notes,
+      },
+    },
+    db,
+  )
+  return before
+}
+
 const matchCandidate = (l: {
   id: string
   name: string
@@ -929,7 +990,7 @@ export async function employerChoices(
 /** Sent although they may not be on screen, so that a save which moves a vacancy to another tab is still confirmed. */
 const LAST_CHANGED = 30
 
-type VacanciesQuery = { view?: VacancyView; search?: string; employerId?: string; focus?: string; show?: number }
+type VacanciesQuery = { view?: VacancyView; search?: string; employerId?: string; focus?: string; show?: number; /** Only the vacancies of employers assigned to this person. */ owner?: string }
 const NO_FIGURES = { total: 0, any: false, rest: { open: 0, positions: 0, views: { open: 0, needs: 0, closed: 0, all: 0 } } }
 
 /**
@@ -939,7 +1000,7 @@ const NO_FIGURES = { total: 0, any: false, rest: { open: 0, positions: 0, views:
 export async function vacanciesPageData(
   db: DbOrTx,
   organisationId: string,
-  { view = "open", search = "", employerId = "", focus = "", show = VACANCY_PAGE }: VacanciesQuery = {},
+  { view = "open", search = "", employerId = "", focus = "", show = VACANCY_PAGE, owner }: VacanciesQuery = {},
 ) {
   // Migration 0052 not applied yet (code deployed ahead of the database): employers still load
   // from the existing leads table and the page shows a friendly setup-pending state, no crash.
@@ -966,6 +1027,7 @@ export async function vacanciesPageData(
       CROSS JOIN LATERAL (SELECT v.status = 'open' AND e.archived_at IS NULL AS open) state
       LEFT JOIN shares ON shares.vacancy_id = v.id
       WHERE v.organisation_id = ${organisationId}::uuid ${employerId ? sql`AND v.employer_lead_id::text = ${employerId}` : sql``}
+        ${owner ? sql`AND lower(trim(e.assigned_to)) = ${owner.trim().toLowerCase()}` : sql``}
     ), matching AS (
       SELECT * FROM listed WHERE found AND ${{ open: sql`open`, needs: sql`needs`, closed: sql`NOT open`, all: sql`true` }[view]}
     ), page AS (

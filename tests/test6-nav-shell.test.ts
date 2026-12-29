@@ -40,9 +40,12 @@ describe("TEST6 #1 mobile navigation and page search", () => {
       "/dashboard/account/security",
     ])
       expect(admin, href).toContain(href)
-    // Same as the sidebar: every NAV page the role can see (Organisation needs the organisation-level flag; My day is for those without a Dashboard).
+    // Same as the sidebar: every NAV page the role can see (Organisation needs the organisation-level flag; Staff with work get My day, first.
     const sidebarPages = NAV.flatMap((g) => g.items).filter((i) => !i.organisationPermission && !i.hideFor?.includes("admin"))
-    expect(admin).not.toContain("/dashboard/my-day")
+    expect(admin.slice(0, 2)).toEqual(["/dashboard/my-day", "/dashboard"])
+    for (const role of ["manager", "recruiter", "employee"] as const) expect(hrefs(pagesForRole(role))[0]).toBe("/dashboard/my-day")
+    // A Viewer changes nothing, so has no day of their own.
+    expect(hrefs(pagesForRole("viewer"))).not.toContain("/dashboard/my-day")
     expect(admin).toEqual(expect.arrayContaining(sidebarPages.map((i) => i.href)))
   })
 
@@ -142,7 +145,7 @@ describe("short sidebar and phone tabs", () => {
 
   it("shows the daily pages in order, then More under three headings", () => {
     const rows = sidebarRows(pagesForRole("admin", { canViewOrganisation: true }), "admin")
-    const daily = ["Dashboard", "Candidates", "Employers", "Vacancies", "Follow-ups", "Business Development"]
+    const daily = ["My day", "Dashboard", "Candidates", "Employers", "Vacancies", "Follow-ups", "Business Development"]
     expect(titles(rows)).toEqual([...daily, "Finance", "More"])
     expect(new Set(rows.at(-1)!.items.map((i) => i.section))).toEqual(new Set(["Services and ads", "Reports and Excel", "Admin"]))
   })

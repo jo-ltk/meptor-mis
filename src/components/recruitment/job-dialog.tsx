@@ -26,6 +26,7 @@ export function JobDialog({
   onClose,
   onEdit,
   onSaved,
+  onRemoved,
   onStatus,
   onDeleted,
 }: {
@@ -39,6 +40,7 @@ export function JobDialog({
   onClose: () => void
   onEdit: () => void
   onSaved: (share: VacancyCandidate) => void
+  onRemoved?: (shareId: string) => void
   onStatus?: () => void
   onDeleted: () => void
 }) {
@@ -86,7 +88,7 @@ export function JobDialog({
       <div className="grid gap-6">
         {state === "filled" && <Filled row={row} canEdit={editable} onStatus={onStatus} />}
         {(isOpen || row.candidates.length > 0) && (
-          <HiringBoard job={row} candidates={row.candidates} today={today} isOpen={isOpen} canEdit={editable} onSaved={onSaved} />
+          <HiringBoard job={row} candidates={row.candidates} today={today} isOpen={isOpen} canEdit={editable} onSaved={onSaved} onRemoved={onRemoved} />
         )}
         <section aria-label="About this vacancy" className="grid gap-5 border-t border-border pt-5 md:grid-cols-[14rem_minmax(0,1fr)]">
           <FilledBar counts={counts} positions={row.positions} />

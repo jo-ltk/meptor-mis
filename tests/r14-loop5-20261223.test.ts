@@ -73,7 +73,7 @@ describe("B6 no models-busy banner when an answer was given", () => {
 describe("B7 archive toast is fully announced", () => {
   it("toast wraps and lasts longer", () => {
     expect(read("src/app/(app)/globals.css")).toContain(".cn-toast [data-content]")
-    expect(read("src/app/(app)/dashboard/leads/lead-profile.tsx")).toContain("duration: 8000")
+    expect(read("src/app/(app)/dashboard/leads/ask-archive.ts")).toContain("duration: 8000")
   })
 })
 

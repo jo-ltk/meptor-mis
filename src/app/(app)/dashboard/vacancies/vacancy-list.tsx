@@ -120,6 +120,8 @@ export function VacancyList({
 
   // Candidates shared or updated here show at once, until the page itself has caught up.
   const [saved, setSaved] = useState<Record<string, VacancyCandidate[]>>({})
+  // Undone shares: hidden until the page stops serving them.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   useRefreshUntilConfirmed(
     router,
     served.some((r) => saved[r.id] && candidatesBehind(r.candidates, saved[r.id])),
@@ -127,7 +129,8 @@ export function VacancyList({
   )
   const current = (r: VacancyRow): VacancyRow => {
     const now = live?.list.find((v) => v.id === r.id)
-    return { ...r, ...now, candidates: saved[r.id] ? mergeCandidates(r.candidates, saved[r.id]) : r.candidates }
+    const candidates = saved[r.id] ? mergeCandidates(r.candidates, saved[r.id]) : r.candidates
+    return { ...r, ...now, candidates: removed.size ? candidates.filter((c) => !removed.has(c.id)) : candidates }
   }
   const added = (live?.added ?? [])
     .filter((v) => !served.some((r) => r.id === v.id))
@@ -177,6 +180,10 @@ export function VacancyList({
   function closeProfile() {
     setOpened(null)
     dropFocus()
+  }
+  const shareRemoved = (vacancyId: string, id: string) => {
+    setRemoved((all) => new Set(all).add(id))
+    setSaved((all) => ({ ...all, [vacancyId]: (all[vacancyId] ?? []).filter((c) => c.id !== id) }))
   }
   const shareSaved = (vacancyId: string, share: VacancyCandidate) =>
     setSaved((all) => ({ ...all, [vacancyId]: [share, ...(all[vacancyId] ?? []).filter((c) => c.id !== share.id)] }))
@@ -311,6 +318,7 @@ export function VacancyList({
           onClose={closeProfile}
           onEdit={() => setEditing(find(opened.id, opened.row))}
           onSaved={(share) => shareSaved(opened.id, share)}
+          onRemoved={(id) => shareRemoved(opened.id, id)}
           onDeleted={() => {
             closeProfile()
             // The row that focus would return to is gone.

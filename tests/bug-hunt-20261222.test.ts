@@ -87,6 +87,16 @@ describe("T1 permanent delete of archived recruitment records", () => {
     expect(await exists(old)).toBe(true)
   })
 
+  it("deletes an active record only when asked to, and only for a role that may archive", async () => {
+    const id = await makeLead("candidate", "Delete From List")
+    auth.user.role = "employee"
+    expect((await deleteArchivedLead({ id, notArchived: true })).ok).toBe(false)
+    expect(await exists(id)).toBe(true)
+    auth.user.role = "admin"
+    expect(await deleteArchivedLead({ id, notArchived: true })).toEqual({ ok: true, data: true })
+    expect(await exists(id)).toBe(false)
+  })
+
   it.each(["candidate", "hr_service"])("deletes an archived %s and audits it", async (type) => {
     const id = await makeLead(type, `Gone ${type}`, archived)
     expect(await deleteArchivedLead({ id })).toEqual({ ok: true, data: true })

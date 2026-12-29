@@ -4,7 +4,7 @@ import { useId, useState } from "react"
 import { HoverLink as Link } from "@/components/hover-link"
 import { Button } from "@ui-sdk/react/button"
 import { createParts } from "@ui-sdk/react/primitive"
-import { ArrowRightIcon, CalendarPlusIcon, CheckIcon, EyeIcon, UserRoundIcon, UserRoundXIcon, UndoIcon } from "lucide-react"
+import { ArrowRightIcon, CalendarPlusIcon, CheckIcon, EyeIcon, UserRoundIcon, UserRoundXIcon, UndoIcon, Trash2Icon } from "lucide-react"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
 import { RecordAvatar } from "@/components/records/record-parts"
 import { PHASE, PhaseIcon, STEP_PHASE } from "@/components/sdk/stage-badge"
@@ -57,6 +57,7 @@ export function shareActions(share: VacancyCandidate, shares: Shares, onDetails:
           ["Not selected", UserRoundXIcon, () => void shares.move(share, "out")],
           ["Candidate withdrew", UserRoundXIcon, () => void shares.move(share, "withdrawn")],
         ] as MenuAction[])),
+    ...(step === "shared" ? [["Undo share", Trash2Icon, () => void shares.undo(share), "danger"] as MenuAction] : []),
   ]
 }
 
@@ -86,6 +87,7 @@ export function HiringBoard({
   isOpen,
   canEdit,
   onSaved,
+  onRemoved,
 }: {
   job: BoardJob
   candidates: VacancyCandidate[]
@@ -94,6 +96,7 @@ export function HiringBoard({
   isOpen: boolean
   canEdit: boolean
   onSaved: (share: VacancyCandidate) => void
+  onRemoved?: (shareId: string) => void
 }) {
   const help = useId()
   const matches = useCandidateSearch(job.employerLeadId, job.id, isOpen)
@@ -101,7 +104,7 @@ export function HiringBoard({
   const [detailsId, setDetailsId] = useState<string | null>(null)
   // Where a card was put, until its save is answered. A refused save or a "no" takes it back.
   const [placed, setPlaced] = useState<Record<string, ColumnKey>>({})
-  const shares = useShares(onSaved)
+  const shares = useShares(onSaved, onRemoved)
 
   const byCard = new Map(candidates.map((c) => [`s:${c.id}`, c]))
   /** As it is shown: a card that is being saved already says what its new column says. */

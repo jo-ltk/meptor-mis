@@ -84,18 +84,25 @@ export type Question = { title: string; description: string; confirmLabel: strin
 type StageStep = Pick<LeadStage, "id" | "label" | "category" | "rank">
 
 /**
- * What to ask before a candidate moves out of Joined again: it is easily a slip, and it changes the reports. Null = nothing to ask. The
- * forms ask it, and the server refuses such a change that was not confirmed. (Into Joined: stage-sync.ts asks for the job.)
+ * What to ask before a stage save that changes the reports or ends the record: into any won or lost stage (Joined, Rejected, Lost, Not
+ * Interested…), and a candidate out of Joined again. Null = nothing to ask. The forms ask it, and the server refuses such a change that
+ * was not confirmed.
  */
 export function stageQuestion(type: LeadType, name: string, from: StageStep, to: StageStep): Question | null {
-  if (type !== "candidate" || from.id === to.id) return null
-  if (from.category === "won")
+  if (from.id === to.id) return null
+  const confirmLabel = `Move to ${to.label}`
+  if (type === "candidate" && from.category === "won")
     return {
       title: `Move ${name} out of ${from.label}?`,
       description: `They are at “${from.label}” now and will go to “${to.label}”. They no longer count as ${from.label.toLowerCase()} in the reports. The history stays.`,
-      confirmLabel: `Move to ${to.label}`,
+      confirmLabel,
     }
-  return null
+  if (!isFinished(to.category)) return null
+  return {
+    title: `Move ${name} to ${to.label}?`,
+    description: "This counts in the reports, and a planned follow-up is removed.",
+    confirmLabel,
+  }
 }
 
 // ───────────────────────────────────────────── Conversations, kept as dated lines in the record's notes

@@ -120,12 +120,10 @@ test("change the stage and handle a follow-up from the list", async ({ page }) =
     .getByRole("combobox", { name: /Change stage of/ })
     .click()
   await page.getByRole("option").nth(1).click()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("radio").nth(1)).toBeChecked()
-  await shot(page, "06-stage")
-  await dialog.getByRole("button", { name: "Save stage" }).click()
+  // A pick saves at once, without a pop-up.
   await saved(page, new RegExp(`${PRIYA} moved to`))
-  await expect(dialog).toBeHidden()
+  await expect(page.getByRole("dialog")).toBeHidden()
+  const dialog = page.getByRole("dialog")
 
   await row(page, PRIYA)
     .getByRole("button", { name: `Actions for ${PRIYA}` })

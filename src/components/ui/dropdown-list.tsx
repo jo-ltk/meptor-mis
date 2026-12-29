@@ -68,7 +68,7 @@ export function ShortDropdown({
       <SelectContent sideOffset={6} collisionPadding={12} className={cn(POPUP, LIST)}>
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value} className={ITEM}>
-            <SelectItemText>{o.label}</SelectItemText>
+            <SelectItemText className={o.className}>{o.label}</SelectItemText>
             <SelectItemIndicator>
               <CheckIcon aria-hidden className="text-primary!" />
             </SelectItemIndicator>

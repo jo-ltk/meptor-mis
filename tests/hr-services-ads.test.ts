@@ -205,13 +205,13 @@ describe("the next step", () => {
 
   it("the end closes the follow-up and records whether they became a client", async () => {
     const won = await add("Yes", { nextFollowUpDate: today })
-    expect((await move(won, "converted")).ok).toBe(true)
+    expect((await move(won, "converted", { confirmed: true })).ok).toBe(true)
     expect(await read(won.id)).toMatchObject({
       lead: { nextFollowUpDate: null },
       hr: { conversionStatus: "Converted", followUpStatus: "Completed", followUpDate: null },
     })
     const lost = await add("No")
-    expect((await move(lost, "not_converted", { reason: "Too expensive" })).ok).toBe(true)
+    expect((await move(lost, "not_converted", { reason: "Too expensive", confirmed: true })).ok).toBe(true)
     expect(await read(lost.id)).toMatchObject({ lead: { nonConversionReason: "Too expensive" }, hr: { conversionStatus: "Not Converted" } })
   })
 

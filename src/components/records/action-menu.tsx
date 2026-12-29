@@ -5,8 +5,8 @@ import { buttonVariants } from "@/components/ui/button"
 import { onReach } from "@/components/ui/on-reach"
 import { cn } from "@/lib/utils"
 
-/** What it says, its icon, and what it does or the page it opens. A "file" is downloaded. */
-export type MenuAction = [label: React.ReactNode, icon: LucideIcon | null, run: string | (() => void), extra?: "file"]
+/** What it says, its icon, and what it does or the page it opens. A "file" is downloaded; "danger" is shown in red. */
+export type MenuAction = [label: React.ReactNode, icon: LucideIcon | null, run: string | (() => void), extra?: "file" | "danger"]
 
 export const Actions = onReach<{ actions: MenuAction[] }>(() => import("./opened-menu").then((m) => m.default))
 

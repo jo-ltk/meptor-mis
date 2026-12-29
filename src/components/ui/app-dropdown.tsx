@@ -7,7 +7,8 @@ import { onDemand } from "@/lib/on-demand"
 import { useReached } from "@/lib/use-reached"
 import { cn } from "@/lib/utils"
 
-export type DropdownOption = { value: string; label: string }
+/** `className` colours one option of a short list. */
+export type DropdownOption = { value: string; label: string; className?: string }
 /** Finds options on the server, for a list too long to send with the page. */
 export type DropdownSearch = (text: string) => Promise<DropdownOption[]>
 

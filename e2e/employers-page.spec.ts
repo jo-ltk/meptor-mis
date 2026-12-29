@@ -123,11 +123,9 @@ test("follow up with a note, change the stage, and read both in the history", as
     .getByRole("combobox", { name: /Change stage of/ })
     .click()
   await page.getByRole("option").nth(1).click()
-  await expect(dialog.getByRole("radio").nth(1)).toBeChecked()
-  await shot(page, "05-stage")
-  await dialog.getByRole("button", { name: "Save stage" }).click()
+  // A pick saves at once, without a pop-up.
   await saved(page, new RegExp(`${ACME} moved to`))
-  await expect(dialog).toBeHidden()
+  await expect(page.getByRole("dialog")).toBeHidden()
 
   await menu(page, ACME, "View history")
   const history = dialog.getByRole("list", { name: "Employer history" })
