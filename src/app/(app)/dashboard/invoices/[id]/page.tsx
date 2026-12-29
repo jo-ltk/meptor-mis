@@ -1,7 +1,8 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { notFound } from "next/navigation"
-import { DownloadIcon, ExternalLinkIcon, PencilIcon } from "lucide-react"
+import { ExternalLinkIcon, PencilIcon } from "lucide-react"
+import { PdfDownload } from "@/components/business-development/pdf-download"
 import { DealTrack } from "@/components/business-development/deal-track"
 import { PopupButton } from "@/components/business-development/popup"
 import { BdPage } from "@/components/business-development/bd-page"
@@ -70,12 +71,7 @@ async function Content({ params, searchParams }: Props) {
       access={access}
       section="/dashboard/invoices"
       payFrom={d.archive.archivedAt ? null : { id: d.company.id, name: d.company.name }}
-      action={
-        <Button variant="outline" nativeButton={false} render={<a href={pdf} download data-testid="invoice-download-pdf" />}>
-          <DownloadIcon />
-          Download PDF
-        </Button>
-      }
+      action={<PdfDownload href={pdf} title={`Invoice ${i.invoiceNumber}`} testId="invoice-download-pdf" />}
     >
       <BdSaved saved={sp.saved} />
       {sp.open === "payment" && step && <OpenOnArrival what={{ step }} />}

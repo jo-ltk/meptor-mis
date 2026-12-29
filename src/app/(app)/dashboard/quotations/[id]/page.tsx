@@ -1,13 +1,12 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { notFound } from "next/navigation"
-import { DownloadIcon } from "lucide-react"
+import { PdfDownload } from "@/components/business-development/pdf-download"
 import { DealTrack } from "@/components/business-development/deal-track"
 import { BdPage } from "@/components/business-development/bd-page"
 import { BdArchivedNotice, BdArchiveSection, BdCard, BdFacts, BdLink, BdSaved, BdTable, money } from "@/components/business-development/shared"
 import { OpenOnArrival } from "@/components/business-development/steps"
 import { Disclosure } from "@/components/sdk/disclosure"
-import { Button } from "@/components/ui/button"
 import { bdAccess } from "@/lib/business-development/access"
 import { quotationStep } from "@/lib/business-development/next-step"
 import { dealTrack, quotationDetail } from "@/lib/business-development/service"
@@ -49,16 +48,7 @@ async function Content({ params, searchParams }: Props) {
       }
       access={access}
       section="/dashboard/quotations"
-      action={
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={<a href={`/api/business-development/quotations/${q.id}/pdf`} download data-testid="quotation-download-pdf" />}
-        >
-          <DownloadIcon />
-          Download PDF
-        </Button>
-      }
+      action={<PdfDownload href={`/api/business-development/quotations/${q.id}/pdf`} title={`Quotation ${q.quoteNumber}`} testId="quotation-download-pdf" />}
     >
       <BdSaved saved={sp.saved} />
       {answer?.kind === "accept" && <OpenOnArrival what={{ step: answer }} />}
