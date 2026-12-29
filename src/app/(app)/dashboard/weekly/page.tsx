@@ -139,16 +139,17 @@ async function Content({ searchParams }: Props) {
         bdMissing ? null : <NoDataEmpty canImport={ctx.canImport} />
       ) : (
         <>
+          {/* Also when only Business Development money came in: it is part of Money received and the goal. */}
+          <PeriodPulse
+            ctx={ctx}
+            range={w.range}
+            summary={summary}
+            noun="week"
+            withBd={bdOn}
+            unmapped={otherHigh ? summary.otherShare : null}
+          />
           {hasRecruitment && (
             <>
-              <PeriodPulse
-                ctx={ctx}
-                range={w.range}
-                summary={summary}
-                noun="week"
-                bd={bdOn ? Promise.resolve(bdPaid) : undefined}
-                unmapped={otherHigh ? summary.otherShare : null}
-              />
               <Disclosure title="Leads by source" summary="Google, Meta and other sources, then each table on its own">
                 <MethodologyDialog
                   description="Every figure in the Weekly MIS is computed from your imported CRM and income data for the selected week."

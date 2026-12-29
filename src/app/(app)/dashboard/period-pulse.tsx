@@ -2,10 +2,11 @@ import { serverEnv } from "@/config/server"
 import { dataAge } from "@/components/data-freshness"
 import { Pulse } from "@/components/dashboard/pulse"
 import { LEAD_PATH } from "@/lib/assistant/links"
-import { bdOverview, type BdOverview } from "@/lib/business-development/service"
+import { bdOverview, bdPaymentsReceived, type BdOverview } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { goalOf, nextActions } from "@/lib/dashboard/pulse"
 import { formatDate, formatRangeShort, type Range } from "@/lib/dates"
+import { safeErrorFacts } from "@/lib/db-errors"
 import { LEAD_TYPES } from "@/lib/domain"
 import { formatMoney } from "@/lib/format"
 import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
@@ -14,10 +15,10 @@ import { periodQuery, PRESETS } from "@/lib/period"
 import { can } from "@/lib/permissions"
 import {
   incomeTrendMonths,
-  moneyByCurrency,
+  moneyWithBd,
   previousRange,
+  receivedIn,
   unpaidByCurrency,
-  type BdIncome,
   type PlatformSummary,
 } from "@/lib/reporting/reports"
 
@@ -67,13 +68,13 @@ async function waiting(ctx: Ctx, unmapped: number | null, overview: Overview) {
 }
 
 /** The first screen of a report page for the period it shows. */
-export function PeriodPulse({
+export async function PeriodPulse({
   ctx,
   range,
   toDate,
   summary,
   noun,
-  bd,
+  withBd = false,
   overview = ownOverview(ctx),
   unmapped = null,
 }: {
@@ -82,16 +83,26 @@ export function PeriodPulse({
   toDate?: boolean
   summary: PlatformSummary
   noun: React.ComponentProps<typeof Pulse>["noun"]
-  bd?: Promise<BdIncome>
+  /** Only when this user may see Business Development money: its payments are then part of Money received and the goal. */
+  withBd?: boolean
   /** When the page reads more of it for itself. Its first date must be null: what is unpaid now. */
   overview?: Overview
   /** Share of enquiries from unmapped sources, when it is high enough to act on. */
   unmapped?: number | null
 }) {
-  const money = moneyByCurrency(ctx.engine, range)
-  // `bd` is only passed when this user may see Business Development money.
+  const previous = previousRange(range)
+  const months = incomeTrendMonths(range)
+  // One statement for the period, the one before it and every month of the chart. null: could not be read, and the card says so.
+  const paid = withBd
+    ? await bdPaymentsReceived([range, previous, ...months]).catch((e: unknown) => {
+        console.error("[pulse] business development:", safeErrorFacts(e))
+        return null
+      })
+    : undefined
+  const bd = paid === undefined ? undefined : (paid?.[0] ?? null)
+  const money = moneyWithBd(ctx.engine, range, bd)
   const unpaid = async () => {
-    const owed = bd ? ((await overview)?.owed[0] ?? null) : undefined
+    const owed = withBd ? ((await overview)?.owed[0] ?? null) : undefined
     return { rows: unpaidByCurrency(ctx.engine, ctx.today, owed), withBd: !!owed, missing: owed === null }
   }
   const goal = goalOf(money, ctx.engine.settings.baseCurrency, range, ctx.today, toDate)
@@ -102,10 +113,10 @@ export function PeriodPulse({
       }
       unpaid={unpaid()}
       goal={goal}
-      before={ctx.engine.collected(previousRange(range), null, goal.currency)}
-      trend={incomeTrendMonths(range).map((m) => ({
+      before={receivedIn(ctx.engine, previous, goal.currency, paid?.[1])}
+      trend={months.map((m, i) => ({
         from: m.from,
-        received: ctx.engine.collected(m, null, goal.currency),
+        received: receivedIn(ctx.engine, m, goal.currency, paid?.[i + 2]),
         goal: ctx.engine.target(m, null, goal.currency),
       }))}
       money={money}

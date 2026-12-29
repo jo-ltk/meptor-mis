@@ -68,8 +68,8 @@ export function Pulse({
   /** Received in the period before, in the goal's currency. */
   before: number
   trend: MoneyTrend
-  /** Business Development payments of the period; left out when this user has none to see. */
-  bd?: Promise<BdIncome>
+  /** Business Development payments of the period, already inside `money`. null: could not be read; left out: none to see. */
+  bd?: BdIncome
   /** Money billed and not paid as of today, whatever period is shown. */
   unpaid: UnpaidNow
   summary: PlatformSummary
@@ -176,13 +176,14 @@ function GoalCard({
   change: number | null
   trend: MoneyTrend
   noun: Noun
-  bd?: Promise<BdIncome>
+  bd?: BdIncome
   href?: string
   dates: string
 }) {
   const amount = (n: number) => formatMoney(n, goal.currency)
   const others = money.filter((m) => m.currency !== goal.currency && m.collected)
   const withGoal = trend.some((x) => x.goal > 0)
+  const fromBd = bd?.find((x) => x.currency === goal.currency)?.minor
   const points = trend.map((x): TrendPoint => {
     const name = formatMonth(x.from)
     return {
@@ -200,8 +201,8 @@ function GoalCard({
         <CardHead icon={TargetIcon} hue={195} side={<Badge variant={LOOK[goal.state]}>{GOAL_WORDS[goal.state]}</Badge>}>
             Money goal
             <MetricInfo label="the money goal">
-              Payments received on recruitment and HR services income, against the income target for the same dates. Currencies are never
-              added together.
+              All payments received (recruitment, HR services and Business Development, reversals taken off), against the income target for
+              the same dates. Currencies are never added together.
             </MetricInfo>
         </CardHead>
         <p className="mt-4 text-body-sm text-muted-foreground tabular-nums">
@@ -249,13 +250,10 @@ function GoalCard({
           </p>
         )}
         <p>
-          Recruitment and HR services.
-          {others.length > 0 && ` Also ${others.map((m) => formatMoney(m.collected, m.currency)).join(" and ")}.`}
-          {bd && (
-            <Suspense fallback={<span aria-hidden className="block h-5" />}>
-              <PlusBd bd={bd} goal={goal} />
-            </Suspense>
-          )}{" "}
+          {bd ? "Recruitment, HR services and Business Development." : "Recruitment and HR services."}
+          {bd === null && " Business Development payments could not be loaded."}
+          {fromBd ? ` Business Development brought ${amount(fromBd / 100)} of this.` : ""}
+          {others.length > 0 && ` Also ${others.map((m) => formatMoney(m.collected, m.currency)).join(" and ")}.`}{" "}
           <Link href={`/dashboard/income?${dates}`} className="whitespace-nowrap text-primary-ink underline-offset-4 hover:underline focus-visible:underline">
             Open income
           </Link>
@@ -301,22 +299,6 @@ export async function UnpaidLine({ unpaid }: { unpaid: UnpaidNow }) {
       ))}
       {missing && <p>Unpaid Business Development invoices could not be loaded.</p>}
     </div>
-  )
-}
-
-/** The goal is for recruitment and HR services only, so Business Development money is named beside it and never moves the bar. */
-async function PlusBd({ bd, goal }: { bd: Promise<BdIncome>; goal: Goal }) {
-  const paid = await bd
-  if (!paid) return " Business Development payments could not be loaded."
-  const parts = paid.filter((x) => x.minor !== 0).map((x) => formatMoney(x.minor / 100, x.currency))
-  if (!parts.length) return null
-  const same = paid.find((x) => x.currency === goal.currency)?.minor
-  return (
-    <>
-      {" "}
-      Business Development brought {parts.join(" and ")} more
-      {same ? `, ${formatMoney(Math.round(goal.got * 100 + same) / 100, goal.currency)} in all` : ""}.
-    </>
   )
 }
 

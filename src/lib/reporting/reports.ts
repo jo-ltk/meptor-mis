@@ -411,6 +411,20 @@ const withBdCurrencies = (m: MisEngine, bd: BdIncome | undefined) => {
 const allIncome = (m: MisEngine, r: Range, currency: string, bd: BdIncome | undefined) =>
   Math.round((m.collected(r, null, currency) + bdAmount(bd, currency)) * 100) / 100
 
+/**
+ * What "Money received" and the money goal count: moneyByCurrency plus Business Development payments (allIncome). Targets and outstanding
+ * stay as they are. `bd` null or left out: recruitment and HR services only, and the screen has to say so.
+ */
+export function moneyWithBd(m: MisEngine, r: Range, bd?: BdIncome): MoneyByCurrency[] {
+  const own = moneyByCurrency(m, r)
+  return withBdCurrencies(m, bd).map((currency) => {
+    const row = own.find((x) => x.currency === currency) ?? { currency, collected: 0, target: 0, achievement: null, outstanding: 0 }
+    const collected = allIncome(m, r, currency, bd)
+    return { ...row, collected, achievement: pct(collected, row.target) }
+  })
+}
+export const receivedIn = (m: MisEngine, r: Range, currency: string, bd?: BdIncome) => allIncome(m, r, currency, bd)
+
 /** Unpaid money by the same names everywhere. Totals only: recruitment and Business Development records are never merged. */
 export const UNPAID_BASIS = {
   own: "Recruitment and HR services outstanding",

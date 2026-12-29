@@ -4,19 +4,20 @@ import { rowsOf } from "@/db/rows"
 import type { DbOrTx } from "@/db"
 import { inRange } from "@/lib/dates"
 import { INCOME_STATUSES, INCOME_TYPE_LABEL, INCOME_STATUS_LABEL, type IncomeType } from "@/lib/domain"
+import { livePaymentSql } from "@/lib/business-development/received"
 import { paidParts, type IncomeBasis } from "@/lib/income-live"
 import { first, type SearchParams } from "@/lib/period"
 import type { MisEngine } from "@/lib/reporting/engine"
 import type { IncomeRow } from "./income-client"
 import type { OpenIncome } from "./income-extras-client"
-import { INCOME_PAGE, INCOME_SORTS, type IncomeQuery } from "./income-query"
+import { INCOME_PAGE, INCOME_SORTS, listOrder, type BdRow, type IncomeQuery } from "./income-query"
 
 export function incomeQuery(sp: SearchParams): IncomeQuery {
   const pick = <T extends string>(list: readonly T[], value: string | undefined) => list.find((x) => x === value)
   return {
     search: (first(sp.q) ?? "").trim(),
     status: pick(INCOME_STATUSES, first(sp.status)) ?? "",
-    type: pick(["candidate", "employer"], first(sp.type)) ?? "",
+    type: pick(["candidate", "employer", "hr_service"], first(sp.type)) ?? "",
     sort: pick(INCOME_SORTS.map((x) => x.value), first(sp.sort)) ?? "",
     show: Math.max(INCOME_PAGE, Math.trunc(Number(first(sp.show))) || 0),
   }
@@ -50,12 +51,8 @@ export function incomeRows(
           x?.toLowerCase().includes(q),
         )),
   )
-  const direction = query.sort === "oldest" || query.sort === "lowest" ? 1 : -1
-  const key = (i: (typeof m.income)[number]) => (query.sort === "highest" || query.sort === "lowest" ? i.amount : i.incomeDate)
-  found.sort((a, b) => {
-    const [x, y] = [key(a), key(b)]
-    return x === y ? (a.id < b.id ? 1 : -1) : (x < y ? -1 : 1) * direction
-  })
+  const order = listOrder(query.sort)
+  found.sort((a, b) => order({ id: a.id, date: a.incomeDate, amount: a.amount }, { id: b.id, date: b.incomeDate, amount: b.amount }))
   const basis = { range, asOf: m.refDate(range) }
   const row = (i: (typeof m.income)[number]): IncomeRow => ({
     id: i.id,
@@ -82,6 +79,43 @@ export function incomeRows(
     any: inPeriod.length > 0,
     others: m.income.filter((i) => changed.has(i.id) && types.includes(i.type) && !onScreen.has(i.id)).map(row),
   }
+}
+
+/**
+ * The Business Development half of the combined list: payments dated in the period. They have no income status or type, so a filter on
+ * either leaves them out ("Paid" keeps them).
+ */
+export async function bdPaymentRows(db: DbOrTx, { range, query }: { range: IncomeBasis["range"]; query: IncomeQuery }) {
+  if (query.type || (query.status && query.status !== "paid")) return { rows: [] as BdRow[], total: 0 }
+  const like = `%${query.search.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`
+  const signed = sql`CASE WHEN p.reverses_payment_id IS NULL THEN p.amount_minor ELSE -p.amount_minor END`
+  const order = {
+    "": sql`p.payment_date DESC`,
+    oldest: sql`p.payment_date ASC`,
+    highest: sql`${signed} DESC`,
+    lowest: sql`${signed} ASC`,
+  }[query.sort]!
+  const result = await db.execute(sql`
+    SELECT p.id, p.company_id AS "companyId", c.name AS company, p.payment_date::text AS date, (${signed})::float8 / 100 AS amount,
+           p.currency, p.method, p.reference, (p.reverses_payment_id IS NOT NULL) AS reversal, (count(*) OVER ())::int AS total
+    FROM bd_payments p
+    JOIN bd_companies c ON c.id = p.company_id
+    WHERE p.payment_date BETWEEN ${range.from} AND ${range.to} AND ${livePaymentSql("p")}
+      ${query.search ? sql`AND (lower(c.name) LIKE ${like} OR lower(p.reference) LIKE ${like} OR lower(p.method) LIKE ${like})` : sql``}
+    ORDER BY ${order}, p.id DESC
+    LIMIT ${query.show}
+  `)
+  const rows = rowsOf(result) as (BdRow & { total: number })[]
+  return { rows: rows.map((r): BdRow => ({ ...r })), total: rows[0]?.total ?? 0 }
+}
+
+/** Keeps the first `show` lines of the two halves together; each half already holds its own first `show`. */
+export function combinedPage(income: IncomeRow[], bd: BdRow[], query: IncomeQuery) {
+  const order = listOrder(query.sort)
+  const kept = new Set(
+    [...income.map((r) => ({ id: r.id, date: r.incomeDate, amount: r.amount })), ...bd].sort(order).slice(0, query.show).map((r) => r.id),
+  )
+  return { income: income.filter((r) => kept.has(r.id)), bd: bd.filter((r) => kept.has(r.id)), cut: income.filter((r) => !kept.has(r.id)) }
 }
 
 const OPEN_CHOICES = 20

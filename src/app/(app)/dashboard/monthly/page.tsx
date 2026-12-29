@@ -126,16 +126,17 @@ async function Content({ searchParams }: Props) {
         bdMissing ? null : <NoDataEmpty canImport={ctx.canImport} />
       ) : (
         <>
+          {/* Also when only Business Development money came in: it is part of Money received and the goal. */}
+          <PeriodPulse
+            ctx={ctx}
+            range={currentMonth}
+            summary={summary}
+            noun="month"
+            withBd={bdOn}
+            overview={bdOn ? Promise.resolve(overview) : undefined}
+          />
           {hasRecruitment && (
             <>
-              <PeriodPulse
-                ctx={ctx}
-                range={currentMonth}
-                summary={summary}
-                noun="month"
-                bd={bdOn ? Promise.resolve(overview?.received[0] ?? null) : undefined}
-                overview={bdOn ? Promise.resolve(overview) : undefined}
-              />
               <Disclosure title="Leads by source" summary={`Google, Meta and other sources, compared with ${prevName}`}>
                 <MethodologyDialog
                   description="Every figure in the Monthly MIS is computed from your imported CRM and income data for the selected month."

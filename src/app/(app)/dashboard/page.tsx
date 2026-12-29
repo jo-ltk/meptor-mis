@@ -190,7 +190,7 @@ async function Dashboard({ searchParams }: Props) {
         toDate={ctx.preset === "fytd" || ctx.preset === "last_12_months"}
         summary={platformSummary(ctx.engine, ctx.range)}
         noun="period"
-        bd={overview?.then((x) => x?.received[0] ?? null)}
+        withBd={bdOn}
         overview={overview}
       />
     ),

@@ -7,9 +7,17 @@
  */
 import { createContext, useCallback, useContext, useMemo, useState } from "react"
 import { pendingTargetChanges, type TargetChange, type TargetKey } from "@/lib/target-changes"
+import type { TargetRow } from "./income-client"
 
-type Ctx = { pending: ReadonlyMap<string, TargetChange>; publish: (id: string, change: TargetChange) => void }
-const TargetLiveContext = createContext<Ctx>({ pending: new Map(), publish: () => {} })
+/** The goal the card at the top asked to open: a new one, or the one to edit. The goals list owns the form and the save. */
+export type GoalAsk = TargetRow | "new" | null
+type Ctx = {
+  pending: ReadonlyMap<string, TargetChange>
+  publish: (id: string, change: TargetChange) => void
+  asked: GoalAsk
+  ask: (goal: GoalAsk) => void
+}
+const TargetLiveContext = createContext<Ctx>({ pending: new Map(), publish: () => {}, asked: null, ask: () => {} })
 
 export function TargetLiveProvider({ data, children }: { data: TargetKey[]; children: React.ReactNode }) {
   const [changes, setChanges] = useState<ReadonlyMap<string, TargetChange>>(new Map())
@@ -21,7 +29,8 @@ export function TargetLiveProvider({ data, children }: { data: TargetKey[]; chil
     if (kept.size !== changes.size) setChanges(kept)
   }
   const publish = useCallback((id: string, change: TargetChange) => setChanges((m) => new Map(m).set(id, change)), [])
-  const value = useMemo(() => ({ pending: pendingTargetChanges(changes, data), publish }), [changes, data, publish])
+  const [asked, ask] = useState<GoalAsk>(null)
+  const value = useMemo(() => ({ pending: pendingTargetChanges(changes, data), publish, asked, ask }), [changes, data, publish, asked])
   return <TargetLiveContext.Provider value={value}>{children}</TargetLiveContext.Provider>
 }
 

@@ -4,10 +4,10 @@ import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import { toast } from "sonner"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { EmptyState } from "@/components/empty-state"
+import { HoverLink as Link } from "@/components/hover-link"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
 import { FilterButton } from "@/components/records/filter-button"
 import { ListSearch, ShowMore } from "@/components/records/list-parts"
@@ -32,11 +32,10 @@ import { useSubmissionKey } from "@/components/form/submission-key"
 import { deleteIncomeRecord, deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
 import { withPayment } from "@/lib/income-live"
 import { SAVED_ROW_MS, useIncomeLive } from "./income-live"
-import { INCOME_PAGE, INCOME_SORTS, type IncomeQuery } from "./income-query"
+import { INCOME_PAGE, INCOME_SORTS, listOrder, type BdRow, type IncomeQuery } from "./income-query"
 import { useTargetLive } from "./target-live"
 import { useRedrawAfterSave } from "@/lib/page-drawn"
-import { NAME_TAP, TAB, TAB_LIST } from "@/components/sdk/styles"
-import { GlidePill } from "@/components/sdk/glide-pill"
+import { NAME_TAP } from "@/components/sdk/styles"
 
 /** The forms are only downloaded when somebody goes to open one. */
 const loadForms = () => import("./income-forms")
@@ -79,36 +78,6 @@ function CurrencyPicker({ value, options, onChange }: { value: string; options: 
   )
 }
 
-export type IncomeTab = { value: string; label: string; content: React.ReactNode }
-
-/** The parts of the income page, one at a time. A part stays mounted once hidden, so a save in one still reaches the others. */
-export function IncomeTabs({ items }: { items: IncomeTab[] }) {
-  return (
-    <Tabs defaultValue={items[0].value} className="grid min-w-0 gap-4">
-      <TabsList
-        aria-label="Parts of this page"
-        className={cn(TAB_LIST, "w-fit")}
-      >
-        <GlidePill />
-        {items.map((x) => (
-          <TabsTab
-            key={x.value}
-            value={x.value}
-            className={TAB}
-          >
-            {x.label}
-          </TabsTab>
-        ))}
-      </TabsList>
-      {items.map((x) => (
-        <TabsPanel key={x.value} value={x.value} keepMounted className="grid min-w-0 gap-4 outline-none data-closed:hidden [&[hidden]]:hidden">
-          {x.content}
-        </TabsPanel>
-      ))}
-    </Tabs>
-  )
-}
-
 export function IncomeCharts({
   monthly,
   weekly,
@@ -138,6 +107,33 @@ export function IncomeCharts({
         series={[{ key: `collected_${cur}`, label: "Got", color: 1 }]}
       />
     </div>
+  )
+}
+
+/** Money received in each month of the period: recruitment and HR records, and Business Development payments, stacked. */
+export function MonthlyCollected({
+  data,
+  currencies,
+  base,
+  series,
+}: {
+  data: Record<string, string | number>[]
+  currencies: string[]
+  base: string
+  series: { key: "income" | "bd"; label: string }[]
+}) {
+  const [cur, setCur] = useState(currencies.includes(base) ? base : currencies[0])
+  return (
+    <BarsChart
+      title="Collected per month"
+      description={`Money received by payment date (${cur})`}
+      emptyMessage="No money received in this period yet. Press Add money when someone pays."
+      action={<CurrencyPicker value={cur} options={currencies} onChange={setCur} />}
+      data={data}
+      currency={cur}
+      stacked
+      series={series.map((s) => ({ key: `${s.key}_${cur}`, label: s.label, color: s.key === "bd" ? 2 : 1 }))}
+    />
   )
 }
 
@@ -184,7 +180,22 @@ export function IncomeTable({
   consultants = [],
   allowedTypes,
   nextId = "",
+  money,
+  bd = NO_BD,
+  bdTotal = 0,
+  bdAny = false,
+  bdHref,
+  emptyHint,
 }: {
+  /** The "Add money" button, shown beside "Add income record". */
+  money?: React.ReactNode
+  /** Business Development payments listed with the income records, and how many there are in all. */
+  bd?: BdRow[]
+  bdTotal?: number
+  bdAny?: boolean
+  bdHref?: string
+  /** What to do next when the list has nothing yet. */
+  emptyHint?: React.ReactNode
   /** The first records of this period, search and filter. */
   data: IncomeRow[]
   /** How many there are in all. */
@@ -281,6 +292,26 @@ export function IncomeTable({
       setDeleting(null)
     }
   }
+  const hasAny = any || bdAny
+  const incomeLines = shownData.map((r) => ({
+    id: r.id,
+    date: r.incomeDate,
+    amount: r.amount,
+    node: (
+      <IncomeItem
+        key={r.id}
+        row={r}
+        busy={deleting === r.id}
+        onEdit={canManage ? () => setRecord(r) : undefined}
+        onDelete={canDelete ? () => void remove(r) : undefined}
+      />
+    ),
+  }))
+  const lines = bd.length
+    ? [...incomeLines, ...bd.map((r) => ({ id: r.id, date: r.date, amount: r.amount, node: <BdItem key={r.id} row={r} /> }))].sort(
+        listOrder(query.sort),
+      )
+    : incomeLines
   const close = () => {
     setCreating(false)
     setRecord(null)
@@ -387,7 +418,7 @@ export function IncomeTable({
       onPointerEnter={() => void loadForms()}
     >
       <div className="flex flex-wrap gap-2 border-b border-border p-4 sm:p-5">
-        {any && (
+        {hasAny && (
           <>
             <ListSearch
               aria-label="Search income"
@@ -420,34 +451,47 @@ export function IncomeTable({
             />
           </>
         )}
-        {canManage && (
-          <Button variant="ghost" size="lg" className="ms-auto" onClick={() => setCreating(true)}>
-            <PlusIcon />
-            Add income record
-          </Button>
+        {(money || canManage) && (
+          <div className="ms-auto flex flex-wrap items-start justify-end gap-x-4 gap-y-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
+            {money && (
+              <div className="grid justify-items-center gap-1">
+                {money}
+                <p className="text-center text-caption text-muted-foreground">Someone paid you</p>
+              </div>
+            )}
+            {canManage && (
+              <div className="grid justify-items-center gap-1">
+                <Button variant="outline" className="max-sm:h-10 max-sm:w-full" onClick={() => setCreating(true)}>
+                  <PlusIcon />
+                  Add income record
+                </Button>
+                <p className="text-center text-caption text-muted-foreground">Someone will pay you</p>
+              </div>
+            )}
+          </div>
         )}
       </div>
-      {shownData.length ? (
+      {lines.length ? (
         <>
           <ul aria-label="Income list" className="divide-y divide-border">
-            {shownData.map((r) => (
-              <IncomeItem
-                key={r.id}
-                row={r}
-                busy={deleting === r.id}
-                onEdit={canManage ? () => setRecord(r) : undefined}
-                onDelete={canDelete ? () => void remove(r) : undefined}
-              />
-            ))}
+            {lines.map((l) => l.node)}
           </ul>
-          <ShowMore shown={data.length} total={total} step={INCOME_PAGE} />
+          <ShowMore shown={data.length + bd.length} total={total + bdTotal} step={INCOME_PAGE} />
         </>
       ) : (
         <EmptyState
           bordered={false}
-          title={any ? "Nothing matches" : "No income in this period"}
-          description={any ? "Try another word or another filter." : "Records dated, billed or paid in this period show here."}
+          title={hasAny ? "Nothing matches" : "No money here yet"}
+          description={hasAny ? "Try another word or another filter." : emptyHint}
         />
+      )}
+      {bdHref && (
+        <p className="border-t border-border px-4 py-3 text-body-sm text-muted-foreground sm:px-5">
+          Business Development payments are added on their invoices.{" "}
+          <Link href={bdHref} className="font-medium text-primary underline underline-offset-4">
+            Open Business Development payments
+          </Link>
+        </p>
       )}
       {canManage && (creating || record) && (
         <IncomeForm
@@ -464,6 +508,32 @@ export function IncomeTable({
   )
 }
 
+const NO_BD: BdRow[] = []
+const ROW =
+  "relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-x-3 gap-y-2 px-4 py-4 text-sm transition-colors hover:bg-accent/40 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(8rem,auto)_2.5rem] sm:items-center sm:px-5"
+
+function BdItem({ row }: { row: BdRow }) {
+  return (
+    <li className={ROW}>
+      <div className="min-w-0 max-sm:col-span-3">
+        <Link
+          href={`/dashboard/companies/${row.companyId}/balance`}
+          className={cn(NAME_TAP, "max-w-full text-base leading-6 font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset")}
+        >
+          {row.company}
+        </Link>
+        <p className="text-body-sm text-muted-foreground">
+          {["Business Development", formatDate(row.date), row.method, row.reference].filter(Boolean).join(" · ")}
+        </p>
+      </div>
+      <div>
+        <StatusBadge tone={row.reversal ? "destructive" : "success"}>{row.reversal ? "Reversal" : "Paid"}</StatusBadge>
+      </div>
+      <p className="text-right font-medium tabular-nums max-sm:col-span-2">{formatMoney(row.amount, row.currency)}</p>
+    </li>
+  )
+}
+
 function IncomeItem({ row, busy, onEdit, onDelete }: { row: IncomeRow; busy: boolean; onEdit?: () => void; onDelete?: () => void }) {
   const name = row.related ?? row.externalId
   const more = [
@@ -472,12 +542,7 @@ function IncomeItem({ row, busy, onEdit, onDelete }: { row: IncomeRow; busy: boo
     row.consultant,
   ].filter(Boolean)
   return (
-    <li
-      className={cn(
-        "relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-x-3 gap-y-2 px-4 py-4 text-sm transition-colors hover:bg-accent/40 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(8rem,auto)_2.5rem] sm:items-center sm:px-5",
-        busy && "opacity-60",
-      )}
-    >
+    <li className={cn(ROW, busy && "opacity-60")}>
       <div className="min-w-0 max-sm:col-span-3 max-sm:pe-10">
         {onEdit ? (
           <button
@@ -538,16 +603,12 @@ export function TargetsCard({
   )
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<TargetRow | null>(null)
-  const close = () => {
-    setOpen(false)
-    setEditing(null)
-  }
   const [deleting, setDeleting] = useState<string | null>(null)
   // Same stale-refresh guard as the income table: a saved/deleted target shows its new state at once and
   // reconciles when the refreshed data matches (at most SAVED_ROW_MS, then the server row wins).
   const [savedTargets, setSavedTargets] = useState<Record<string, TargetRow>>({})
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set())
-  const { publish } = useTargetLive()
+  const { publish, asked, ask } = useTargetLive()
   const shownTargets = useMemo(() => {
     const inData = new Set(data.map((t) => t.id))
     const created = Object.values(savedTargets).filter((t) => !inData.has(t.id) && !deletedIds.has(t.id))
@@ -596,9 +657,10 @@ export function TargetsCard({
       currency: value("currency"),
       notes: value("notes").trim() || null,
     }
-    const r = await saveTarget({ ...entry, id: editing?.id, periodStart: value("periodStart"), targetAmount: amount })
+    const edited = asked && asked !== "new" ? asked : editing
+    const r = await saveTarget({ ...entry, id: edited?.id, periodStart: value("periodStart"), targetAmount: amount })
     if (!r.ok) return { error: r.error, fields: r.fields }
-    toast.success(editing ? "Goal updated." : "Goal created.", { id: "target", description: "Progress is now measured against it." })
+    toast.success(edited ? "Goal updated." : "Goal created.", { id: "target", description: "Progress is now measured against it." })
     if (r.data.id) rememberTarget({ ...entry, id: r.data.id, periodStart: r.data.periodStart, amount })
     redraw()
   }
@@ -651,6 +713,12 @@ export function TargetsCard({
       </Button>
     </div>
   )
+  const editGoal = asked && asked !== "new" ? asked : editing
+  const close = () => {
+    setOpen(false)
+    setEditing(null)
+    ask(null)
+  }
   const columns: ColumnDef<TargetRow, unknown>[] = [
     {
       accessorKey: "periodStart",
@@ -711,7 +779,9 @@ export function TargetsCard({
           </CardAction>
         )}
       </CardHeader>
-      {(open || editing) && <GoalForm editing={editing} types={targetTypes} currencies={currencies} today={today} action={save} onClose={close} />}
+      {canManage && (open || editGoal || asked) && (
+        <GoalForm editing={editGoal} types={targetTypes} currencies={currencies} today={today} action={save} onClose={close} />
+      )}
       <CardContent>
         <DataTable
           columns={columns}
