@@ -484,6 +484,13 @@
       "when": 1798000000008,
       "tag": "0068_employee_rows_once_per_query",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798000000009,
+      "tag": "0069_erase_organisation_data",
+      "breakpoints": true
     }
   ]
 }

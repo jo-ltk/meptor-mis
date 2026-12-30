@@ -11,6 +11,7 @@ import { requirePage } from "@/lib/session"
 import { getConfig, getSettings, inCurrentOrg } from "@/lib/settings"
 import { SettingsNav } from "@/components/settings/settings-nav"
 import { SettingsTabs } from "./settings-client"
+import { DangerZone } from "./danger-zone"
 import { organisationPageData, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { canOrg } from "@/lib/organisation-permissions"
 import { isDeploymentKillSwitch } from "@/lib/assistant/gate"
@@ -78,6 +79,7 @@ async function Content() {
             : null
         }
       />
+      {active && canOrg(active.role, "org:settings:manage") && <DangerZone />}
     </PageContainer>
   )
 }

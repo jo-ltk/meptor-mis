@@ -27,6 +27,8 @@ export interface Storage {
   /** URL the browser can PUT one new file to, or null when uploads must go through our own server. Never overwrites. */
   createSignedUpload(key: string): Promise<string | null>
   exists(key: string): Promise<boolean>
+  /** A file already gone is not an error. */
+  remove(key: string): Promise<void>
 }
 
 const SIGNED_TTL_SECONDS = 300
@@ -104,6 +106,10 @@ class LocalStorage implements Storage {
     }
   }
 
+  async remove(key: string) {
+    await fs.rm(this.file(key), { force: true })
+  }
+
   async createSignedDownload(key: string, filename: string) {
     const exp = Math.floor(Date.now() / 1000) + SIGNED_TTL_SECONDS
     const sig = signPayload(`get|${key}|${exp}|${filename}`)
@@ -174,6 +180,10 @@ class SupabaseStorage implements Storage {
   /** False only when the service says so: when it does not answer, "the file is gone" would be a guess. */
   exists(key: string) {
     return this.call("check", `info/authenticated/${this.objectPath(key)}`, { ms: SIGN_MS, headers: this.headers(), missing: () => false }, async () => true)
+  }
+
+  async remove(key: string) {
+    await this.call("delete", this.objectPath(key), { ms: SIGN_MS, method: "DELETE", headers: this.headers(), missing: () => {} }, async () => {})
   }
 
   private sign<T>(what: string, path: string, body: unknown) {
