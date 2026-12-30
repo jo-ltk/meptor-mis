@@ -7,7 +7,17 @@ import { BdList, BdStatus } from "@/components/business-development/bd-list"
 import { CompanyForm } from "@/components/business-development/company-form"
 import { PopupButton } from "@/components/business-development/popup"
 import { BdPage } from "@/components/business-development/bd-page"
-import { BdArchivedNotice, BdArchiveSection, BdCard, BdChanges, BdCursorPager, BdFacts, BdLink, BdSaved, str } from "@/components/business-development/shared"
+import {
+  BdArchivedNotice,
+  BdArchiveSection,
+  BdCard,
+  BdChanges,
+  BdCursorPager,
+  BdFacts,
+  BdLink,
+  BdSaved,
+  str,
+} from "@/components/business-development/shared"
 import { NewEnquiryButton, StepButton } from "@/components/business-development/steps"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { SectionHeading } from "@/components/sdk/surface"
@@ -18,7 +28,7 @@ import { formatDate } from "@/lib/dates"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ClientOverview } from "./client-overview"
+import { ClientMoney, ClientOverview } from "./client-overview"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 export const metadata = { title: "Business Development · Company" }
@@ -60,28 +70,35 @@ async function Content({ params, searchParams }: Props) {
         </div>
       )}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
-        <section aria-labelledby="client-enquiries" className="grid min-w-0 gap-3">
-          <SectionHeading id="client-enquiries" title="Enquiries" />
-          <BdList
-            label="Enquiries"
-            rows={detail.enquiries.map((e) => {
-              const step = active ? enquiryStep({ id: e.id, status: e.status, company: c.name }, access.can) : null
-              return {
-                id: e.id,
-                href: `/dashboard/enquiries/${e.id}`,
-                title: e.description || services.find((x) => x.id === e.serviceTypeId)?.name || "Enquiry",
-                facts: [
-                  formatDate(e.enquiryDate),
-                  e.description && services.find((x) => x.id === e.serviceTypeId)?.name,
-                  employees.find((x) => x.id === e.assigneeId)?.name ?? (e.assigneeId ? "Inactive user" : "Unassigned"),
-                ],
-                status: <BdStatus status={e.status} />,
-                action: step && <StepButton step={step} size="sm" variant="secondary" />,
-              }
-            })}
-            empty={{ title: "No enquiries yet", description: newEnquiry ? "Press New enquiry when they ask for something." : undefined }}
-          />
-        </section>
+        <div className="grid min-w-0 gap-4">
+          <section aria-labelledby="client-enquiries" className="grid min-w-0 gap-3">
+            <SectionHeading id="client-enquiries" title="Enquiries" />
+            <BdList
+              label="Enquiries"
+              rows={detail.enquiries.map((e) => {
+                const step = active ? enquiryStep({ id: e.id, status: e.status, company: c.name }, access.can) : null
+                return {
+                  id: e.id,
+                  href: `/dashboard/enquiries/${e.id}`,
+                  title: e.description || services.find((x) => x.id === e.serviceTypeId)?.name || "Enquiry",
+                  facts: [
+                    formatDate(e.enquiryDate),
+                    e.description && services.find((x) => x.id === e.serviceTypeId)?.name,
+                    employees.find((x) => x.id === e.assigneeId)?.name ?? (e.assigneeId ? "Inactive user" : "Unassigned"),
+                  ],
+                  status: <BdStatus status={e.status} />,
+                  action: step && <StepButton step={step} size="sm" variant="secondary" />,
+                }
+              })}
+              empty={{ title: "No enquiries yet", description: newEnquiry ? "Press New enquiry when they ask for something." : undefined }}
+            />
+          </section>
+          {active && (
+            <Suspense fallback={<Skeleton className="h-36 rounded-xl" />}>
+              <ClientMoney companyId={id} access={access} />
+            </Suspense>
+          )}
+        </div>
         <BdCard
           title="Details"
           action={
