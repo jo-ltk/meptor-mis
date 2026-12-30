@@ -13,6 +13,8 @@
  * Pure module: the caller supplies `ask`, so tests never touch the network.
  */
 
+import { phoneFromCell } from "@/lib/phone"
+
 export const MIN_COLUMN_CONFIDENCE = 0.75
 export const MATCH_TIMEOUT_MS = 12_000
 /** Longer when the section itself is unknown: without an answer the user has to be asked. */
@@ -45,7 +47,9 @@ export function kindOf(value: unknown): Kind {
   if (s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return "email"
   if (/^\d{4}-\d{1,2}-\d{1,2}/.test(s) || /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(s)) return "date"
   const digits = s.replace(/\D/g, "")
-  if (/^\+?[\d\s().,-]+$/.test(s) && digits.length >= 10 && digits.length <= 13) return "phone"
+  // A labelled or two-number cell ("98410 72316 (WhatsApp)") is still a phone column; words are not.
+  const found = phoneFromCell(s)
+  if (found?.clean && digits.length >= 10 && digits.length <= 13) return "phone"
   if (/^₹?\s*-?[\d,]+(\.\d+)?$/.test(s)) return "number"
   return "text"
 }

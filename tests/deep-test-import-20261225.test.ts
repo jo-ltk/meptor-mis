@@ -97,7 +97,7 @@ describe("N1: money entered twice is not added by default", () => {
 })
 
 describe("N2: an import follows the rules of the forms", () => {
-  it.each(["12345", "9999990001", "98470 1234", "98470 43210 Ravi"])("phone %s is refused, and not saved", async (phone) => {
+  it.each(["12345", "9999990001", "98470 1234"])("phone %s is refused, and not saved", async (phone) => {
     const c = await check("candidate", ["Name,Phone", `Bad ${phone},${phone}`])
     expect(c).toMatchObject({ statuses: ["invalid"], add: 0 })
     expect(await c.save()).toMatchObject({ inserted: 0, rejected: 1 })

@@ -18,7 +18,7 @@ import {
 import { FIELDS, NAME_FIELD, type FieldDef } from "./fields"
 import { emailProblem, positionsProblem } from "@/lib/entry-rules"
 import { incomeRecordSchema, paymentSchema, targetSchema } from "@/lib/entry-validation"
-import { phoneProblem, phoneShapeProblem, plainDigits } from "@/lib/phone"
+import { phoneFromCell, phoneProblem, phoneShapeProblem } from "@/lib/phone"
 
 /** Same limit as the manual candidate / lead forms. */
 const NAME_MAX_LENGTH = 180
@@ -297,17 +297,21 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         break
       }
       case "phone": {
-        const typed = plainDigits(cleanText(typeof v === "number" ? String(Math.round(v)) : v) ?? "")
-        const p = normalisePhone(typed)
-        if (!p) {
+        const cell = cleanText(typeof v === "number" ? String(Math.round(v)) : v) ?? ""
+        const found = phoneFromCell(cell)
+        if (!found) {
           // Words, not a number ("none", "call me maybe"): keep the row, leave the phone empty.
           out[f.key] = null
-          add(f, "warning", "invalid_phone", `Phone "${typed}" is not a valid phone number and will be left empty.`, v)
+          add(f, "warning", "invalid_phone", `Phone "${cell}" is not a valid phone number and will be left empty.`, v)
         } else {
-          // The rule of the forms. Letters next to the digits would be lost, so they are refused as well.
-          const problem = (ctx.allowMadeUpPhones ? phoneShapeProblem : phoneProblem)(/\p{L}/u.test(typed) ? typed : p)
+          // The number is kept even when the cell has words or a second number, so the candidate is not lost.
+          // Only the first number is taken; the warning tells staff to check the cell.
+          const p = found.phone
+          const problem = (ctx.allowMadeUpPhones ? phoneShapeProblem : phoneProblem)(p)
           out[f.key] = problem ? null : p
-          if (problem) add(f, "error", "invalid_phone", `Phone "${typed}": ${problem}`, v)
+          if (problem) add(f, "error", "invalid_phone", `Phone "${cell}": ${problem}`, v)
+          else if (!found.clean || found.extra)
+            add(f, "warning", "phone_extracted", `Phone "${cell}" has words or more than one number. Only ${p} was taken; check the cell.`, v)
         }
         break
       }

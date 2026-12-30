@@ -129,7 +129,8 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
       aliases: ["name", "full name", "candidate", "applicant name", "applicant", "candidate full name", "person", "employee name", "staff name", "name of candidate", "candidate's name", "name of applicant", "applicant's name"],
       template: true,
     },
-    common.phone,
+    // "Contact" is the phone in most candidate sheets; it stays a person's name for employers and BD.
+    { ...common.phone, aliases: [...(common.phone.aliases ?? []), "contact"] },
     common.email,
     common.source,
     common.current_stage,

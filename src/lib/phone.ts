@@ -54,6 +54,34 @@ export function plainDigits(text: string): string {
     .replace(/(?<=\d\s?)[\u2010-\u2015\u2212](?=\s?\d)/g, "-")
 }
 
+const BIDI_AND_INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g
+/** Bracketed labels with words in them, "(WhatsApp)" or "(Mobile)". Brackets with only digits, such as an area code "(0484)", stay. */
+const LABEL = /\([^()]*\p{L}[^()]*\)/gu
+const NUMBER_RUN = /\+?\d(?:[\d\s().\-]*\d)?/g
+
+/**
+ * The phone number a spreadsheet cell holds. Exported and pasted cells often carry more than the number: a label
+ * ("98410 72316 (WhatsApp)"), a second number ("+91 98410 72316 / 98410 11223"), a float's ".0" ("9841072316.0"), an invisible
+ * mark before the "+", or "00" for "+". The first number is kept; `extra` counts the others and `clean` is false when words
+ * were in the cell. Null when the cell has no number at all.
+ */
+export function phoneFromCell(raw: unknown): { phone: string; extra: number; clean: boolean } | null {
+  const text = plainDigits(String(raw ?? ""))
+    .replace(BIDI_AND_INVISIBLE, "")
+    .replace(LABEL, " ")
+    .replace(/\.0+\s*$/, "")
+  const runs = text.match(NUMBER_RUN) ?? []
+  const first = runs[0]
+  if (!first) return null
+  let digits = first.replace(/\D/g, "")
+  let plus = first.startsWith("+")
+  if (!plus && digits.startsWith("00")) {
+    plus = true
+    digits = digits.slice(2)
+  }
+  return { phone: (plus ? "+" : "") + digits, extra: runs.length - 1, clean: !/\p{L}/u.test(text) }
+}
+
 /**
  * Shape-only validation: allowed characters and a whole number of digits, ignoring whether the
  * digits look like a placeholder. CV extraction uses this so the number as printed is shown to
