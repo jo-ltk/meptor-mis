@@ -327,7 +327,7 @@ export function ConsultantsCard({
   }
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="max-sm:flex max-sm:flex-col max-sm:items-start">
         <CardTitle>HR service consultants: budget, income and feedback</CardTitle>
         <CardDescription>
           Income is what was collected in the period on HR-service income assigned to the consultant. The budget estimate for the consultant
