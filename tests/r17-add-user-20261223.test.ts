@@ -1,5 +1,6 @@
 /** An administrator creates an account with e-mail and password: no message is sent, and the person signs in at once with the given role. */
 import { PGlite } from "@electric-sql/pglite"
+import { APIError } from "better-auth/api"
 import { eq } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/pglite"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -72,4 +73,15 @@ it("creates, signs in, keeps the session, hashes the password, records it and se
   expect(mail).not.toHaveBeenCalled()
 
   await expect(addMemberWithSignIn(boss, TEST_ORG_ID, { name: "Again", email: "new.person@example.com", role: "viewer", password })).rejects.toThrow(/already exists/)
+})
+
+// The first check sees only this organisation's members (row security, which PGlite skips), so for somebody else's account it is
+// Better Auth that refuses the address. The form must say why.
+it("says the email is taken when only the sign-in service can see the account", async () => {
+  const boss = { id: "r17-boss", name: "Boss", email: "boss@example.com", role: "admin" } as CurrentUser
+  const spy = vi.spyOn(getAuth().api, "createUser").mockRejectedValueOnce(new APIError("BAD_REQUEST", { code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" }))
+  await expect(
+    addMemberWithSignIn(boss, TEST_ORG_ID, { name: "Rose", email: "elsewhere@example.com", role: "manager", password: "First-Password-17" }),
+  ).rejects.toThrow("This email is not available. Please use a different email.")
+  spy.mockRestore()
 })

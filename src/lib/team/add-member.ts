@@ -1,4 +1,5 @@
 import "server-only"
+import { isAPIError } from "better-auth/api"
 import { eq, sql } from "drizzle-orm"
 import { rowsOf } from "@/db/rows"
 import { getAuthDb, getDb } from "@/db"
@@ -39,9 +40,16 @@ export async function addMemberWithSignIn(
   })
   // Better Auth's own role is the account role; the organisation role decides permissions inside this organisation.
   const userId = (
-    await getAuth().api.createUser({
-      body: { name: input.name.trim(), email, password: input.password, role: appRoleForOrgRole(input.role) },
-    })
+    await getAuth()
+      .api.createUser({
+        body: { name: input.name.trim(), email, password: input.password, role: appRoleForOrgRole(input.role) },
+      })
+      // The check above sees only this organisation's members; an account held elsewhere is refused here.
+      .catch((e: unknown) => {
+        if (isAPIError(e) && e.body?.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL")
+          throw new PermissionError("This email is not available. Please use a different email.")
+        throw e
+      })
   ).user.id
   try {
     const res = await getDb().execute(
