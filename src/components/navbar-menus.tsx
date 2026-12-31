@@ -9,7 +9,6 @@ import {
   CircleUserRoundIcon,
   EyeIcon,
   LogOutIcon,
-  MonitorIcon,
   MoonIcon,
   ShieldCheckIcon,
   ShieldIcon,
@@ -125,7 +124,6 @@ export function CreateMenu({ actions, trigger, startOpen }: Reached & { actions:
 const THEMES: { value: string; label: string; icon: LucideIcon }[] = [
   { value: "light", label: "Light", icon: SunIcon },
   { value: "dark", label: "Dark", icon: MoonIcon },
-  { value: "system", label: "System", icon: MonitorIcon },
 ]
 
 const DEMO_ROLE_ICON: Record<Role, LucideIcon> = {
@@ -211,7 +209,7 @@ export function ProfileMenu({ user, demoRole, trigger, startOpen }: Reached & { 
             <MenuSeparator className={SEPARATOR} />
           </>
         )}
-        <MenuRadioGroup value={theme ?? "system"} onValueChange={(value) => setTheme(String(value))}>
+        <MenuRadioGroup value={theme === "dark" ? "dark" : "light"} onValueChange={(value) => setTheme(String(value))}>
           <MenuGroupLabel className={MENU_LABEL}>Theme</MenuGroupLabel>
           {THEMES.map(({ value, label, icon: Icon }) => (
             <MenuRadioItem key={value} value={value} className={MENU_ITEM}>

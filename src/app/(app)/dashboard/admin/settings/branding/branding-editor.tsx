@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { useAction } from "@/lib/use-action"
 import { toast } from "sonner"
-import { ImageIcon, MonitorIcon, MoonIcon, RotateCcwIcon, SunIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { ImageIcon, MoonIcon, RotateCcwIcon, SunIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -224,7 +224,6 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
             options={[
               { value: "light", label: "Light", icon: <SunIcon className="size-4" /> },
               { value: "dark", label: "Dark", icon: <MoonIcon className="size-4" /> },
-              { value: "system", label: "System", icon: <MonitorIcon className="size-4" /> },
             ]}
           />
           {/* This setting is the default for everyone; the screen may be on the person's own choice. CSS picks the word, as in ThemeToggle. */}

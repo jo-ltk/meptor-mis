@@ -19,7 +19,7 @@ export function OrgDefaults({
   sidebar,
 }: {
   organisationId: string
-  theme: "light" | "dark" | "system"
+  theme: "light" | "dark"
   sidebar: "expanded" | "collapsed"
 }) {
   const { setTheme } = useTheme()

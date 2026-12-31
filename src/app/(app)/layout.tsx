@@ -27,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <style id="ui-sdk-hidden" dangerouslySetInnerHTML={{ __html: UI_SDK_HIDDEN }} />
       </head>
       <body className="min-h-full">
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
           {children}
           <Suspense fallback={null}><Toaster richColors /></Suspense>
           <ConfirmDialogHost />

@@ -725,7 +725,6 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
           options={[
             { value: "light", label: "Light" },
             { value: "dark", label: "Dark" },
-            { value: "system", label: "Match device" },
           ]}
         />
         <Choice

@@ -210,7 +210,7 @@ function useToastsBelowHeader() {
 }
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme()
+  const { theme = "light" } = useTheme()
   const generation = useRouteScopedToasts()
   const isMobile = useIsMobile()
   useToastsAboveDialogs(generation)

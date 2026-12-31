@@ -43,7 +43,7 @@ const optionalUrl = z
   .max(200)
   .refine((v) => v === "" || (/^https?:\/\//i.test(v) && URL.canParse(v)), "Enter a full web address starting with https://")
 
-export const THEME_MODES = ["light", "dark", "system"] as const
+export const THEME_MODES = ["light", "dark"] as const
 export const DENSITIES = ["comfortable", "compact"] as const
 export const SIDEBAR_STYLES = ["default", "brand"] as const
 export const CARD_STYLES = ["bordered", "elevated", "flat"] as const
@@ -58,7 +58,8 @@ export const brandingInputSchema = z.object({
   }),
   // The main colour is corrected here, so no path can store or show a button that cannot be read.
   colours: z.object({ primary: hex.transform(buttonShade), secondary: hex, accent: hex, background: hex, sidebar: hex, surface: hex }),
-  theme: z.object({ mode: z.enum(THEME_MODES), brandColours: z.boolean() }),
+  // "system" was offered once; a company saved with it reads as light and keeps its other theme settings.
+  theme: z.object({ mode: z.preprocess((v) => (v === "system" ? "light" : v), z.enum(THEME_MODES)), brandColours: z.boolean() }),
   sidebar: z.object({
     defaultState: z.enum(["expanded", "collapsed"]),
     density: z.enum(DENSITIES),

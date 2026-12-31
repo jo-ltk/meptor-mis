@@ -43,8 +43,8 @@ describe("branding presets", () => {
   }
 
   it("applying a preset switches brand colours on and sets its mode only when it has one", () => {
-    const base = { ...DEFAULT_BRANDING_INPUT, theme: { mode: "system" as const, brandColours: false } }
-    expect(applyPreset(base, BRAND_PRESETS.find((p) => p.id === "ocean-blue")!).theme).toEqual({ mode: "system", brandColours: true })
+    const base = { ...DEFAULT_BRANDING_INPUT, theme: { mode: "dark" as const, brandColours: false } }
+    expect(applyPreset(base, BRAND_PRESETS.find((p) => p.id === "ocean-blue")!).theme).toEqual({ mode: "dark", brandColours: true })
     expect(applyPreset(base, { ...DEFAULT_PRESET, mode: "dark" }).theme).toEqual({ mode: "dark", brandColours: true })
   })
 
