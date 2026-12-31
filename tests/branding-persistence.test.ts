@@ -235,6 +235,17 @@ describe("organisation isolation", () => {
     expect((await getAsset(new Request("http://x/api/branding/asset?kind=logo"))).status).toBe(404)
   })
 
+  it("lets the browser keep an image only for this organisation's current version", async () => {
+    ctx.orgId = OTHER_ORG
+    const { assets } = await readBranding(db, OTHER_ORG)
+    const cache = async (query: string) =>
+      (await getAsset(new Request(`http://x/api/branding/asset?kind=logo${query}`))).headers.get("cache-control")
+    expect(await cache(`&v=${assets.version}&o=${OTHER_ORG}`)).toBe("private, max-age=31536000, immutable")
+    expect(await cache(`&v=${assets.version + 1}&o=${OTHER_ORG}`)).toBe("no-store")
+    expect(await cache(`&v=${assets.version}&o=${TEST_ORG_ID}`)).toBe("no-store")
+    expect(await cache("")).toBe("no-store")
+  })
+
   it("refuses a stored key that points into another organisation's folder", async () => {
     const [row] = await db.select().from(s.settings)
     expect(row).toBeTruthy()

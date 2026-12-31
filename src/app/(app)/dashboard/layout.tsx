@@ -11,7 +11,7 @@ import { AccessNotice } from "@/components/access-notice"
 import { AppNavbar } from "@/components/app-navbar"
 import { AppSidebar, NavUser, SidebarNav } from "@/components/app-sidebar"
 import { BrandingRuntime } from "@/components/branding/branding-runtime"
-import { DefaultSidebarBrand, SidebarBrand } from "@/components/branding/sidebar-brand"
+import { SidebarBrand, SidebarBrandPlaceholder } from "@/components/branding/sidebar-brand"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
 import { LoadingWatch } from "@/components/loading-timeout"
 import { NextStepTip } from "@/components/next-step-tip"
@@ -229,7 +229,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </Suspense>
           <AppSidebar
             brand={
-              <Suspense fallback={<DefaultSidebarBrand />}>
+              <Suspense fallback={<SidebarBrandPlaceholder />}>
                 <SidebarBrand />
               </Suspense>
             }

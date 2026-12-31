@@ -10,7 +10,8 @@ import { getStorage } from "@/lib/storage"
 export async function GET(req: Request) {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: "Sign in to continue." }, { status: 401 })
-  const kind = new URL(req.url).searchParams.get("kind")
+  const query = new URL(req.url).searchParams
+  const kind = query.get("kind")
   if (kind !== "logo" && kind !== "favicon") return NextResponse.json({ error: "Unknown image." }, { status: 400 })
 
   await ensureDatabase()
@@ -20,6 +21,7 @@ export async function GET(req: Request) {
       organisationId: requireCurrentOrgId(),
       key: kind === "logo" ? b.assets.logoKey : b.assets.faviconKey,
       type: kind === "logo" ? b.assets.logoType : b.assets.faviconType,
+      version: String(b.assets.version),
     }
   })
   // Defence in depth: the stored key must live under this organisation's own folder.
@@ -32,11 +34,13 @@ export async function GET(req: Request) {
   } catch {
     return new NextResponse(null, { status: 404 })
   }
+  // Kept by the browser only when the address names this very organisation and version; a new upload has a new address.
+  const exact = query.get("o") === found.organisationId && query.get("v") === found.version
   return new NextResponse(Buffer.from(data), {
     headers: {
       "content-type": found.type,
       "content-length": String(data.byteLength),
-      "cache-control": "no-store",
+      "cache-control": exact ? "private, max-age=31536000, immutable" : "no-store",
       "x-content-type-options": "nosniff",
       "content-security-policy": "default-src 'none'; sandbox",
     },

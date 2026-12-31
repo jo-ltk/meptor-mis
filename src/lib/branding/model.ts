@@ -123,7 +123,9 @@ export function brandingToInput(b: Branding): BrandingInput {
   return { identity: b.identity, colours: b.colours, theme: b.theme, sidebar: b.sidebar, dashboard: b.dashboard }
 }
 
-export const assetUrl = (kind: "logo" | "favicon", version: number) => `/api/branding/asset?kind=${kind}&v=${version}`
+/** With the organisation id the browser may keep the image: the address then names one organisation's one version. */
+export const assetUrl = (kind: "logo" | "favicon", version: number, organisationId?: string) =>
+  `/api/branding/asset?kind=${kind}&v=${version}${organisationId ? `&o=${organisationId}` : ""}`
 
 // ───────────────────────────── design tokens
 
