@@ -33,7 +33,7 @@ export function Switch({
     >
       <SwitchThumb
         className={cn(
-          "pointer-events-none grid size-5 place-items-center rounded-full bg-white shadow transition-transform motion-reduce:transition-none",
+          "pointer-events-none grid size-5 place-items-center rounded-full bg-paper shadow transition-transform motion-reduce:transition-none",
           checked ? "translate-x-[1.35rem]" : "translate-x-0.5",
         )}
       >

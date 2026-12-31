@@ -232,7 +232,7 @@ function badgeOf(row: NavRow, badges: NavBadges, withPages = true) {
 }
 
 const BADGE =
-  "flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-medium text-white tabular-nums dark:text-background"
+  "flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-medium text-destructive-foreground tabular-nums"
 
 function NavIcon({ name, pending }: { name: string; pending: boolean }) {
   const Icon = ICONS[name] ?? LayoutDashboardIcon

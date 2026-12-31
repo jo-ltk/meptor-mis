@@ -90,7 +90,7 @@ export function Closing() {
       </div>
       <footer className="foot wrap">
         <div>
-          <Wordmark href="#top" style={{ color: "#f1f0ea" }} />
+          <Wordmark href="#top" style={{ color: "var(--on-forest)" }} />
           <p>Business management for recruitment, HR services and business development, hosted for your company on a one-time licence.</p>
         </div>
         <div>

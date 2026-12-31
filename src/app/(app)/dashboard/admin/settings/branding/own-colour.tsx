@@ -15,7 +15,7 @@ import { buttonShade } from "@/lib/branding/colour"
 import { DEFAULT_COLOURS } from "@/lib/branding/model"
 import { cn } from "@/lib/utils"
 
-const THUMB = cn("size-5 rounded-full border-2 border-white bg-(--color-picker-color) shadow-pop", FOCUS)
+const THUMB = cn("size-5 rounded-full border-2 border-paper bg-(--color-picker-color) shadow-pop", FOCUS)
 
 /** One colour of the customer's own; the rest of the theme is made from it. Only changes the draft. */
 export function OwnColour({

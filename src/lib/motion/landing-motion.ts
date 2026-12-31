@@ -46,6 +46,8 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
 
   gsap.registerPlugin(ScrollTrigger)
   document.documentElement.classList.add("live")
+  // GSAP cannot fade between var() values, so the stylesheet's colour is read when it is needed.
+  const token = (name: string) => getComputedStyle(root).getPropertyValue(name).trim()
   ScrollTrigger.config({ ignoreMobileResize: true })
 
   const q = <T extends Element = El>(s: string, r: ParentNode = root) => r.querySelector<T>(s)
@@ -677,8 +679,8 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
         if (hl)
           t.fromTo(
             hl,
-            { backgroundColor: "#1e3a2f", color: "#f1f0ea" },
-            { backgroundColor: "#ddee6b", color: "#0d1411", duration: 0.3, ease: "power2.out" },
+            { backgroundColor: token("--forest-700"), color: token("--on-forest") },
+            { backgroundColor: token("--signal-300"), color: token("--on-signal"), duration: 0.3, ease: "power2.out" },
             "-=0.15",
           )
       })
@@ -826,7 +828,7 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
           gsap.to(ch, {
             left: pos.left,
             top: pos.top,
-            backgroundColor: col === 3 ? "#ddee6b" : "#ffffff",
+            backgroundColor: col === 3 ? token("--signal-300") : token("--surface-100"),
             duration: instant ? 0 : 0.75,
             delay: instant ? 0 : i * 0.04,
             ease: "power3.inOut",

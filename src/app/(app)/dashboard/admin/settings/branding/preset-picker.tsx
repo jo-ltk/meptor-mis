@@ -32,14 +32,14 @@ export function PresetPicker({ selectedId, onSelect }: { selectedId: string | nu
             >
               <span
                 className="w-1/4"
-                style={{ background: p.colours.background, borderRight: "1px solid rgba(0,0,0,.06)" }}
+                style={{ background: p.colours.background, borderRight: "1px solid color-mix(in srgb, var(--foreground) 8%, transparent)" }}
               />
               <span className="flex flex-1 flex-col justify-center gap-1.5 px-2">
                 <span className="h-2 w-3/4 rounded-full" style={{ background: p.colours.primary }} />
                 <span className="flex gap-1">
                   <span
                     className="h-3 flex-1 rounded"
-                    style={{ background: p.colours.surface, border: "1px solid rgba(0,0,0,.06)" }}
+                    style={{ background: p.colours.surface, border: "1px solid color-mix(in srgb, var(--foreground) 8%, transparent)" }}
                   />
                   <span className="h-3 flex-1 rounded" style={{ background: p.colours.secondary }} />
                 </span>
@@ -50,7 +50,7 @@ export function PresetPicker({ selectedId, onSelect }: { selectedId: string | nu
                 <span
                   key={i}
                   aria-hidden
-                  className="size-3.5 rounded-full border border-black/10"
+                  className="size-3.5 rounded-full border border-foreground/10"
                   style={{ background: c } as CSSProperties}
                 />
               ))}

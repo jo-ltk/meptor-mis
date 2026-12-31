@@ -19,7 +19,7 @@ async function draw(bytes: ArrayBuffer, into: HTMLElement) {
     const canvas = document.createElement("canvas")
     canvas.width = viewport.width
     canvas.height = viewport.height
-    canvas.className = "h-auto w-full rounded-md border border-border bg-white shadow-card"
+    canvas.className = "h-auto w-full rounded-md border border-border bg-paper shadow-card"
     canvas.setAttribute("role", "img")
     canvas.setAttribute("aria-label", `Page ${n} of ${pdf.numPages}`)
     await page.render({ canvas, canvasContext: canvas.getContext("2d")!, viewport }).promise

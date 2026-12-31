@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import "./(app)/globals.css"
 
 export default function GlobalError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
@@ -12,11 +13,11 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
     <html lang="en">
       <body className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center font-sans">
         <h2 className="text-lg font-semibold">Application error</h2>
-        <p className="text-sm text-neutral-600">An unexpected error occurred. Please try again.</p>
+        <p className="text-sm text-muted-foreground">An unexpected error occurred. Please try again.</p>
         <button
           type="button"
           onClick={() => retry()}
-          className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
+          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-strong"
         >
           Try again
         </button>

@@ -121,7 +121,7 @@ export function BizDev() {
             <article className="st st-perf" data-i="6">
               <span className="st-node" aria-hidden="true"></span>
               <div>
-                <p className="label" style={{ color: "rgba(246, 245, 241, 0.72)" }}>
+                <p className="label" style={{ color: "color-mix(in srgb, var(--surface-000) 72%, transparent)" }}>
                   Business performance
                 </p>
                 <h3 style={{ marginTop: "10px" }}>Every deal adds up.</h3>
@@ -140,7 +140,7 @@ export function BizDev() {
                   <b>92%</b> Collected
                 </div>
               </div>
-              <p className="note" style={{ color: "rgba(246, 245, 241, 0.72)" }}>
+              <p className="note" style={{ color: "color-mix(in srgb, var(--surface-000) 72%, transparent)" }}>
                 Sample figures.
               </p>
             </article>

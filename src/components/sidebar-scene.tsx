@@ -87,25 +87,24 @@ function SunFace() {
             <circle cx={84} cy={36} r={4} />
             <circle cx={22} cy={80} r={5} />
           </g>
-          <ellipse cx={29} cy={16} rx={10} ry={5} fill="white" opacity={0.75} transform="rotate(-32 29 16)" />
+          <ellipse cx={29} cy={16} rx={10} ry={5} className="fill-paper" opacity={0.75} transform="rotate(-32 29 16)" />
         </svg>
         <span className="sidebar-scene-features">
           <svg viewBox="0 0 100 100" aria-hidden className="absolute inset-0">
-            <g stroke="#ee5b3d" strokeWidth={2.2} strokeLinecap="round" opacity={0.55}>
+            <g className="stroke-(--face-cheek)" strokeWidth={2.2} strokeLinecap="round" opacity={0.55}>
               <path d="M14 65l2.4-5M19.5 66l2.4-5M25 67l2.4-5" />
               <path d="M72.6 67l2.4-5M78.1 66l2.4-5M83.6 65l2.4-5" />
             </g>
             <path
-              className="sidebar-scene-smile"
+              className="sidebar-scene-smile stroke-(--face-ink)"
               d="M40 68Q50 78 60 68"
               fill="none"
-              stroke="#4a1d0c"
               strokeWidth={3.6}
               strokeLinecap="round"
             />
             <g className="sidebar-scene-laugh">
-              <path d="M39 66Q50 70 61 66Q60 82 50 82Q40 82 39 66Z" fill="#4a1d0c" />
-              <path d="M44 78Q50 72 56 78Q53 82 50 82Q47 82 44 78Z" fill="#ff8f7a" />
+              <path d="M39 66Q50 70 61 66Q60 82 50 82Q40 82 39 66Z" className="fill-(--face-ink)" />
+              <path d="M44 78Q50 72 56 78Q53 82 50 82Q47 82 44 78Z" className="fill-(--face-tongue)" />
             </g>
           </svg>
           {["left-[20%]", "right-[20%]"].map((side) => (
@@ -246,7 +245,7 @@ export function SidebarScene({
               {...next.link}
               className={cn(
                 buttonVariants({ size: "sm" }),
-                "group/next h-9 gap-2 rounded-full bg-white pr-3.5 pl-1 text-[#0c2328] shadow-md [text-shadow:none] hover:bg-white",
+                "group/next h-9 gap-2 rounded-full bg-hero-foreground pr-3.5 pl-1 text-hero shadow-md [text-shadow:none] hover:bg-hero-foreground",
               )}
             >
               <span className="grid size-7 place-items-center rounded-full bg-primary text-primary-foreground">
@@ -255,7 +254,7 @@ export function SidebarScene({
               {next.text}
             </Link>
           ) : (
-            <p className="m-0 flex h-9 items-center gap-2 rounded-full bg-white px-3.5 text-sm font-medium text-[#0c2328] shadow-md [text-shadow:none]">
+            <p className="m-0 flex h-9 items-center gap-2 rounded-full bg-hero-foreground px-3.5 text-sm font-medium text-hero shadow-md [text-shadow:none]">
               <CoffeeIcon aria-hidden className="size-4" />
               All caught up
             </p>

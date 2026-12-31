@@ -66,7 +66,7 @@ export function DemoSide({ intent }: { intent: Intent }) {
       <div className="side-foot">
         <p>
           Already a customer?{" "}
-          <Link href={siteConfig.routes.login} onClick={leave} style={{ color: "#ddee6b" }}>
+          <Link href={siteConfig.routes.login} onClick={leave} style={{ color: "var(--signal-300)" }}>
             Login
           </Link>
         </p>
@@ -187,7 +187,7 @@ export function DemoForm({ intent, onIntent, notice }: DemoFormProps) {
       )}
     </Field>
   )
-  const optional = <span style={{ color: "#4a524e", fontWeight: 400 }}>(optional)</span>
+  const optional = <span style={{ color: "var(--ink-600)", fontWeight: 400 }}>(optional)</span>
   const sizes = [
     { value: "1-10", label: "1 to 10 people" },
     { value: "11-50", label: "11 to 50 people" },

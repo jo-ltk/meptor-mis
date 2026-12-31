@@ -34,7 +34,7 @@ export function PublicPage({ title, children }: { title: string; children: React
       <section className="cta on-dark" aria-label="Meptor MIS footer">
         <footer className="foot wrap">
           <div>
-            <Wordmark href={routes.home} label="Meptor MIS home" style={{ color: "#f1f0ea" }} />
+            <Wordmark href={routes.home} label="Meptor MIS home" style={{ color: "var(--on-forest)" }} />
             <p>Business management for recruitment, HR services and business development, hosted for your company on a one-time licence.</p>
           </div>
           <div>

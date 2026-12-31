@@ -10,12 +10,13 @@
 import path from "node:path"
 import type { ComponentProps, CSSProperties, ReactNode } from "react"
 import { Document, Font, Image as PdfImage, Page, Text as PdfText, View as PdfView, renderToBuffer } from "@react-pdf/renderer"
-import { mix, WHITE } from "@/lib/branding/colour"
+import { ensureContrast, mix, WHITE } from "@/lib/branding/colour"
 import { SOFT } from "@/lib/branding/model"
 import { formatDate } from "@/lib/dates"
 import { formatMinorAmount } from "./rules"
 import type { InvoiceIssuer } from "@/lib/config/defaults"
 import type { InvoiceDocument } from "./invoice-document"
+import { PAPER, PAPER_SHADOW, PDF_COLOURS } from "@/lib/fixed-colours"
 
 // ───────────────────────────── dual-mode primitives (PDF or HTML)
 type Style = Record<string, string | number | undefined>
@@ -66,137 +67,146 @@ function Img({ pdf, src, width }: { pdf: boolean; src: string; width: number }) 
 }
 
 // ───────────────────────────── styles
-export const C = {
-  text: "#1F2A2E",
-  muted: "#5F6B70",
-  faint: "#8A9499",
-  rule: "#E2E7E9",
-  danger: "#9F2D2D",
-}
 export const PAD_X = 44
 
-export const st = {
-  page: {
-    fontFamily: "Inter",
-    fontSize: 9,
-    color: C.text,
-    paddingTop: 40,
-    paddingBottom: 70,
-    paddingLeft: PAD_X,
-    paddingRight: PAD_X,
-    lineHeight: 1.4,
-    backgroundColor: "#FFFFFF",
-  },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  issuerName: { fontSize: 14, fontWeight: 700, marginBottom: 3, lineHeight: 1.25 },
-  small: { fontSize: 8.5, color: C.muted },
-  title: { fontSize: 24, fontWeight: 700, letterSpacing: 2.5, textAlign: "right", color: C.text, lineHeight: 1.2 },
-  titleMeta: { fontSize: 10, color: C.muted, textAlign: "right", marginTop: 6 },
-  status: {
-    alignSelf: "flex-end",
-    marginTop: 8,
-    paddingTop: 2,
-    paddingBottom: 2,
-    paddingLeft: 8,
-    paddingRight: 8,
-    borderRadius: 8,
-    fontSize: 8,
-    fontWeight: 600,
-  },
-  rule: { borderBottomWidth: 1, borderBottomColor: C.rule, borderBottomStyle: "solid", marginTop: 18, marginBottom: 18 },
-  label: { fontSize: 7.5, fontWeight: 600, color: C.faint, letterSpacing: 1, textTransform: "uppercase", marginBottom: 5 },
-  parties: { flexDirection: "row", justifyContent: "space-between", marginBottom: 22 },
-  billName: { fontSize: 12, fontWeight: 600, marginBottom: 3, lineHeight: 1.25 },
-  metaRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 3 },
-  metaKey: { color: C.muted, width: 80 },
-  metaVal: { fontWeight: 600, textAlign: "right", flexGrow: 1 },
-  tableHead: {
-    flexDirection: "row",
-    borderRadius: 3,
-    paddingTop: 6,
-    paddingBottom: 6,
-    paddingLeft: 6,
-    paddingRight: 6,
-    fontSize: 7.5,
-    fontWeight: 600,
-    color: "#FFFFFF",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-  },
-  row: {
-    flexDirection: "row",
-    paddingTop: 7,
-    paddingBottom: 7,
-    paddingLeft: 6,
-    paddingRight: 6,
-    borderBottomWidth: 0.75,
-    borderBottomColor: C.rule,
-    borderBottomStyle: "solid",
-  },
-  rowAlt: { backgroundColor: "#FAFBFB" },
-  cNo: { width: 22 },
-  cDesc: { flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingRight: 8 },
-  cQty: { width: 44, textAlign: "right" },
-  cRate: { width: 78, textAlign: "right" },
-  cDisc: { width: 64, textAlign: "right" },
-  cTax: { width: 40, textAlign: "right" },
-  cAmt: { width: 84, textAlign: "right" },
-  summary: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 },
-  words: { width: "52%", paddingRight: 12 },
-  totals: { width: "44%" },
-  totalRow: { flexDirection: "row", justifyContent: "space-between", paddingTop: 3.5, paddingBottom: 3.5 },
-  grandRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingTop: 6,
-    paddingBottom: 6,
-    marginTop: 3,
-    borderTopWidth: 1,
-    borderTopColor: C.text,
-    borderTopStyle: "solid",
-    fontSize: 11,
-    fontWeight: 700,
-  },
-  dueBox: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 6,
-    paddingTop: 7,
-    paddingBottom: 7,
-    paddingLeft: 8,
-    paddingRight: 8,
-    borderRadius: 3,
-    fontSize: 10.5,
-    fontWeight: 700,
-  },
-  section: { marginTop: 16 },
-  infoGrid: { flexDirection: "row", flexWrap: "wrap" },
-  infoItem: { width: "50%", flexDirection: "row", marginBottom: 3 },
-  infoKey: { width: 92, color: C.muted },
-  footer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    borderTopWidth: 0.75,
-    borderTopColor: C.rule,
-    borderTopStyle: "solid",
-    paddingTop: 8,
-    fontSize: 7.5,
-    color: C.faint,
-  },
-} satisfies Record<string, Style>
+/** The colours and styles of one document. `brand` is the organisation's colour for paper (printBrand). */
+export function pdfTheme(brand: string) {
+  const C = {
+    ...PDF_COLOURS,
+    text: mix(PDF_COLOURS.textBase, brand, 0.2),
+    muted: ensureContrast(mix(PDF_COLOURS.mutedBase, brand, 0.2), WHITE, 4.5),
+    faint: mix(PDF_COLOURS.faintBase, brand, 0.15),
+    rule: mix(WHITE, brand, 0.12),
+    rowAlt: mix(WHITE, brand, 0.025),
+    statusBg: mix(WHITE, brand, 0.08),
+  }
+  const st = {
+    page: {
+      fontFamily: "Inter",
+      fontSize: 9,
+      color: C.text,
+      paddingTop: 40,
+      paddingBottom: 70,
+      paddingLeft: PAD_X,
+      paddingRight: PAD_X,
+      lineHeight: 1.4,
+      backgroundColor: PAPER,
+    },
+    header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+    issuerName: { fontSize: 14, fontWeight: 700, marginBottom: 3, lineHeight: 1.25 },
+    small: { fontSize: 8.5, color: C.muted },
+    title: { fontSize: 24, fontWeight: 700, letterSpacing: 2.5, textAlign: "right", color: C.text, lineHeight: 1.2 },
+    titleMeta: { fontSize: 10, color: C.muted, textAlign: "right", marginTop: 6 },
+    status: {
+      alignSelf: "flex-end",
+      marginTop: 8,
+      paddingTop: 2,
+      paddingBottom: 2,
+      paddingLeft: 8,
+      paddingRight: 8,
+      borderRadius: 8,
+      fontSize: 8,
+      fontWeight: 600,
+    },
+    rule: { borderBottomWidth: 1, borderBottomColor: C.rule, borderBottomStyle: "solid", marginTop: 18, marginBottom: 18 },
+    label: { fontSize: 7.5, fontWeight: 600, color: C.faint, letterSpacing: 1, textTransform: "uppercase", marginBottom: 5 },
+    parties: { flexDirection: "row", justifyContent: "space-between", marginBottom: 22 },
+    billName: { fontSize: 12, fontWeight: 600, marginBottom: 3, lineHeight: 1.25 },
+    metaRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 3 },
+    metaKey: { color: C.muted, width: 80 },
+    metaVal: { fontWeight: 600, textAlign: "right", flexGrow: 1 },
+    tableHead: {
+      flexDirection: "row",
+      borderRadius: 3,
+      paddingTop: 6,
+      paddingBottom: 6,
+      paddingLeft: 6,
+      paddingRight: 6,
+      fontSize: 7.5,
+      fontWeight: 600,
+      color: PAPER,
+      letterSpacing: 0.6,
+      textTransform: "uppercase",
+    },
+    row: {
+      flexDirection: "row",
+      paddingTop: 7,
+      paddingBottom: 7,
+      paddingLeft: 6,
+      paddingRight: 6,
+      borderBottomWidth: 0.75,
+      borderBottomColor: C.rule,
+      borderBottomStyle: "solid",
+    },
+    rowAlt: { backgroundColor: C.rowAlt },
+    cNo: { width: 22 },
+    cDesc: { flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingRight: 8 },
+    cQty: { width: 44, textAlign: "right" },
+    cRate: { width: 78, textAlign: "right" },
+    cDisc: { width: 64, textAlign: "right" },
+    cTax: { width: 40, textAlign: "right" },
+    cAmt: { width: 84, textAlign: "right" },
+    summary: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 },
+    words: { width: "52%", paddingRight: 12 },
+    totals: { width: "44%" },
+    totalRow: { flexDirection: "row", justifyContent: "space-between", paddingTop: 3.5, paddingBottom: 3.5 },
+    grandRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      paddingTop: 6,
+      paddingBottom: 6,
+      marginTop: 3,
+      borderTopWidth: 1,
+      borderTopColor: C.text,
+      borderTopStyle: "solid",
+      fontSize: 11,
+      fontWeight: 700,
+    },
+    dueBox: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 6,
+      paddingTop: 7,
+      paddingBottom: 7,
+      paddingLeft: 8,
+      paddingRight: 8,
+      borderRadius: 3,
+      fontSize: 10.5,
+      fontWeight: 700,
+    },
+    section: { marginTop: 16 },
+    infoGrid: { flexDirection: "row", flexWrap: "wrap" },
+    infoItem: { width: "50%", flexDirection: "row", marginBottom: 3 },
+    infoKey: { width: 92, color: C.muted },
+    footer: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      borderTopWidth: 0.75,
+      borderTopColor: C.rule,
+      borderTopStyle: "solid",
+      paddingTop: 8,
+      fontSize: 7.5,
+      color: C.faint,
+    },
+  } satisfies Record<string, Style>
+  return { C, st }
+}
 
 const STATUS_COLORS: Record<string, { bg: string; fg: string }> = {
-  Paid: { bg: "#E3F3EA", fg: "#1D7A4C" },
-  "Partially paid": { bg: "#FDF3E1", fg: "#8A5A00" },
-  Overdue: { bg: "#FBE9E9", fg: C.danger },
+  Paid: { bg: PDF_COLOURS.paidBg, fg: PDF_COLOURS.paid },
+  "Partially paid": { bg: PDF_COLOURS.partBg, fg: PDF_COLOURS.part },
+  Overdue: { bg: PDF_COLOURS.overdueBg, fg: PDF_COLOURS.danger },
 }
 
 export const lines = (text: string | null | undefined) => (text?.trim() ? text.trim().split(/\r?\n/) : [])
 
 // ───────────────────────────── pieces shared with the quotation PDF (quotation-pdf.tsx)
-export type PdfIssuer = Pick<InvoiceIssuer, "logo" | "logoWidth" | "name" | "address" | "phone" | "email" | "website" | "gstin"> & { pan?: string }
+export type PdfIssuer = Pick<InvoiceIssuer, "logo" | "logoWidth" | "name" | "address" | "phone" | "email" | "website" | "gstin"> & {
+  pan?: string
+}
 
 export function IssuerBlock({ iss, brand, pdf }: { iss: PdfIssuer; brand: string; pdf: boolean }) {
+  const { st } = pdfTheme(brand)
   const contact = [iss.phone, iss.email, iss.website].filter((v) => v?.trim()).join("  ·  ")
   const taxIds = [iss.gstin && `GSTIN ${iss.gstin}`, iss.pan && `PAN ${iss.pan}`].filter(Boolean).join("  ·  ")
   return (
@@ -224,7 +234,8 @@ export function IssuerBlock({ iss, brand, pdf }: { iss: PdfIssuer; brand: string
   )
 }
 
-export function PartyBlock({ label, party, pdf }: { label: string; party: InvoiceDocument["billTo"]; pdf: boolean }) {
+export function PartyBlock({ label, party, brand, pdf }: { label: string; party: InvoiceDocument["billTo"]; brand: string; pdf: boolean }) {
+  const { C, st } = pdfTheme(brand)
   return (
     <V pdf={pdf} style={{ width: "52%" }}>
       <T pdf={pdf} style={st.label}>
@@ -253,7 +264,18 @@ export function PartyBlock({ label, party, pdf }: { label: string; party: Invoic
   )
 }
 
-export function DetailsBlock({ label, rows, pdf }: { label: string; rows: (readonly [string, string | null])[]; pdf: boolean }) {
+export function DetailsBlock({
+  label,
+  rows,
+  brand,
+  pdf,
+}: {
+  label: string
+  rows: (readonly [string, string | null])[]
+  brand: string
+  pdf: boolean
+}) {
+  const { st } = pdfTheme(brand)
   return (
     <V pdf={pdf} style={{ width: "40%" }}>
       <T pdf={pdf} style={st.label}>
@@ -283,6 +305,7 @@ export function ItemsTable({
   brand,
   pdf,
 }: Pick<InvoiceDocument, "brand" | "lines" | "showDiscount" | "showTax" | "currency"> & { pdf: boolean }) {
+  const { C, st } = pdfTheme(brand)
   const m = (minor: number) => formatMinorAmount(minor, currency)
   const head = (
     <V pdf={pdf} style={[st.tableHead, { backgroundColor: brand }]} fixed>
@@ -358,7 +381,8 @@ export function ItemsTable({
   )
 }
 
-export function TotalRow({ label, value, pdf }: { label: string; value: string; pdf: boolean }) {
+export function TotalRow({ label, value, brand, pdf }: { label: string; value: string; brand: string; pdf: boolean }) {
+  const { C, st } = pdfTheme(brand)
   return (
     <V pdf={pdf} style={st.totalRow}>
       <T pdf={pdf} style={{ color: C.muted }}>
@@ -371,9 +395,10 @@ export function TotalRow({ label, value, pdf }: { label: string; value: string; 
 
 // ───────────────────────────── layout
 function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
+  const { C, st } = pdfTheme(doc.brand)
   const m = (minor: number) => formatMinorAmount(minor, doc.currency)
   const iss = doc.issuer
-  const status = STATUS_COLORS[doc.status] ?? { bg: "#EEF0F1", fg: C.muted }
+  const status = STATUS_COLORS[doc.status] ?? { bg: C.statusBg, fg: C.muted }
   const hasBank = [iss.bankName, iss.accountName, iss.accountNumber, iss.ifsc, iss.branch, iss.upiId].some((v) => v?.trim())
   const info = (k: string, v: string) =>
     v?.trim() ? (
@@ -386,7 +411,7 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
         </T>
       </V>
     ) : null
-  const total = (label: string, value: string) => <TotalRow label={label} value={value} pdf={pdf} />
+  const total = (label: string, value: string) => <TotalRow label={label} value={value} brand={doc.brand} pdf={pdf} />
   return (
     <>
       <V pdf={pdf} style={st.header}>
@@ -405,9 +430,10 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
       <V pdf={pdf} style={st.rule} />
 
       <V pdf={pdf} style={st.parties}>
-        <PartyBlock label="Bill to" party={doc.billTo} pdf={pdf} />
+        <PartyBlock label="Bill to" party={doc.billTo} brand={doc.brand} pdf={pdf} />
         <DetailsBlock
           label="Invoice details"
+          brand={doc.brand}
           rows={[
             ["Invoice no.", doc.number],
             ["Invoice date", formatDate(doc.invoiceDate)],
@@ -419,7 +445,14 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
         />
       </V>
 
-      <ItemsTable lines={doc.lines} showDiscount={doc.showDiscount} showTax={doc.showTax} currency={doc.currency} brand={doc.brand} pdf={pdf} />
+      <ItemsTable
+        lines={doc.lines}
+        showDiscount={doc.showDiscount}
+        showTax={doc.showTax}
+        currency={doc.currency}
+        brand={doc.brand}
+        pdf={pdf}
+      />
 
       <V pdf={pdf} style={st.summary} wrap={false}>
         <V pdf={pdf} style={st.words}>
@@ -525,6 +558,7 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
 const footerText = (doc: InvoiceDocument) => `${doc.issuer.name}  ·  Invoice ${doc.number}  ·  Computer-generated invoice`
 
 export function InvoicePdf({ doc }: { doc: InvoiceDocument }) {
+  const { st } = pdfTheme(doc.brand)
   return (
     <Document
       title={`Invoice ${doc.number}`}
@@ -547,6 +581,7 @@ export function InvoicePdf({ doc }: { doc: InvoiceDocument }) {
 
 /** HTML preview of the same layout, drawn on an A4-width sheet (scrolls sideways on narrow screens). */
 export function InvoicePreview({ doc }: { doc: InvoiceDocument }) {
+  const { st } = pdfTheme(doc.brand)
   return (
     <div style={{ overflowX: "auto" }}>
       <div
@@ -559,7 +594,7 @@ export function InvoicePreview({ doc }: { doc: InvoiceDocument }) {
           margin: "0 auto",
           display: "flex",
           flexDirection: "column",
-          boxShadow: "0 1px 3px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.06)",
+          boxShadow: PAPER_SHADOW,
           borderRadius: 4,
           paddingBottom: "28pt",
         }}

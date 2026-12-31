@@ -5,7 +5,7 @@
 import { Document, Page, Text as PdfText, View as PdfView, renderToBuffer } from "@react-pdf/renderer"
 import { formatDate } from "@/lib/dates"
 import {
-  C,
+  pdfTheme,
   DetailsBlock,
   IssuerBlock,
   ItemsTable,
@@ -17,12 +17,12 @@ import {
   lines,
   pdfStyle,
   registerFonts,
-  st,
 } from "./invoice-pdf"
 import type { QuotationDocument } from "./quotation-document"
 import { formatMinorAmount } from "./rules"
 
 function QuotationPdf({ doc }: { doc: QuotationDocument }) {
+  const { C, st } = pdfTheme(doc.brand)
   const m = (minor: number) => formatMinorAmount(minor, doc.currency)
   return (
     <Document
@@ -48,8 +48,9 @@ function QuotationPdf({ doc }: { doc: QuotationDocument }) {
         </V>
         <V pdf style={st.rule} />
         <V pdf style={st.parties}>
-          <PartyBlock label="Prepared for" party={doc.client} pdf />
+          <PartyBlock brand={doc.brand} label="Prepared for" party={doc.client} pdf />
           <DetailsBlock
+            brand={doc.brand}
             label="Quotation details"
             rows={[
               ["Quotation no.", doc.number],
@@ -62,9 +63,9 @@ function QuotationPdf({ doc }: { doc: QuotationDocument }) {
         <ItemsTable lines={doc.lines} showDiscount={doc.showDiscount} showTax={doc.showTax} currency={doc.currency} brand={doc.brand} pdf />
         <V pdf style={[st.summary, { justifyContent: "flex-end" }]} wrap={false}>
           <V pdf style={st.totals}>
-            <TotalRow label="Subtotal" value={m(doc.subtotalMinor)} pdf />
-            {doc.discountMinor ? <TotalRow label="Less discount" value={`− ${m(doc.discountMinor)}`} pdf /> : null}
-            {doc.taxMinor ? <TotalRow label="Tax" value={m(doc.taxMinor)} pdf /> : null}
+            <TotalRow brand={doc.brand} label="Subtotal" value={m(doc.subtotalMinor)} pdf />
+            {doc.discountMinor ? <TotalRow brand={doc.brand} label="Less discount" value={`− ${m(doc.discountMinor)}`} pdf /> : null}
+            {doc.taxMinor ? <TotalRow brand={doc.brand} label="Tax" value={m(doc.taxMinor)} pdf /> : null}
             <V pdf style={st.grandRow}>
               <T pdf>Total</T>
               <T pdf>{m(doc.totalMinor)}</T>

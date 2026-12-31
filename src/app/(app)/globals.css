@@ -11,6 +11,8 @@
    Raw values live on :root / .dark; this block exposes them as Tailwind utilities. */
 @theme inline {
   --color-background: var(--background);
+  /* White in every theme: logos, printed pages and switch thumbs. */
+  --color-paper: var(--paper);
   --color-scrim: var(--scrim);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist), var(--font-malayalam), ui-sans-serif, system-ui, sans-serif;
@@ -144,6 +146,11 @@
 :root {
   /* White cards on a warm light page, under a dark header band. Red, amber and green only ever mean a status. */
   --radius: 1rem;
+  --paper: #ffffff;
+  /* Status dots on the header band, which is dark in both themes. */
+  --hero-destructive: #f08a80;
+  --hero-success: #5fc796;
+  --hero-warning: #f0a35a;
   --background: #f2f1ec;
   /* Over the page behind a popup. */
   --scrim: color-mix(in srgb, var(--foreground) 30%, transparent);
@@ -159,11 +166,11 @@
   --brand-strong: #1b444b;
   --brand-active: #15373d;
   --brand-ink: var(--brand);
-  --secondary: #e5eeec;
+  --secondary: #ddecea;
   --secondary-foreground: #0c2328;
   --muted: #f0f5f4;
   --muted-foreground: #566568;
-  --accent: #ebf3f2;
+  --accent: #e7f3f2;
   --accent-foreground: #0c2328;
   --destructive: #b42d24;
   --destructive-foreground: #ffffff;
@@ -212,8 +219,8 @@
   --phase-nearly-soft: #f9e5f1;
   --phase-stopped: #665b53;
   --phase-stopped-soft: #eeebe7;
-  --shadow-card: 0 1px 2px rgba(12, 35, 40, 0.05), 0 10px 24px -14px rgba(12, 35, 40, 0.18);
-  --shadow-pop: 0 1px 2px rgba(12, 35, 40, 0.06), 0 16px 40px -8px rgba(12, 35, 40, 0.16);
+  --shadow-card: 0 1px 2px color-mix(in srgb, var(--foreground) 5%, transparent), 0 10px 24px -14px color-mix(in srgb, var(--foreground) 18%, transparent);
+  --shadow-pop: 0 1px 2px color-mix(in srgb, var(--foreground) 6%, transparent), 0 16px 40px -8px color-mix(in srgb, var(--foreground) 16%, transparent);
 }
 
 .dark {
@@ -621,13 +628,16 @@ a[data-navigating] {
   initial-value: 0;
 }
 .sidebar-scene {
+  --face-ink: #4a1d0c;
+  --face-tongue: #ff8f7a;
+  --face-cheek: #ee5b3d;
   --day: calc(var(--light) * 100%);
   --grey: calc(var(--cloud) * 80%);
   --warm: calc(var(--glow) * (1 - var(--cloud) * 0.7) * 92%);
   --sky-top: color-mix(
     in oklab,
     color-mix(in oklab, #a9b7bc var(--grey), color-mix(in oklab, var(--aqua) 66%, white)) var(--day),
-    color-mix(in oklab, var(--primary) 30%, #07131c)
+    color-mix(in oklab, var(--primary) 30%, color-mix(in oklab, var(--hero) 50%, black))
   );
   --sky-low: color-mix(
     in oklab,
@@ -635,7 +645,7 @@ a[data-navigating] {
     color-mix(
       in oklab,
       color-mix(in oklab, #d3dadc var(--grey), color-mix(in oklab, var(--aqua) 16%, white)) var(--day),
-      color-mix(in oklab, var(--primary) 78%, #2c5a66)
+      color-mix(in oklab, var(--primary) 78%, var(--aqua))
     )
   );
   --sun: color-mix(
@@ -643,7 +653,7 @@ a[data-navigating] {
     color-mix(in oklab, #f4683c calc(var(--glow) * 100%), #ffc04d) var(--day),
     color-mix(in oklab, #f4683c calc(var(--glow) * 100%), #e9e6d8)
   );
-  color: #0c2328;
+  color: var(--hero);
   background: linear-gradient(var(--sky-top) 20%, var(--sky-low));
 }
 .sidebar-scene:where([data-live]) {
@@ -993,7 +1003,7 @@ a[data-navigating] {
 [data-slot="dialog-overlay"],
 [data-slot="alert-dialog-overlay"],
 [data-slot="drawer-overlay"] {
-  background: rgb(6 20 24 / 0.4) !important;
+  background: color-mix(in srgb, color-mix(in srgb, var(--hero) 55%, black) 40%, transparent) !important;
 }
 
 /* iOS Safari zooms the page when a text field under 16px is focused. Touch screens and tablets/phones get 16px fields (desktop keeps the compact size). */

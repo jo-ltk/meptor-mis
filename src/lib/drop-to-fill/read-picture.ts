@@ -1,3 +1,5 @@
+import { PAPER } from "@/lib/fixed-colours"
+
 /**
  * Text from a photo, a screenshot or a scanned PDF, read inside this browser (tesseract.js). The picture is never sent anywhere: it may
  * show a payment, and that cannot be known before it is read. Loaded only when a picture is dropped; its files come from this site.
@@ -20,7 +22,7 @@ function draw(source: CanvasImageSource, width: number, height: number) {
   canvas.height = Math.round(height * scale)
   const ctx = canvas.getContext("2d")!
   // A see-through screenshot would otherwise turn black.
-  ctx.fillStyle = "#fff"
+  ctx.fillStyle = PAPER
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.imageSmoothingQuality = "high"
   ctx.drawImage(source, 0, 0, canvas.width, canvas.height)

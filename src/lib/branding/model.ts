@@ -233,9 +233,10 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false
 
   if (scheme === "light") {
     const bg = c.background
-    let fg = INK
-    if (changed("background")) {
-      fg = ensureContrast(INK, bg, 7)
+    // Another primary also takes over the neutrals: text, muted fills, lines and table heads were mixed from the built-in teal.
+    const retint = primaryChanged && c.primary !== DEFAULT_COLOURS.primary
+    const fg = ensureContrast(retint ? mix(c.primary, "#000000", 0.75) : INK, bg, 7)
+    if (retint || changed("background")) {
       Object.assign(root, {
         "--background": bg,
         "--foreground": fg,
@@ -247,11 +248,11 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false
         "--table-head-foreground": ensureContrast(mix(fg, bg, 0.2), mix(bg, fg, 0.03), 4.5),
         "--row-border": mix(bg, fg, 0.1),
         "--sidebar": bg,
-        "--sidebar-foreground": ensureContrast("#33464a", bg, 4.5),
+        "--sidebar-foreground": ensureContrast(retint ? mix(fg, bg, 0.15) : "#33464a", bg, 4.5),
         "--sidebar-border": mix(bg, fg, 0.16),
       })
     }
-    if (changed("surface")) {
+    if (retint || changed("surface")) {
       const f = ensureContrast(fg, c.surface, 7)
       Object.assign(root, {
         "--card": c.surface,
@@ -300,7 +301,7 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false
     if (brandSidebar) Object.assign(root, { "--sidebar-primary": on, "--sidebar-primary-foreground": base, "--sidebar-ring": on })
     // Muted text, borders and inputs inside the sidebar follow the sidebar's own colour, not the page's.
     Object.assign(sidebar, { "--foreground": on, ...(brandSidebar && { "--primary-ink": on }), "--muted-foreground": ensureContrast(tint(0.35), base, 4.5), "--border": tint(0.2) })
-    if (!brandSidebar) root["--sidebar-foreground"] = ensureContrast("#33464a", base, 4.5)
+    if (!brandSidebar) root["--sidebar-foreground"] = ensureContrast(c.primary === DEFAULT_COLOURS.primary ? "#33464a" : mix(c.primary, "#000000", 0.65), base, 4.5)
   }
 
   const card = input.dashboard.cardStyle

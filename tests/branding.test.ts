@@ -274,3 +274,35 @@ describe("one theme colour", () => {
     expect(files.filter((f) => literal.test(readFileSync(f, "utf8")))).toEqual([])
   })
 })
+
+describe("no colour written out in the code", () => {
+  // Brand definitions, the values for PDF / e-mail / canvas, Google's own logo and the chart's selectors for Recharts' defaults.
+  const allowed = /[\\/](lib[\\/]branding[\\/]|lib[\\/]fixed-colours\.ts|GoogleMark\.tsx|ui[\\/]chart\.tsx)/
+  const written = [
+    /["'`(\[:\s]#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})\b(?![\w-])/i,
+    /\b(?:rgba?|hsla?|oklch)\(\s*[\d.]/i,
+    /\b(?:bg|text|border|ring|fill|stroke|from|via|to|outline|divide)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/,
+  ]
+
+  it("takes every colour from a token", () => {
+    const found = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .map((f) => path.join("src", f))
+      .filter((f) => /\.tsx?$/.test(f) && !allowed.test(f))
+      .flatMap((f) =>
+        readFileSync(f, "utf8")
+          .split("\n")
+          .flatMap((line, i) => (written.some((r) => r.test(line.replace(/\/\/.*|error #\d+/g, ""))) ? [`${f}:${i + 1}`] : [])),
+      )
+    expect(found).toEqual([])
+  })
+
+  it("shades text, lines and table heads with another primary", () => {
+    for (const primary of ["#b91c1c", "#ffe14d"]) {
+      const t = brandingTokens(input({ colours: { ...DEFAULT_COLOURS, primary } }), "light").root
+      for (const k of ["--foreground", "--muted", "--border", "--table-head", "--card-foreground"]) expect(t[k], k).toBeDefined()
+      expect(contrast(t["--foreground"], t["--background"])).toBeGreaterThanOrEqual(7)
+      expect(contrast(t["--muted-foreground"], t["--background"])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t["--sidebar-foreground"], t["--sidebar"])).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})

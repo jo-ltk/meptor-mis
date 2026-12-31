@@ -5,6 +5,7 @@ import { demoRequests } from "@/db/schema"
 import { CONTACT_MESSAGE_PREFIX, DEMO_REQUEST_KIND_LABEL, demoRequestKind } from "@/lib/demo-request-kind"
 import { formatDateTime } from "@/lib/dates"
 import { demoEmailSettings, EmailDeliveryError, EmailNotConfiguredError, sendEmail } from "@/lib/email"
+import { EMAIL_COLOURS as E, PAPER } from "@/lib/fixed-colours"
 
 export type DemoRequestEmailStatus = "pending" | "sending" | "sent" | "failed"
 
@@ -75,10 +76,10 @@ export async function deliverDemoRequestEmail(requestId: string): Promise<DemoRe
     const htmlRows = lines
       .map(
         ([label, value]) =>
-          `<tr><th align="left" style="padding:10px 14px;color:#52615a;font-size:13px;font-weight:600;vertical-align:top">${escapeHtml(label)}</th><td style="padding:10px 14px;color:#10221a;font-size:14px;white-space:pre-wrap">${escapeHtml(String(value))}</td></tr>`,
+          `<tr><th align="left" style="padding:10px 14px;color:${E.muted};font-size:13px;font-weight:600;vertical-align:top">${escapeHtml(label)}</th><td style="padding:10px 14px;color:${E.text};font-size:14px;white-space:pre-wrap">${escapeHtml(String(value))}</td></tr>`,
       )
       .join("")
-    const html = `<div style="margin:0;background:#f3f5f2;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#10221a"><div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #dce4de;border-radius:16px;overflow:hidden"><div style="background:#12241d;padding:24px 28px;color:#f1f0ea"><div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#ddee6b">Meptor MIS</div><h1 style="margin:8px 0 0;font-size:24px;line-height:1.2">New ${DEMO_REQUEST_KIND_LABEL[kind].toLowerCase()}</h1></div><table role="presentation" style="width:100%;border-collapse:collapse">${htmlRows}</table></div></div>`
+    const html = `<div style="margin:0;background:${E.page};padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:${E.text}"><div style="max-width:640px;margin:0 auto;background:${PAPER};border:1px solid ${E.line};border-radius:16px;overflow:hidden"><div style="background:${E.banner};padding:24px 28px;color:${E.onBanner}"><div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${E.highlight}">Meptor MIS</div><h1 style="margin:8px 0 0;font-size:24px;line-height:1.2">New ${DEMO_REQUEST_KIND_LABEL[kind].toLowerCase()}</h1></div><table role="presentation" style="width:100%;border-collapse:collapse">${htmlRows}</table></div></div>`
     const plain = lines.map(([label, value]) => `${label}: ${String(value)}`).join("\n")
     const emailId = await sendEmail({
       ...settings,

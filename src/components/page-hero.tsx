@@ -232,7 +232,7 @@ export function HeroChip({
     <span
       className={cn(
         // The band is dark in both themes, so the dots are the light ones.
-        "[--destructive:#f08a80] [--success:#5fc796] [--warning:#f0a35a] inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-hero-line bg-hero-chip px-3 text-caption text-hero-muted [&_svg]:size-3.5 [&_svg]:shrink-0",
+        "[--destructive:var(--hero-destructive)] [--success:var(--hero-success)] [--warning:var(--hero-warning)] inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-hero-line bg-hero-chip px-3 text-caption text-hero-muted [&_svg]:size-3.5 [&_svg]:shrink-0",
         className,
       )}
     >

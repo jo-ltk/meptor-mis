@@ -83,7 +83,7 @@ export function FileDropCover({ drag }: { drag: DragVerdict | null }) {
       <span
         className={cn(
           "grid size-16 place-items-center rounded-full",
-          drag.ok ? "bg-primary text-primary-foreground" : "bg-destructive text-white",
+          drag.ok ? "bg-primary text-primary-foreground" : "bg-destructive text-destructive-foreground",
         )}
       >
         <Icon className="size-8" aria-hidden />

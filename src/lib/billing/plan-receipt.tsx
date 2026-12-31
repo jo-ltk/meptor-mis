@@ -1,11 +1,14 @@
 import { Document, Page, renderToBuffer } from "@react-pdf/renderer"
 import type { planPayments } from "@/db/schema"
-import { pdfStyle, registerFonts, st, T, TotalRow, V } from "@/lib/business-development/invoice-pdf"
+import { DEFAULT_COLOURS } from "@/lib/branding/model"
+import { pdfStyle, pdfTheme, registerFonts, T, TotalRow, V } from "@/lib/business-development/invoice-pdf"
 import { formatMinorAmount } from "@/lib/business-development/rules"
 import { formatDate } from "@/lib/dates"
 
 /** A receipt, not a tax invoice. TODO before live money: seller address, GSTIN, HSN/SAC code, GST split and a running number. */
 export async function renderPlanReceipt(p: typeof planPayments.$inferSelect, customer: string): Promise<Buffer> {
+  // A receipt from Meptor, so it is in Meptor's colour.
+  const { st } = pdfTheme(DEFAULT_COLOURS.primary)
   registerFonts()
   const money = (minor: number) => formatMinorAmount(minor, p.currency)
   const rows: [string, string][] = [
@@ -28,7 +31,7 @@ export async function renderPlanReceipt(p: typeof planPayments.$inferSelect, cus
         <T pdf>Payment receipt</T>
         <V pdf style={st.rule} />
         {rows.map(([label, value]) => (
-          <TotalRow key={label} label={label} value={value} pdf />
+          <TotalRow brand={DEFAULT_COLOURS.primary} key={label} label={label} value={value} pdf />
         ))}
         <V pdf style={st.rule} />
         <T pdf style={st.small}>

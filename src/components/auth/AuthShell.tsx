@@ -102,12 +102,12 @@ export function AuthShell({ variant, side, children }: AuthShellProps) {
       <Curtain />
       <aside className={cx("side", !login && "forest", "grain grain--light")} aria-label={login ? "About Meptor MIS" : "What happens next"}>
         <div className="side-top">
-          <Wordmark href={home} onClick={leave} style={{ color: login ? "#ffffff" : "#f1f0ea" }} />
+          <Wordmark href={home} onClick={leave} style={{ color: login ? "var(--on-cobalt)" : "var(--on-forest)" }} />
           <a
             className="back"
             href={home}
             onClick={leave}
-            style={login ? undefined : { boxShadow: "inset 0 0 0 1px rgba(241, 240, 234, 0.35)" }}
+            style={login ? undefined : { boxShadow: "inset 0 0 0 1px color-mix(in srgb, var(--on-forest) 35%, transparent)" }}
           >
             <Icon name="chevron-left" size={16} />
             Back to site

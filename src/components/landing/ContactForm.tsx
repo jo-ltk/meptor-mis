@@ -108,7 +108,7 @@ export function ContactForm() {
       </Field>
     )
   }
-  const optional = <span style={{ color: "#4a524e", fontWeight: 400 }}>(optional)</span>
+  const optional = <span style={{ color: "var(--ink-600)", fontWeight: 400 }}>(optional)</span>
 
   return (
     <form className="form form-wide" onSubmit={submit} aria-label="Contact Meptor" noValidate style={{ width: "100%", maxWidth: 560 }}>
