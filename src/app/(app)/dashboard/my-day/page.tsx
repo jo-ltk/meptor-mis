@@ -28,7 +28,8 @@ import { addDays, daysBetween, formatDate, formatLongDate, today as todayIn } fr
 import { bdFollowUpKey, leadFollowUpKey } from "@/lib/follow-up-figures"
 import { LEAD_TYPE_LABEL } from "@/lib/domain"
 import { formatInt } from "@/lib/format"
-import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
+import { enabledModulesFor, isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
+import { hasOwnWork } from "@/lib/nav"
 import { organisationPageData, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { reportContext } from "@/lib/page-context"
@@ -68,7 +69,10 @@ async function Content({ searchParams }: Props) {
   if (reader) {
     // A Viewer changes nothing, so no work can be theirs.
     if (reader.role === "viewer") redirect("/dashboard?denied=1")
-    if (!(await homePathFor(reader))) redirect(NO_ACCESS_PATH)
+    const home = await homePathFor(reader)
+    if (!home) redirect(NO_ACCESS_PATH)
+    // Neither Recruitment nor Business Development: an old link or bookmark goes to the dashboard instead of "not found".
+    if (!hasOwnWork(reader.role, await enabledModulesFor(reader))) redirect(home)
   }
   const recruitment = !!reader && can(reader.role, "leads:view") && (await isModuleEnabledFor(reader, "recruitment"))
   const user = await requirePage(recruitment ? "leads:view" : "bd:view")

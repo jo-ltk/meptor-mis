@@ -29,7 +29,7 @@ import { LICENCE_WRITE_PERMISSIONS } from "@/lib/licence/model"
 import { LICENCE_INACTIVE_MESSAGE, licenceAccessFor } from "@/lib/licence/enforcement"
 import { onVercel } from "@/lib/hosting"
 import { LicenceError, PermissionError } from "@/lib/errors"
-import { MY_DAY_PATH } from "@/lib/nav"
+import { hasOwnWork, MY_DAY_PATH } from "@/lib/nav"
 import { MODULES, PARTS, moduleForLeadType, moduleForPermission, partForLeadType, type ModuleId, type PartId } from "@/lib/modules/registry"
 
 /** impersonatedBy: id of the administrator who started this session as a demo role preview (null for a normal sign-in). */
@@ -224,8 +224,9 @@ export const NO_ACCESS_PATH = "/dashboard/no-access"
  */
 export async function homePathFor(user: CurrentUser): Promise<string | null> {
   if (can(user.role, "reports:view")) return "/dashboard"
-  const work = can(user.role, "leads:view") || (can(user.role, "bd:view") && (await isModuleEnabledFor(user, "business-development")))
-  return work ? MY_DAY_PATH : null
+  const [recruitment, bd] = await Promise.all([isModuleEnabledFor(user, "recruitment"), isModuleEnabledFor(user, "business-development")])
+  const enabled: ModuleId[] = [...(recruitment ? (["recruitment"] as const) : []), ...(bd ? (["business-development"] as const) : [])]
+  return hasOwnWork(user.role, enabled) ? MY_DAY_PATH : null
 }
 
 /** For pages: redirect to login when signed out, to a page they can open (with a notice) when not allowed. */

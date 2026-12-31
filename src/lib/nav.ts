@@ -28,6 +28,15 @@ const MY_DAY: NavItem = {
   hideFor: ["viewer"],
 }
 
+/**
+ * Whether My day can hold anything: calls to candidates and employers need Recruitment, follow-ups and money need Business Development.
+ * The menu, the start page (`homePathFor`) and the page itself all ask this, so it is never offered and then not found.
+ */
+export function hasOwnWork(role: Role, enabled?: EnabledModules): boolean {
+  const open = (permission: Permission, module: ModuleId) => can(role, permission) && (!enabled || enabled.includes(module))
+  return open("leads:view", "recruitment") || open("bd:view", "business-development")
+}
+
 export const NAV: NavGroup[] = [
   {
     label: "Overview",
@@ -645,7 +654,9 @@ export function pagesForRole(role: Role, filter: PageFilter = {}): NavGroup[] {
             ...g,
             items: g.items.filter(
               (i) =>
-                i.organisationPermission ? !!filter.canViewOrganisation && !i.hideFor?.includes(role) : navItemVisible(i, role) && shared(i),
+                i.organisationPermission
+                  ? !!filter.canViewOrganisation && !i.hideFor?.includes(role)
+                  : navItemVisible(i, role) && shared(i) && (i.href !== MY_DAY_PATH || hasOwnWork(role, filter.enabled)),
             ),
           },
     )
