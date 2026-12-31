@@ -247,6 +247,13 @@ describe("candidateList", () => {
     expect(r.team).toContain("Admin")
     expect(r.team).not.toContain("Meera")
   })
+
+  it("offers a person added a moment ago at once, although the position words are kept for a minute", async () => {
+    const scope = { organisationId: TEST_ORG_ID, isDemo: false }
+    expect((await candidateSuggestions(db, scope)).team).not.toContain("Just Added")
+    await ensureTestUserWithOrg(db, { id: "cand-new", name: "Just Added" })
+    expect((await candidateSuggestions(db, scope)).team).toContain("Just Added")
+  })
 })
 
 describe("changeCandidateStage", () => {

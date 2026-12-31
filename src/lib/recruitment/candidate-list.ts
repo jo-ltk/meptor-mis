@@ -3,8 +3,7 @@ import { and, asc, eq, isNotNull, sql } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import type { CandidateRow, CandidateView } from "./candidate-view"
-import { leadList, liveLeads, remembered, type LeadListInput } from "./lead-list"
-import { teamNames } from "./team"
+import { leadList, liveLeads, remembered, withTeam, type LeadListInput } from "./lead-list"
 import { isFinished } from "./lead-view"
 import { mostUrgent } from "./next-step"
 import { vacanciesReady } from "@/db/schema-requirements"
@@ -41,8 +40,8 @@ export async function candidateList(db: DbOrTx, input: LeadListInput<CandidateVi
   return { ...list, rows: list.rows.map(withShare), archived: list.archived.map(({ shares, ...r }): CandidateRow => (void shares, r)) }
 }
 
-/** The team, and the positions already in use here, offered while typing: a position worded like the vacancy is what makes the two match. */
-export const candidateSuggestions = remembered(async (db, scope) => {
+/** The positions already in use here, offered while typing: a position worded like the vacancy is what makes the two match. */
+const positions = remembered(async (db, scope) => {
   const live = liveLeads("candidate", scope)
   const roles = await db
     .select({ role: s.leads.jobRole })
@@ -63,5 +62,6 @@ export const candidateSuggestions = remembered(async (db, scope) => {
     const text = role?.trim()
     if (text && !seen.has(text.toLowerCase())) seen.set(text.toLowerCase(), text)
   }
-  return { jobRoles: [...seen.values()], team: await teamNames(db, scope.organisationId) }
+  return { jobRoles: [...seen.values()] }
 })
+export const candidateSuggestions = withTeam(positions)

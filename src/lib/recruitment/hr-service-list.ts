@@ -3,8 +3,7 @@ import { and, asc, eq, isNotNull, sql } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import type { HrServiceRow, HrView } from "./hr-service-view"
-import { leadList, remembered, type LeadListInput } from "./lead-list"
-import { teamNames } from "./team"
+import { leadList, remembered, withTeam, type LeadListInput } from "./lead-list"
 
 const ofService = (column: "service_type" | "follow_up_date") =>
   sql`(SELECT h.${sql.raw(column)} FROM ${s.hrServiceLeads} h WHERE h.lead_id = ${s.leads.id})`
@@ -24,8 +23,8 @@ export const hrServiceList = (db: DbOrTx, input: LeadListInput<HrView>) =>
     input,
   )
 
-/** The services from Settings first, then any other wording already in use; and the people enquiries are assigned to. */
-export const hrServiceSuggestions = remembered(async (db, scope) => {
+/** The services from Settings first, then any other wording already in use. */
+const servicesInUse = remembered(async (db, scope) => {
   const listed = await db
     .select({ name: s.lookupValues.value })
     .from(s.lookupValues)
@@ -48,5 +47,6 @@ export const hrServiceSuggestions = remembered(async (db, scope) => {
     const text = name?.trim()
     if (text && !seen.has(text.toLowerCase())) seen.set(text.toLowerCase(), text)
   }
-  return { services: [...seen.values()], team: await teamNames(db, scope.organisationId) }
+  return { services: [...seen.values()] }
 })
+export const hrServiceSuggestions = withTeam(servicesInUse)

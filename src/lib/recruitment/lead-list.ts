@@ -8,6 +8,7 @@ import { followableCategories, type LeadType, type Platform, type StageCategory 
 import { together } from "@/db/together"
 import { castable, finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetCursor, type PageDirection } from "@/lib/pagination"
 import { UNASSIGNED, type LeadRow, type LeadSort, type LeadStage } from "./lead-view"
+import { teamNames } from "./team"
 
 /** The one list query behind Candidates, Employers, HR Services and the Ads pages. */
 export const LEAD_PAGE_SIZE = 50
@@ -113,6 +114,11 @@ export function remembered<T>(read: (db: DbOrTx, scope: LeadScope) => Promise<T>
     return value
   }
 }
+
+/** The words are kept, the people are not: someone added a moment ago must be there to assign to. */
+export const withTeam =
+  <T>(words: (db: DbOrTx, scope: LeadScope) => Promise<T>) =>
+  async (db: DbOrTx, scope: LeadScope) => ({ ...(await words(db, scope)), team: await teamNames(db, scope.organisationId) })
 
 const NOTHING = sql<Record<string, never>>`SELECT WHERE false`
 
