@@ -8,15 +8,15 @@ import { eraseAllData } from "./erase-actions"
 
 export function DangerZone() {
   const [busy, start] = useTransition()
-  const erase = () =>
+  const erase = async () => {
+    const sure = await confirmDialog({
+      title: "Delete all data?",
+      description: "Every record and every other staff login is deleted. Your login and the settings stay. This cannot be undone.",
+      confirmLabel: "Delete all data",
+      destructive: true,
+    })
+    if (!sure) return
     start(async () => {
-      const sure = await confirmDialog({
-        title: "Delete all data?",
-        description: "Every record and every other staff login is deleted. Your login and the settings stay. This cannot be undone.",
-        confirmLabel: "Delete all data",
-        destructive: true,
-      })
-      if (!sure) return
       const result = await eraseAllData()
       if (!result.ok) {
         toast.error(result.error)
@@ -25,6 +25,7 @@ export function DangerZone() {
       // A full load, so nothing already on screen or cached in the browser survives.
       window.location.assign("/dashboard")
     })
+  }
   return (
     <section className="rounded-xl border border-destructive/40 p-4 sm:p-5">
       <h2 className="text-section-title">Delete all data</h2>
